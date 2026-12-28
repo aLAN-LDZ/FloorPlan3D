@@ -1,0 +1,1 @@
+{ "compilerOptions": { "noEmit": true, "target": "ES2023", "lib": ["ES2023", "DOM", "DOM.Iterable"], "module": "ESNext", "moduleResolution": "bundler", "strict": true, "noUncheckedIndexedAccess": true, "skipLibCheck": true, "types": [], "paths": { "~/*": ["../src/*"] } }, "include": ["*.ts", "../src/utils/house-scene/house/house.d.ts"], "exclude": ["vite.config.ts"] }

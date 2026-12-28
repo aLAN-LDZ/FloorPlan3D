@@ -1,0 +1,25 @@
+{
+  "name": {"pl":"Zasobnik ciepłej wody","en":"Hot water tank"},
+  "category": "utility",
+  "device": "heating",
+  "mount": "wall",
+  "size": [46,39,284],
+  "author": "FloorPlan3D",
+  "license": "CC0-1.0",
+  "looks": {
+    "white": {"color":"#e9e6e0","rough":0.4},
+    "gloss": {"color":"#07090c","rough":0.06,"gloss":1},
+    "brass": {"color":"#7d6540","rough":0.32,"metal":0.7},
+    "steel": {"color":"#a3a8ad","rough":0.25,"metal":0.8}
+  },
+  "parts": [
+    {"shape":"soft","look":"white","at":[0,125,19],"size":[46,86,38],"round":4,"fine":5},
+    {"shape":"box","look":"gloss","at":[0,121,38.5],"size":[22,10,1.8]},
+    {"shape":"pipe","look":"brass","at":[-17,0,14],"radius":1.2,"points":[[0,82,0],[0,60,0],[0,52,-4],[0,50,-10]],"sides":7},
+    {"shape":"pipe","look":"brass","at":[-7,0,14],"radius":1.2,"points":[[0,82,0],[0,60,0],[0,52,-4],[0,50,-10]],"sides":7},
+    {"shape":"pipe","look":"steel","at":[5,0,14],"radius":1.2,"points":[[0,82,0],[0,60,0],[0,52,-4],[0,50,-10]],"sides":7},
+    {"shape":"pipe","look":"steel","at":[15,0,14],"radius":1.2,"points":[[0,82,0],[0,60,0],[0,52,-4],[0,50,-10]],"sides":7},
+    {"shape":"pipe","look":"steel","at":[-12,0,14],"radius":1.4,"points":[[0,168,0],[0,230,0],[0,283,0]],"sides":7},
+    {"shape":"pipe","look":"steel","at":[11,0,14],"radius":1.4,"points":[[0,168,0],[0,230,0],[0,283,0]],"sides":7}
+  ]
+}

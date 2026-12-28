@@ -1,0 +1,197 @@
+{
+  "version": 1,
+  "name": "Dom startowy",
+  "number": {"text": "1", "at": [1290, 150]},
+  "heights": {"terrain": -33, "garage": -30, "ceiling": 286, "upper": 320, "upperCeiling": 585, "door": 207},
+  "levels": [
+    {
+      "id": "ground",
+      "name": "Parter",
+      "walls": [
+        {"id": "ogrod", "from": [622, 22], "to": [1338, 22], "thick": 44},
+        {"id": "prawa", "from": [1338, 22], "to": [1338, 978], "thick": 44},
+        {"id": "ulica", "from": [622, 978], "to": [1338, 978], "thick": 44},
+        {"id": "lewa", "from": [622, 22], "to": [622, 978], "thick": 44},
+        {"id": "garaz_tyl", "from": [22, 322], "to": [622, 322], "thick": 44, "outside": "wood"},
+        {"id": "garaz_lewa", "from": [22, 322], "to": [22, 978], "thick": 44, "outside": "wood"},
+        {"id": "garaz_przod", "from": [22, 978], "to": [622, 978], "thick": 44, "outside": "wood"},
+        {"id": "srodek", "from": [800, 440], "to": [1338, 440], "thick": 12},
+        {"id": "przy_holu", "from": [906, 440], "to": [906, 978], "thick": 12},
+        {"id": "gabinet_tyl", "from": [906, 646], "to": [1338, 646], "thick": 12},
+        {"id": "kotlownia_bok", "from": [1114, 440], "to": [1114, 646], "thick": 12}
+      ],
+      "openings": [
+        {"id": "wejscie", "wall": "ulica", "kind": "entry", "at": 74, "width": 100},
+        {"id": "brama", "wall": "garaz_przod", "kind": "garage", "at": 60, "width": 480},
+        {"id": "do_garazu", "wall": "lewa", "kind": "passage", "at": 748, "width": 90},
+        {"id": "okno_garaz", "wall": "garaz_lewa", "kind": "window", "at": 180, "width": 120, "low": 140, "high": 205},
+        {"id": "taras_salon", "wall": "ogrod", "kind": "sliding", "at": 60, "width": 280, "high": 235, "panes": 2, "name": "Drzwi tarasowe w salonie"},
+        {"id": "okno_kuchnia", "wall": "ogrod", "kind": "window", "at": 440, "width": 160, "low": 95, "panes": 2},
+        {"id": "okno_salon_bok", "wall": "lewa", "kind": "window", "at": 80, "width": 140, "low": 0},
+        {"id": "okno_gabinet", "wall": "ulica", "kind": "window", "at": 390, "width": 200, "low": 85, "panes": 2},
+        {"id": "okno_kotlownia", "wall": "prawa", "kind": "window", "at": 490, "width": 60, "low": 150},
+        {"id": "do_lazienki", "wall": "przy_holu", "kind": "door", "at": 60, "width": 84, "hinge": "start", "into": "lazienka"},
+        {"id": "do_gabinetu", "wall": "przy_holu", "kind": "door", "at": 270, "width": 90, "hinge": "start", "into": "gabinet"},
+        {"id": "do_kotlowni", "wall": "srodek", "kind": "door", "at": 360, "width": 84, "hinge": "end", "into": "kotlownia", "look": "graphite"}
+      ],
+      "rooms": [
+        {
+          "id": "hol",
+          "name": "Hol",
+          "kind": "hall",
+          "floor": "chevron",
+          "inside": [[644, 900, 446, 956], [644, 794, 434, 446]],
+          "eye": [870, 930],
+          "look": [760, 500],
+          "lamp": {"at": [825, 700]}
+        },
+        {
+          "id": "salon",
+          "name": "Salon",
+          "kind": "living",
+          "floor": "chevron",
+          "inside": [[644, 1000, 44, 434]],
+          "eye": [970, 405],
+          "look": [720, 120],
+          "lamp": {"style": "dome", "at": [840, 230]}
+        },
+        {
+          "id": "kuchnia",
+          "name": "Kuchnia",
+          "kind": "kitchen",
+          "floor": "chevron",
+          "inside": [[1000, 1316, 44, 434]],
+          "eye": [960, 80],
+          "look": [1200, 330],
+          "lamp": {"style": "bar", "at": [1110, 215]}
+        },
+        {"id": "gabinet", "name": "Gabinet", "kind": "office", "floor": "chevron", "inside": [[912, 1316, 652, 956]], "eye": [935, 935], "look": [1180, 720]},
+        {
+          "id": "lazienka",
+          "name": "Łazienka",
+          "kind": "bathroom",
+          "floor": "slab",
+          "inside": [[912, 1108, 446, 640]],
+          "eye": [930, 620],
+          "look": [1060, 500],
+          "lamp": {"style": "spot"}
+        },
+        {"id": "kotlownia", "name": "Kotłownia", "kind": "utility", "floor": "tile", "inside": [[1120, 1316, 446, 640]], "eye": [1140, 460], "look": [1260, 600]},
+        {"id": "garaz", "name": "Garaż", "kind": "garage", "floor": "concrete", "inside": [[44, 600, 344, 956]], "eye": [70, 930], "look": [430, 400]}
+      ]
+    },
+    {
+      "id": "upper",
+      "name": "Piętro",
+      "walls": [
+        {"id": "g_ogrod", "from": [622, 22], "to": [1338, 22], "thick": 44},
+        {"id": "g_prawa", "from": [1338, 22], "to": [1338, 978], "thick": 44},
+        {"id": "g_ulica", "from": [622, 978], "to": [1338, 978], "thick": 44},
+        {"id": "g_lewa", "from": [622, 22], "to": [622, 978], "thick": 44},
+        {"id": "g_srodek", "from": [876, 22], "to": [876, 978], "thick": 12},
+        {"id": "g_lazienka", "from": [622, 224], "to": [876, 224], "thick": 12},
+        {"id": "g_garderoba", "from": [622, 746], "to": [876, 746], "thick": 12},
+        {"id": "g_sypialnie", "from": [876, 486], "to": [1338, 486], "thick": 12}
+      ],
+      "openings": [
+        {"id": "g_okno_lazienka", "wall": "g_ogrod", "kind": "window", "at": 110, "width": 80, "low": 110, "high": 200},
+        {"id": "g_okno_sypialnia", "wall": "g_ogrod", "kind": "window", "at": 340, "width": 200, "low": 10, "high": 215, "panes": 2},
+        {"id": "g_okno_pokoj", "wall": "g_ulica", "kind": "window", "at": 340, "width": 200, "low": 85, "high": 215, "panes": 2},
+        {"id": "g_okno_garderoba", "wall": "g_ulica", "kind": "window", "at": 120, "width": 80, "low": 85, "high": 195},
+        {"id": "do_lazienki_gora", "wall": "g_lazienka", "kind": "door", "at": 128, "width": 84, "hinge": "start", "into": "lazienka_gora"},
+        {"id": "do_garderoby", "wall": "g_garderoba", "kind": "door", "at": 140, "width": 84, "hinge": "end", "into": "garderoba"},
+        {"id": "do_sypialni", "wall": "g_srodek", "kind": "door", "at": 290, "width": 88, "hinge": "end", "into": "sypialnia"},
+        {"id": "do_pokoju", "wall": "g_srodek", "kind": "door", "at": 530, "width": 88, "hinge": "start", "into": "pokoj"}
+      ],
+      "rooms": [
+        {
+          "id": "hol_gora",
+          "name": "Hol na piętrze",
+          "kind": "stairs",
+          "floor": "oak",
+          "inside": [[734, 870, 230, 740], [644, 734, 230, 356]],
+          "eye": [840, 720],
+          "look": [790, 300]
+        },
+        {
+          "id": "sypialnia",
+          "name": "Sypialnia",
+          "kind": "bedroom",
+          "floor": "oak",
+          "inside": [[882, 1316, 44, 480]],
+          "eye": [905, 455],
+          "look": [1120, 180],
+          "lamp": {"style": "pendant", "drop": 45}
+        },
+        {
+          "id": "pokoj",
+          "name": "Pokój",
+          "kind": "kid",
+          "floor": "oak",
+          "inside": [[882, 1316, 492, 956]],
+          "eye": [905, 515],
+          "look": [1130, 820],
+          "lamp": {"style": "pendant", "drop": 35}
+        },
+        {"id": "lazienka_gora", "name": "Łazienka na piętrze", "kind": "bathroom", "floor": "tile", "inside": [[644, 870, 44, 218]], "eye": [850, 200], "look": [720, 100]},
+        {"id": "garderoba", "name": "Garderoba", "kind": "wardrobe", "floor": "oak", "inside": [[644, 870, 752, 956]], "eye": [850, 775], "look": [720, 900]}
+      ]
+    }
+  ],
+  "stairs": {"flights": [{"over": [644, 734, 356, 740], "up": "z-", "steps": 17}], "void": [644, 734, 356, 740], "room": "hol_gora", "railings": [[733, 735, 390, 740]]},
+  "roof": {"over": [600, 1360, 0, 1000], "ridge": "z", "pitch": 40, "eaves": 485, "skylights": [[1190, 1290, 560, 650]]},
+  "flats": [
+    {"over": [0, 600, 300, 1000], "base": 286, "top": 321, "parapet": 28},
+    {"over": [600, 900, 1000, 1140], "base": 246, "top": 268},
+    {"over": [700, 1250, -180, 0], "base": 250, "top": 270}
+  ],
+  "chimney": {"over": [958, 1002, 440, 484], "top": 850},
+  "tree": {"room": "salon", "at": [712, 112]},
+  "furniture": [
+    {"item": "sofa", "room": "salon", "at": [990, 215], "turn": 270},
+    {"item": "coffee-table", "room": "salon", "at": [850, 215]},
+    {"item": "tv", "room": "salon", "at": [644, 340], "turn": 90},
+    {"item": "fireplace", "room": "salon", "at": [930, 434], "turn": 180},
+    {"item": "kitchen", "room": "kuchnia", "at": [1316, 239], "turn": 270},
+    {"item": "island", "room": "kuchnia", "at": [1110, 215], "turn": 90},
+    {"item": "mirror-gold", "room": "hol", "at": [900, 880], "turn": 270},
+    {"item": "desk", "room": "gabinet", "at": [1180, 652], "turn": 0},
+    {"item": "office-chair", "room": "gabinet", "at": [1180, 765], "turn": 180},
+    {"item": "plant-bush", "room": "gabinet", "at": [1280, 925]},
+    {"item": "plant-tall", "room": "gabinet", "at": [960, 700]},
+    {"item": "washstand", "room": "lazienka", "at": [1055, 640], "turn": 180},
+    {"item": "toilet", "room": "lazienka", "at": [1108, 500], "turn": 270},
+    {"item": "washer-dryer", "room": "kotlownia", "at": [1216, 640], "turn": 180},
+    {"item": "water-tank", "room": "kotlownia", "at": [1316, 480], "turn": 270},
+    {"item": "garage-shelf", "room": "garaz", "at": [44, 760], "turn": 90},
+    {"item": "bed-double", "room": "sypialnia", "at": [1316, 262], "turn": 270},
+    {"item": "nightstand", "room": "sypialnia", "at": [1316, 150], "turn": 270},
+    {"item": "nightstand", "room": "sypialnia", "at": [1316, 374], "turn": 270},
+    {"item": "tv", "room": "sypialnia", "at": [882, 170], "turn": 90},
+    {"item": "bed-single", "room": "pokoj", "at": [1250, 956], "turn": 180},
+    {"item": "desk-small", "room": "pokoj", "at": [1062, 956], "turn": 180},
+    {"item": "bathtub", "room": "lazienka_gora", "at": [750, 44], "turn": 0},
+    {"item": "toilet", "room": "lazienka_gora", "at": [680, 218], "turn": 180},
+    {"item": "wardrobe", "room": "garderoba", "at": [800, 956], "turn": 180}
+  ],
+  "solar": [{"side": "left", "columns": 7, "rows": 2, "from": 95, "ridge": 40}, {"flat": 0, "at": [60, 390], "columns": 3, "rows": 2}],
+  "outside": {
+    "patio": [[600, 900, 1000, 1300], [640, 1300, -260, 0]],
+    "step": [690, 810, 1300, 1350],
+    "lights": [{"zone": "przed_domem", "at": [690, 1080]}, {"zone": "przed_domem", "at": [820, 1080]}, {"zone": "taras", "at": [820, -90]}, {"zone": "taras", "at": [1100, -90]}],
+    "buttons": {"przed_domem": [750, 300, 1150], "lampki_ogrodowe": [900, 105, 1630], "taras": [975, 300, -190]},
+    "cameras": [
+      {"id": "wjazd", "name": "Wjazd", "label": "Wjazd (róg garażu)", "at": [30, 286, 1012], "look": [240, 1900], "button": [-15, 260, 1040]},
+      {"id": "ogrod", "name": "Ogród", "label": "Ogród 360° (daszek tarasu)", "at": [1230, 250, -165], "button": [1270, 290, -190]}
+    ]
+  },
+  "equipment": {
+    "inverter": {"wall": 344, "at": 480, "battery": 330},
+    "wallbox": [592, 1000],
+    "powerBox": 760,
+    "heatPump": 900,
+    "heatPumpRoom": "kotlownia",
+    "water": [960, 1000],
+    "recuperator": [140, 344]
+  }
+}

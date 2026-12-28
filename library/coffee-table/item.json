@@ -1,0 +1,28 @@
+{
+  "name": {"pl":"Stolik kawowy","en":"Coffee table"},
+  "category": "living",
+  "mount": "floor",
+  "size": [77,77,45],
+  "author": "FloorPlan3D",
+  "license": "CC0-1.0",
+  "looks": {
+    "black": {"color":"#17191c","rough":0.45},
+    "brass": {"color":"#7d6540","rough":0.32,"metal":0.7},
+    "terracotta": {"color":"#74402f","rough":0.6},
+    "soil": {"color":"#2a211a","rough":1},
+    "leaf": {"color":"#3d5636","rough":0.55,"thin":true},
+    "stem": {"color":"#4e5a34","rough":0.8},
+    "graphite": {"color":"#353b42","rough":0.5},
+    "paper": {"color":"#e8e3d8","rough":0.9}
+  },
+  "parts": [
+    {"shape":"lathe","look":"black","at":[0,0,0],"profile":[[0,0],[21,0],[21.5,1.5],[19,4],[13,22],[11,41],[0,41]],"sides":36},
+    {"shape":"lathe","look":"black","at":[0,41,0],"profile":[[0,0],[36,0],[38,1],[38.4,2],[38,3],[36.5,3.5],[0,3.5]],"sides":48},
+    {"shape":"lathe","look":"brass","at":[-8,44.5,2],"profile":[[0,0],[14,0],[15,1.8],[14.4,1.8],[13.6,0.7],[0,0.6]],"sides":32,"detail":true},
+    {"shape":"lathe","look":"terracotta","at":[-8,45,2],"profile":[[0,0],[5.4,0],[6,1.5],[7.5,9.5],[7.5,11],[6.3,11],[6.1,8]],"sides":22,"detail":true},
+    {"shape":"cylinder","look":"soil","at":[-8,52.5,2],"radius":6.2,"height":1,"sides":16,"detail":true},
+    {"shape":"plant","look":"leaf","at":[-8,52,2],"kind":"fronds","stem":"stem","tall":24,"spread":14,"count":14,"long":14,"wide":7,"seed":14,"detail":true},
+    {"shape":"box","look":"graphite","at":[18,45.7,-12],"size":[21,2.2,15],"turn":[0,22.9,0],"detail":true},
+    {"shape":"box","look":"paper","at":[17,47.7,-12],"size":[18,1.8,13],"turn":[0,5.7,0],"detail":true}
+  ]
+}

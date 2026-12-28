@@ -1,0 +1,22 @@
+{
+  "name": {"pl":"Umywalka gospodarcza","en":"Utility sink"},
+  "category": "utility",
+  "mount": "wall",
+  "size": [48,46,103],
+  "author": "FloorPlan3D",
+  "license": "CC0-1.0",
+  "looks": {
+    "white": {"color":"#e9e6e0","rough":0.4},
+    "ceramic": {"color":"#f2f1ee","rough":0.12,"gloss":0.8},
+    "kolor1": {"color":"#bdbab4","rough":0.2},
+    "steel": {"color":"#a3a8ad","rough":0.25,"metal":0.8}
+  },
+  "parts": [
+    {"shape":"box","look":"white","at":[0,42,20.5],"size":[44,68,41]},
+    {"shape":"box","look":"white","at":[11,42,42],"size":[21.4,68,2]},
+    {"shape":"box","look":"white","at":[-11,42,42],"size":[21.4,68,2]},
+    {"shape":"soft","look":"ceramic","at":[0,79,23],"size":[48,6,46],"round":2,"fine":4},
+    {"shape":"soft","look":"kolor1","at":[0,81.8,26],"size":[38,1.6,32],"round":0.7,"fine":3},
+    {"shape":"pipe","look":"steel","at":[0,82,5],"radius":1.2,"points":[[0,0,0],[0,16,0],[0,20,4],[0,19,14],[0,16,15]],"sides":8,"steps":20}
+  ]
+}

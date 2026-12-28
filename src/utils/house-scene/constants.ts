@@ -1,0 +1,40 @@
+import { CM, DOOR_X, GROUNDS, HOUSE, PLOT, WALLS_BOX, wx, wz } from "./building/plan"
+import { CAR_SIZE, type Placed } from "./house/plot"
+
+export const AMBER = 0xfbbf24
+export const GREEN = 0x34d399
+
+export const FLOW = { pv: AMBER, home: 0x60a5fa, battery: GREEN, grid: 0xf87171, car: 0xa78bfa, heatPump: 0xfb923c }
+
+export const HOUSE_X = DOOR_X
+export const { drive: DRIVEWAY, from: DRIVE_START, wicket: WICKET, gate: GATE_POSTS, trees: TREES, bushes: BUSHES } = GROUNDS
+const placeOf = (key: Placed) => { const [x, z] = PLOT.placeOf(key); return [wx(x), wz(z)] as const }
+export const [CAR_X, CAR_Z] = placeOf("suv")
+export const [SEDAN_X, SEDAN_Z] = placeOf("sedan")
+export const [SEPTIC_X, SEPTIC_Z] = placeOf("septic")
+export const STATION = placeOf("station")
+export const CAR_MOVED = !!HOUSE.outside.places?.suv
+export const onDriveway = (x: number, z: number) => x > DRIVEWAY[0] && x < DRIVEWAY[1] && z > DRIVE_START + 0.82
+export const { radius: ISLAND_RADIUS, middle: ISLAND_Z, right: WIDER, left: LEFTER, back: DEEPER } = PLOT.size
+export { CAR_SIZE }
+
+export const WALL_X = wx(WALLS_BOX[1])
+const { inverter, powerBox, heatPump, wallbox } = HOUSE.equipment
+export const EQUIPMENT = { wall: inverter.wall, inverter: inverter.at, battery: inverter.battery, scale: 0.62 } as const
+export const HEAT_PUMP_Z = wz(heatPump)
+export const WALLBOX = { x: wx(wallbox[0]), z: wz(wallbox[1]) } as const
+export { CM }
+export const POWER_BOX = { y: 0.93, z: wz(powerBox), width: 0.42, height: 0.54, depth: 0.15, apart: 0.1 } as const
+
+export const edgeZ = (x: number) => ISLAND_Z + Math.sqrt((ISLAND_RADIUS - 0.1) ** 2 - x ** 2)
+export const GATE_RADIUS = ISLAND_RADIUS - 0.24
+export const gateZ = (x: number) => ISLAND_Z + Math.sqrt(GATE_RADIUS ** 2 - x ** 2)
+
+export const WORLD_SCALE = 5.7 / ISLAND_RADIUS
+
+export const LOGO_SHARE = 0.42
+export const INTRO_SECONDS = 3
+
+export const IDLE_W = 50
+
+export const BASE_YAW = -0.3

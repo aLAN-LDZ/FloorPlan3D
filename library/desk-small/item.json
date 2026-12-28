@@ -1,0 +1,33 @@
+{
+  "name": {"pl":"Małe biurko z krzesłem","en":"Small desk with chair"},
+  "category": "office",
+  "mount": "wall",
+  "size": [120,102,121],
+  "author": "FloorPlan3D",
+  "license": "CC0-1.0",
+  "looks": {
+    "veneer": {"color":"#ffffff","map":"veneer","bump":"veneer","relief":0.5,"tile":130,"rough":0.5},
+    "black": {"color":"#17191c","rough":0.45},
+    "gloss": {"color":"#07090c","rough":0.06,"gloss":1},
+    "navy": {"color":"#2f3a4c","bump":"weave","relief":1.4,"tile":16,"rough":1}
+  },
+  "parts": [
+    {"shape":"soft","look":"veneer","at":[0,72.8,31],"size":[120,3.5,60],"round":1},
+    {"shape":"cylinder","look":"black","at":[-55,35.5,6],"radius":2,"height":71,"sides":12},
+    {"shape":"cylinder","look":"black","at":[-55,35.5,56],"radius":2,"height":71,"sides":12},
+    {"shape":"cylinder","look":"black","at":[55,35.5,6],"radius":2,"height":71,"sides":12},
+    {"shape":"cylinder","look":"black","at":[55,35.5,56],"radius":2,"height":71,"sides":12},
+    {"shape":"soft","look":"black","at":[0,103.5,15.2],"size":[60,35,2.4],"round":1},
+    {"shape":"box","look":"gloss","at":[0,103.5,16.5],"size":[58,32,0.3]},
+    {"shape":"box","look":"black","at":[0,85.5,12.5],"size":[4,21,3]},
+    {"shape":"box","look":"black","at":[0,75.1,14],"size":[24,1.1,16]},
+    {"shape":"soft","look":"navy","at":[0,45.5,78],"size":[44,7,44],"round":3,"puff":1},
+    {"shape":"soft","look":"navy","at":[0,68,99.5],"size":[42,36,5],"round":2.4},
+    {"shape":"cylinder","look":"black","at":[-18,21.5,60],"radius":1.6,"height":43,"sides":10},
+    {"shape":"cylinder","look":"black","at":[-18,21.5,97],"radius":1.6,"height":43,"sides":10},
+    {"shape":"cylinder","look":"black","at":[-18,51.5,99],"radius":1.4,"height":17,"sides":8},
+    {"shape":"cylinder","look":"black","at":[18,21.5,60],"radius":1.6,"height":43,"sides":10},
+    {"shape":"cylinder","look":"black","at":[18,21.5,97],"radius":1.6,"height":43,"sides":10},
+    {"shape":"cylinder","look":"black","at":[18,51.5,99],"radius":1.4,"height":17,"sides":8}
+  ]
+}

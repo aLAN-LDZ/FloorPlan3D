@@ -1,0 +1,25 @@
+{
+  "name": {"pl":"Łóżko pojedyncze","en":"Single bed"},
+  "category": "bedroom",
+  "mount": "wall",
+  "size": [98,205,108],
+  "author": "FloorPlan3D",
+  "license": "CC0-1.0",
+  "looks": {
+    "fabric": {"color":"#5f5c5b","bump":"weave","relief":1.4,"tile":16,"rough":1},
+    "linen": {"color":"#d9d3c7","bump":"weave","relief":1.4,"tile":16,"rough":1},
+    "white": {"color":"#e9e6e0","rough":0.4},
+    "black": {"color":"#17191c","rough":0.45}
+  },
+  "parts": [
+    {"shape":"soft","look":"fabric","at":[0,19,103],"size":[90,22,202],"round":4},
+    {"shape":"soft","look":"linen","at":[0,39,105.5],"size":[86,22,193],"round":6,"puff":1},
+    {"shape":"soft","look":"fabric","at":[0,47.5,139.5],"size":[92,15,131],"round":5,"puff":2},
+    {"shape":"soft","look":"fabric","at":[0,58,4.5],"size":[98,100,9],"round":4},
+    {"shape":"soft","look":"white","at":[0,56,33],"size":[66,16,42],"round":6,"puff":3,"pinch":0.4},
+    {"shape":"cylinder","look":"black","at":[-37,4.5,12],"radius":2.4,"height":9,"sides":10},
+    {"shape":"cylinder","look":"black","at":[-37,4.5,194],"radius":2.4,"height":9,"sides":10},
+    {"shape":"cylinder","look":"black","at":[37,4.5,12],"radius":2.4,"height":9,"sides":10},
+    {"shape":"cylinder","look":"black","at":[37,4.5,194],"radius":2.4,"height":9,"sides":10}
+  ]
+}

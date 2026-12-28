@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FloorPlan3D: podgląd karty</title>
+<style>body { margin: 0; background: #111; --header-height: 0px }</style></head>
+<body>
+<script>
+  window.floorplan3dTesting = true
+  window.hassConnection = Promise.resolve({ conn: {
+    sendMessagePromise: async () => ({ house: await (await fetch("/house.json")).json(), stamp: "" }),
+    subscribeMessage: async () => () => {},
+  } })
+  customElements.whenDefined("floorplan3d-card").then(() => {
+    const card = document.createElement("floorplan3d-card")
+    card.setConfig({ type: "custom:floorplan3d-card", festive: true })
+    card.hass = { states: {}, config: { latitude: 52, longitude: 19, location_name: "Dom" }, callWS: async () => ({}), callService: async () => ({}) }
+    document.body.append(card)
+  })
+  document.head.append(Object.assign(document.createElement("script"), { type: "module", src: "/floorplan3d.js" }))
+</script>
+</body>
+</html>

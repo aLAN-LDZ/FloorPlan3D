@@ -1,0 +1,18 @@
+{
+  "name": {"pl":"Wanna","en":"Bathtub"},
+  "category": "bathroom",
+  "mount": "wall",
+  "size": [170,73,99],
+  "author": "FloorPlan3D",
+  "license": "CC0-1.0",
+  "looks": {
+    "ceramic": {"color":"#f2f1ee","rough":0.12,"gloss":0.8},
+    "kolor1": {"color":"#b9d3dc","rough":0.1},
+    "black": {"color":"#17191c","rough":0.45}
+  },
+  "parts": [
+    {"shape":"lathe","look":"ceramic","at":[0,0,37],"profile":[[0,0],[28,0],[33,30],[36,57],[35,58.5],[33,57],[29,24],[0,18]],"sides":48,"scale":[2.36,1,1]},
+    {"shape":"lathe","look":"kolor1","at":[0,46,37],"profile":[[0,0],[31.5,0],[31.5,0.4],[0,0.4]],"sides":48,"scale":[2.36,1,1]},
+    {"shape":"pipe","look":"black","at":[58,0,3],"radius":1.4,"points":[[0,0,0],[0,90,0],[0,98,4],[0,98,16],[0,95,18]],"tight":true,"sides":8}
+  ]
+}

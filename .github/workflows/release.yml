@@ -1,0 +1,41 @@
+name: Wydanie
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "LICENSE", "tests/**"]
+
+concurrency:
+  group: release
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - id: version
+        run: echo "version=$(git tag | node tools/version.mjs)" >> "$GITHUB_OUTPUT"
+      - run: python3 -m zipfile -c floorplan3d.zip custom_components/floorplan3d/*
+      - run: gh release create "$VERSION" floorplan3d.zip --target "$GITHUB_SHA" --title "FloorPlan3D $VERSION" --generate-notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}

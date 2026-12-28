@@ -1,0 +1,11 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "FloorPlan3D",
+        "description": "W menu bocznym pojawi się kreator domu, a na liście kart karta FloorPlan3D."
+      }
+    },
+    "abort": { "single_instance_allowed": "FloorPlan3D jest już dodany." }
+  }
+}

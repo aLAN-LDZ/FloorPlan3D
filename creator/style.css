@@ -1,0 +1,38 @@
+@import "tailwindcss" source(none);
+@import "@nuxt/ui";
+@source "./*.vue";
+@source "./preview.ts";
+@source "../src/components/house";
+
+html, body { margin: 0; background: #030712; overscroll-behavior: none; }
+.panel { border: 1px solid rgb(255 255 255 / 0.12); border-radius: 1rem; background: rgb(17 24 39 / 0.94); box-shadow: 0 10px 32px rgb(0 0 0 / 0.35); }
+.close { position: absolute; top: -0.5rem; right: -0.5rem; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border: 1px solid rgb(255 255 255 / 0.2); border-radius: 999px; background: #1f2937; color: #e2e8f0; cursor: pointer; }
+.close:hover { background: #374151; color: #fff; }
+.close:focus-visible { outline: 2px solid #fbbf24; outline-offset: 1px; }
+.panel h2 { font-weight: 600; color: #fff; }
+.panel label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; color: #cbd5e1; }
+.panel :is(input:not([type="range"], [type="checkbox"], [type="color"]), select), header select { width: 100%; border: 1px solid rgb(255 255 255 / 0.15); border-radius: 0.6rem; background: #0b1220; padding: 0.4rem 0.6rem; font-size: 0.875rem; color: #fff; }
+.panel :is(input, select):focus-visible, .tool:focus-visible, .choice:focus-visible, .start:focus-visible { outline: 2px solid #fbbf24; outline-offset: 1px; }
+.area { width: 100%; border: 1px solid rgb(255 255 255 / 0.15); border-radius: 0.6rem; background: #0b1220; padding: 0.4rem 0.6rem; font-size: 0.8rem; color: #fff; }
+.area:focus-visible { outline: 2px solid #fbbf24; outline-offset: 1px; }
+.small { font-size: 0.75rem; line-height: 1.2rem; color: #94a3b8; }
+.tool { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; border-radius: 0.75rem; padding: 0.5rem 0.25rem; font-size: 0.72rem; line-height: 1rem; text-align: center; color: #cbd5e1; cursor: pointer; }
+.swatch { width: 1.6rem; height: 1.6rem; padding: 0; border: 1px solid rgb(255 255 255 / 0.3); border-radius: 0.4rem; cursor: pointer; }
+.swatch[aria-pressed="true"], .swatch:focus-visible { outline: 2px solid #fbbf24; outline-offset: 1px; }
+.choice { border-radius: 0.6rem; padding: 0.35rem 0.75rem; font-size: 0.85rem; text-align: left; color: #cbd5e1; cursor: pointer; }
+:is(.tool, .choice):hover { background: rgb(255 255 255 / 0.07); }
+:is(.tool, .choice)[aria-pressed="true"] { background: #fbbf24; color: #1c1917; }
+.start { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; border: 1px solid rgb(255 255 255 / 0.12); border-radius: 1rem; background: rgb(255 255 255 / 0.04); padding: 1.25rem; text-align: center; cursor: pointer; }
+.start:hover { border-color: #fbbf24; }
+.start span { font-size: 0.8rem; color: #94a3b8; }
+.plan { cursor: default; user-select: none; }
+.plan.drawing { cursor: crosshair; }
+.plan .wall:hover { filter: brightness(1.12); }
+.plan.drawing [data-hit] { pointer-events: none; }
+.plan.drawing .grip { pointer-events: all; }
+.plan.drawing .grip.cursor-move { cursor: move; }
+.plan .edge { fill: transparent; }
+.plan .edge:hover { fill: #fbbf24; }
+.plan .name { fill: #fff; paint-order: stroke; stroke: #0b1220; stroke-width: 0.18em; stroke-linejoin: round; }
+.preview, .preview > div { height: 100dvh; }
+.preview .cursor-grab { aspect-ratio: auto; height: calc(100dvh - 5rem); }

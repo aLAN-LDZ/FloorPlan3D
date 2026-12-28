@@ -1,0 +1,36 @@
+{
+  "name": {"pl":"Narożnik","en":"Corner sofa"},
+  "category": "living",
+  "mount": "wall",
+  "size": [374,211,80],
+  "author": "FloorPlan3D",
+  "license": "CC0-1.0",
+  "looks": {
+    "rust": {"color":"#643a32","bump":"weave","relief":1.4,"tile":16,"rough":1},
+    "linen": {"color":"#d9d3c7","bump":"weave","relief":1.4,"tile":16,"rough":1},
+    "black": {"color":"#17191c","rough":0.45},
+    "kolor1": {"color":"#6e1f33","bump":"weave","relief":3,"tile":12,"rough":1}
+  },
+  "parts": [
+    {"shape":"soft","look":"rust","at":[0,13.5,63],"size":[320,19,80],"round":3},
+    {"shape":"soft","look":"rust","at":[-108,13.5,149.5],"size":[102,19,113],"round":3},
+    {"shape":"soft","look":"rust","at":[0,13.5,160],"size":[98,19,98],"round":3},
+    {"shape":"soft","look":"rust","at":[0,33,159.5],"size":[104,22,103],"round":6,"puff":2.5},
+    {"shape":"soft","look":"rust","at":[-108,33,114.5],"size":[107.2,22,191],"round":6,"puff":2.5},
+    {"shape":"soft","look":"rust","at":[-108,54,13.5],"size":[106.8,52,27],"round":9,"puff":2,"turn":[-5.2,0,0]},
+    {"shape":"pipe","look":"rust","at":[-478,41.5,208.6],"radius":0.55,"points":[[322,0,0],[370,1,0.6],[418,0,0]],"sides":5,"steps":8},
+    {"shape":"soft","look":"rust","at":[0,33,63],"size":[107.2,22,88],"round":6,"puff":2.5},
+    {"shape":"soft","look":"rust","at":[0,54,13.5],"size":[106.8,52,27],"round":9,"puff":2,"turn":[-5.2,0,0]},
+    {"shape":"pipe","look":"rust","at":[-478,41.5,105.6],"radius":0.55,"points":[[430,0,0],[478,1,0.6],[526,0,0]],"sides":5,"steps":8},
+    {"shape":"soft","look":"rust","at":[108,33,63],"size":[107.2,22,88],"round":6,"puff":2.5},
+    {"shape":"soft","look":"rust","at":[108,54,13.5],"size":[106.8,52,27],"round":9,"puff":2,"turn":[-5.2,0,0]},
+    {"shape":"pipe","look":"rust","at":[-478,41.5,105.6],"radius":0.55,"points":[[538,0,0],[586,1,0.6],[634,0,0]],"sides":5,"steps":8},
+    {"shape":"soft","look":"rust","at":[-174,30.5,105.5],"size":[26,53,209],"round":8,"puff":1.5},
+    {"shape":"soft","look":"rust","at":[174,30.5,54],"size":[26,53,106],"round":8,"puff":1.5},
+    {"shape":"soft","look":"linen","at":[-130,66,43],"size":[50,16,50],"round":6,"puff":3,"pinch":0.72,"fine":10,"turn":[65.9,0,17.2]},
+    {"shape":"soft","look":"linen","at":[118,66,41],"size":[50,16,50],"round":6,"puff":3,"pinch":0.72,"fine":10,"turn":[68.2,0,-14.3]},
+    {"shape":"soft","look":"linen","at":[144,66,53],"size":[50,16,50],"round":6,"puff":3,"pinch":0.72,"fine":10,"turn":[61.4,0,-28.6]},
+    {"shape":"lathe","look":"black","at":[-174,58.5,57],"profile":[[0,0],[10.5,0],[11,2.4],[10.2,2.4],[9.8,0.8],[0,0.7]],"sides":22,"detail":true},
+    {"shape":"soft","look":"kolor1","at":[-109,48,173],"size":[78,6,48],"round":2.6,"puff":1,"detail":true}
+  ]
+}

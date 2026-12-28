@@ -1,0 +1,25 @@
+{
+  "name": {"pl":"Szafka nocna","en":"Nightstand"},
+  "category": "bedroom",
+  "mount": "wall",
+  "size": [44,39,73],
+  "author": "FloorPlan3D",
+  "license": "CC0-1.0",
+  "looks": {
+    "veneer": {"color":"#ffffff","map":"veneer","bump":"veneer","relief":0.5,"tile":130,"rough":0.5},
+    "greige": {"color":"#b9ae9d","rough":0.6},
+    "black": {"color":"#17191c","rough":0.45},
+    "linen": {"color":"#d9d3c7","bump":"weave","relief":1.4,"tile":16,"rough":1}
+  },
+  "parts": [
+    {"shape":"box","look":"veneer","at":[0,27.5,19],"size":[44,35,38]},
+    {"shape":"box","look":"greige","at":[0,19.5,38.7],"size":[42,15,1.4]},
+    {"shape":"box","look":"greige","at":[0,36.5,38.7],"size":[42,15,1.4]},
+    {"shape":"cylinder","look":"black","at":[-19,5,4],"radius":1.4,"height":10,"sides":10},
+    {"shape":"cylinder","look":"black","at":[-19,5,34],"radius":1.4,"height":10,"sides":10},
+    {"shape":"cylinder","look":"black","at":[19,5,4],"radius":1.4,"height":10,"sides":10},
+    {"shape":"cylinder","look":"black","at":[19,5,34],"radius":1.4,"height":10,"sides":10},
+    {"shape":"lathe","look":"black","at":[0,45,18],"profile":[[0,0],[7,0],[7,1],[1,2],[1,16],[0,16]],"sides":22},
+    {"shape":"lathe","look":"linen","at":[0,59,18],"profile":[[11,0],[8,14],[0,14]],"sides":22}
+  ]
+}

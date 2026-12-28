@@ -1,0 +1,91 @@
+import { host } from "../../app/shims"
+import type { PastMoment } from "../../card/past"
+import type { ButtonView, CameraView, FamilyMember, RoomCommand, WicketView } from "../../card/types"
+import type { Household, Presence, RoomDevice } from "~/utils/house-scene"
+
+const CONFIRM_MS = 4000
+
+export function useRooms(past: () => PastMoment | null) {
+  const real = shallowRef<Record<string, RoomDevice[]>>({})
+  const guesses = shallowRef<Record<string, Partial<RoomDevice>>>({})
+  const failed = ref("")
+  const presence = shallowRef<Record<string, Presence>>({})
+  const doors = shallowRef<Record<string, boolean>>({})
+  const drivewayGate = shallowRef<RoomDevice>()
+  const household = shallowRef<Household & { family: FamilyMember[] }>()
+  const wicket = shallowRef<WicketView>()
+  const menusNow = shallowRef<Record<string, RoomDevice[]>>({})
+  const buttonsNow = shallowRef<ButtonView[]>([])
+  const cameras = shallowRef<CameraView[]>([])
+  const timers = new Map<string, ReturnType<typeof setTimeout>>()
+  let failure: ReturnType<typeof setTimeout> | undefined
+
+  const guessed = (one: RoomDevice): RoomDevice => ({ ...one, ...guesses.value[one.id], ...(one.members ? { members: one.members.map(guessed) } : {}) })
+  const rooms = computed(() => Object.fromEntries(Object.entries(real.value).map(([room, all]) => [room, all.map(guessed)])))
+
+  const menus = computed(() => Object.fromEntries(Object.entries(menusNow.value).map(([room, all]) => [room, all.map(guessed)])))
+  const buttons = computed(() => buttonsNow.value.map((one) => ({ ...one, device: guessed(one.device) })))
+
+  function forget(id: string) {
+    clearTimeout(timers.get(id))
+    timers.delete(id)
+    const { [id]: _, ...rest } = guesses.value
+    guesses.value = rest
+  }
+  function refresh() {
+    if (!host) return
+    real.value = host.rooms()
+    menusNow.value = host.menus()
+    buttonsNow.value = host.buttons()
+    doors.value = host.doors()
+    presence.value = host.presence()
+    drivewayGate.value = host.drivewayGate()
+    household.value = host.household()
+    cameras.value = host.cameras()
+    wicket.value = host.wicket()
+    for (const one of [...Object.values(real.value).flat(), ...Object.values(menusNow.value).flat(), ...buttonsNow.value.map(({ device }) => device)].flatMap((device) => [device, ...device.members ?? []])) {
+      const guess = guesses.value[one.id]
+      if (guess && (guess.on === undefined || guess.on === one.on) && (guess.level === undefined || Math.abs(guess.level - (one.level ?? 0)) < 0.02) && (guess.target === undefined || guess.target === one.target)) forget(one.id)
+    }
+  }
+  async function act(command: RoomCommand, guess?: Partial<RoomDevice>) {
+    if (!host || past()) return
+    if (guess) {
+      guesses.value = { ...guesses.value, ...Object.fromEntries(command.ids.map((id) => [id, { ...guesses.value[id], ...guess }])) }
+      for (const id of command.ids) {
+        clearTimeout(timers.get(id))
+        timers.set(id, setTimeout(() => forget(id), CONFIRM_MS))
+      }
+    }
+    try {
+      await host.act(command)
+      failed.value = ""
+    } catch {
+      command.ids.forEach(forget)
+      failed.value = "Home Assistant nie wykonał polecenia"
+      clearTimeout(failure)
+      failure = setTimeout(() => { failed.value = "" }, 5000)
+    }
+  }
+  function toggle(devices: RoomDevice[]) {
+    const ready = devices.filter((one) => one.available)
+    if (!ready.length) return
+    const on = !ready.some((one) => one.on)
+    act({ ids: ready.map(({ id }) => id), do: on ? "on" : "off" }, { on })
+  }
+
+  onMounted(() => {
+    refresh()
+    if (host) host.roomsChanged = refresh
+  })
+  onBeforeUnmount(() => {
+    if (host) host.roomsChanged = undefined
+    timers.forEach(clearTimeout)
+    clearTimeout(failure)
+  })
+  const then = <K extends "rooms" | "doors" | "drivewayGate" | "presence" | "household">(key: K, now: { value: PastMoment[K] | undefined }) => computed(() => (past() ? past()![key] : now.value))
+  return {
+    rooms: computed(() => past()?.rooms ?? rooms.value), doors: then("doors", doors), drivewayGate: then("drivewayGate", drivewayGate),
+    presence: then("presence", presence), household: then("household", household), cameras, wicket, menus, buttons, act, toggle, failed,
+  }
+}

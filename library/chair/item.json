@@ -1,0 +1,21 @@
+{
+  "name": {"pl":"Krzesło","en":"Chair"},
+  "category": "dining",
+  "mount": "floor",
+  "size": [56,50,82],
+  "author": "FloorPlan3D",
+  "license": "CC0-1.0",
+  "looks": {
+    "terracotta": {"color":"#74402f","rough":0.6}
+  },
+  "parts": [
+    {"shape":"soft","look":"terracotta","at":[0,44.5,0],"size":[45,4,44],"round":2,"puff":-1.2},
+    {"shape":"pipe","look":"terracotta","at":[0,0,0],"radius":2.3,"points":[[-24,66,14],[-25.5,71,0],[-22,76,-14],[-10,79,-22.5],[0,79.5,-24],[10,79,-22.5],[22,76,-14],[25.5,71,0],[24,66,14]],"steps":34,"sides":8},
+    {"shape":"sphere","look":"terracotta","at":[-24,66,14],"radius":2.3},
+    {"shape":"sphere","look":"terracotta","at":[24,66,14],"radius":2.3},
+    {"shape":"pipe","look":"terracotta","at":[0,0,0],"radius":1.7,"points":[[-22,0,22],[-21.5,40,20],[-23,60,17],[-24,66.5,13]],"steps":12},
+    {"shape":"pipe","look":"terracotta","at":[0,0,0],"radius":1.8,"points":[[-21,0,-23],[-20,40,-19],[-20,60,-18],[-21,75.5,-15]],"steps":12},
+    {"shape":"pipe","look":"terracotta","at":[0,0,0],"radius":1.7,"points":[[22,0,22],[21.5,40,20],[23,60,17],[24,66.5,13]],"steps":12},
+    {"shape":"pipe","look":"terracotta","at":[0,0,0],"radius":1.8,"points":[[21,0,-23],[20,40,-19],[20,60,-18],[21,75.5,-15]],"steps":12}
+  ]
+}

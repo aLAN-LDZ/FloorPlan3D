@@ -1,0 +1,26 @@
+{
+  "name": {"pl":"Sofa trzyosobowa","en":"Three-seat sofa"},
+  "category": "living",
+  "mount": "wall",
+  "size": [256,93,82],
+  "author": "FloorPlan3D",
+  "license": "CC0-1.0",
+  "looks": {
+    "rust": {"color":"#643a32","bump":"weave","relief":1.4,"tile":16,"rough":1},
+    "linen": {"color":"#d9d3c7","bump":"weave","relief":1.4,"tile":16,"rough":1},
+    "navy": {"color":"#2f3a4c","bump":"weave","relief":1.4,"tile":16,"rough":1}
+  },
+  "parts": [
+    {"shape":"soft","look":"rust","at":[0,13.5,46],"size":[208,19,84],"round":3},
+    {"shape":"soft","look":"rust","at":[-68,33,55],"size":[67.6,22,74],"round":6,"puff":2.5},
+    {"shape":"soft","look":"rust","at":[-68,54,13.5],"size":[67.2,52,27],"round":9,"puff":2,"turn":[-5.2,0,0]},
+    {"shape":"soft","look":"rust","at":[0,33,55],"size":[67.6,22,74],"round":6,"puff":2.5},
+    {"shape":"soft","look":"rust","at":[0,54,13.5],"size":[67.2,52,27],"round":9,"puff":2,"turn":[-5.2,0,0]},
+    {"shape":"soft","look":"rust","at":[68,33,55],"size":[67.6,22,74],"round":6,"puff":2.5},
+    {"shape":"soft","look":"rust","at":[68,54,13.5],"size":[67.2,52,27],"round":9,"puff":2,"turn":[-5.2,0,0]},
+    {"shape":"soft","look":"rust","at":[-115,30.5,47],"size":[26,53,92],"round":8,"puff":1.5},
+    {"shape":"soft","look":"rust","at":[115,30.5,47],"size":[26,53,92],"round":8,"puff":1.5},
+    {"shape":"soft","look":"linen","at":[-69,63.5,33],"size":[46,37,14],"round":6,"puff":2,"turn":[-17.2,0,0]},
+    {"shape":"soft","look":"navy","at":[72,62.5,33],"size":[44,35,14],"round":6,"puff":2,"turn":[-17.2,0,0]}
+  ]
+}

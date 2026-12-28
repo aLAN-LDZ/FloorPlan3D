@@ -1,0 +1,11 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "FloorPlan3D",
+        "description": "Adds the house creator to the sidebar and the FloorPlan3D card to the card list."
+      }
+    },
+    "abort": { "single_instance_allowed": "FloorPlan3D is already set up." }
+  }
+}

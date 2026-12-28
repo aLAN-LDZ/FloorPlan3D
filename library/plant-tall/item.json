@@ -1,0 +1,19 @@
+{
+  "name": {"pl":"Wysoka roślina","en":"Tall plant"},
+  "category": "decor",
+  "mount": "floor",
+  "size": [88,88,144],
+  "author": "FloorPlan3D",
+  "license": "CC0-1.0",
+  "looks": {
+    "graphite": {"color":"#353b42","rough":0.5},
+    "soil": {"color":"#2a211a","rough":1},
+    "leaf": {"color":"#3d5636","rough":0.55,"thin":true},
+    "stem": {"color":"#4e5a34","rough":0.8}
+  },
+  "parts": [
+    {"shape":"lathe","look":"graphite","at":[0,0,0],"profile":[[0,0],[12.24,0],[13.6,1.5],[17,28.5],[17,30],[15.8,30],[15.6,27]],"sides":22},
+    {"shape":"cylinder","look":"soil","at":[0,26.5,0],"radius":15.7,"height":1,"sides":16},
+    {"shape":"plant","look":"leaf","at":[0,26,0],"kind":"fronds","stem":"stem","tall":118,"spread":44,"count":13,"long":46,"wide":19,"bare":0.3,"seed":5}
+  ]
+}

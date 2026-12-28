@@ -1,0 +1,21 @@
+{
+  "name": {"pl":"Szafa","en":"Wardrobe"},
+  "category": "bedroom",
+  "mount": "wall",
+  "size": [120,62,178],
+  "author": "FloorPlan3D",
+  "license": "CC0-1.0",
+  "looks": {
+    "seam": {"color":"#2c2016"},
+    "kolor1": {"color":"#c0b29c","rough":0.55},
+    "black": {"color":"#17191c","rough":0.45}
+  },
+  "parts": [
+    {"shape":"box","look":"kolor1","at":[0,178.6,29.5],"size":[121,1.4,61]},
+    {"shape":"box","look":"seam","at":[0,89,29],"size":[120,178,58]},
+    {"shape":"box","look":"kolor1","at":[-30,91.5,59],"size":[59.4,171,2]},
+    {"shape":"box","look":"kolor1","at":[30,91.5,59],"size":[59.4,171,2]},
+    {"shape":"box","look":"black","at":[-5,96,61.2],"size":[1.4,32,2.4]},
+    {"shape":"box","look":"black","at":[5,96,61.2],"size":[1.4,32,2.4]}
+  ]
+}
