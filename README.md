@@ -1,3 +1,13 @@
+[![Home Assistant Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5?logo=homeassistant&logoColor=white&style=for-the-badge)](#1-zainstaluj)
+[![Pobrania](https://img.shields.io/github/downloads/aLAN-LDZ/FloorPlan3D/total?label=pobrania&style=for-the-badge)](https://github.com/aLAN-LDZ/FloorPlan3D/releases)
+[![Najnowsza wersja](https://img.shields.io/github/v/release/aLAN-LDZ/FloorPlan3D?label=wersja&style=for-the-badge)](https://github.com/aLAN-LDZ/FloorPlan3D/releases)
+[![Data wydania](https://img.shields.io/github/release-date/aLAN-LDZ/FloorPlan3D?label=wydana&style=for-the-badge)](https://github.com/aLAN-LDZ/FloorPlan3D/releases)
+
+[![Gwiazdki](https://img.shields.io/github/stars/aLAN-LDZ/FloorPlan3D?label=gwiazdki&style=for-the-badge)](https://github.com/aLAN-LDZ/FloorPlan3D/stargazers)
+[![Zgłoszenia](https://img.shields.io/github/issues/aLAN-LDZ/FloorPlan3D?label=zg%C5%82oszenia&style=for-the-badge)](https://github.com/aLAN-LDZ/FloorPlan3D/issues)
+[![Licencja](https://img.shields.io/github/license/aLAN-LDZ/FloorPlan3D?label=licencja&style=for-the-badge)](./LICENSE)
+[![Ostatnia zmiana](https://img.shields.io/github/last-commit/aLAN-LDZ/FloorPlan3D?label=ostatnia%20zmiana&style=for-the-badge)](https://github.com/aLAN-LDZ/FloorPlan3D/commits)
+
 # FloorPlan3D
 
 Twój dom w 3D w Home Assistancie. Rysujesz go w przeglądarce, stawiasz w nim przedmioty i podpinasz swoje światła, bramy i czujniki. Dom pokazuje na żywo, co się w nim dzieje, i da się nim sterować.
