@@ -138,18 +138,19 @@ class FloorPlan3dCard extends HTMLElement {
     const { type: _, height: __, ...used } = this.#config
     const demo = !/"[a-z_]+\.[a-z0-9_]+"/.test(JSON.stringify({ ...used, rooms: roomEntities(this.#config), items: [], people: [], tablet_battery: "", tablet_charging: "" }))
     const pretended = demo ? demoHass(this.#hass, () => this.#frame?.houseHost?.roomsChanged?.()) : null
+    const base = house.kind === "apartment" ? APARTMENT_DEMO : DEMO_CONFIG
     if (demo && !draft) {
-      const shown = house.kind === "apartment" ? APARTMENT_DEMO : groundsOf(house).paved ? DEMO_CONFIG : { ...DEMO_CONFIG, driveway_gate: undefined }
+      const shown = base === APARTMENT_DEMO || groundsOf(house).paved ? base : { ...base, driveway_gate: undefined }
       this.#house = adopt({ ...house, entities: undefined, buttons: [] }, { ...shown, festive: this.#config.festive }, pretended!.states)
       this.#config = settingsOf(this.#house, { ...shown, ...this.#own })
-    } else if (demo) this.#config = { ...settingsOf({ ...house, entities: DEMO_CONFIG }, { ...DEMO_CONFIG, ...this.#own }), festive: this.#config.festive }
+    } else if (demo) this.#config = { ...settingsOf({ ...house, entities: base }, { ...base, ...this.#own }), festive: this.#config.festive }
     const config = this.#config
     const demoPage = !!(window as { floorplan3dTesting?: boolean }).floorplan3dTesting
     const hass = () => pretended ?? this.#hass!
     const [data, rooms, wicket] = [createData(hass, config, demo), createRooms(hass, config, !!draft), createWicket(hass, config)]
     const frame: HTMLIFrameElement & { houseHost?: HouseHost } = document.createElement("iframe")
     frame.title = "FloorPlan3D"
-    frame.houseHost = { house: this.#house, draft, config: { festive: config.festive, testing: !!draft || demoPage || !!house.entities?.show_conditions, fps: demoPage || !!house.entities?.show_fps, demo, bell: { volume: this.#config.doorbell_volume, from: this.#config.doorbell_quiet_from, to: this.#config.doorbell_quiet_to } }, get: data.get, rooms: rooms.list, menus: () => rooms.menu(), buttons: () => rooms.buttons(), doors: rooms.doors, drivewayGate: rooms.drivewayGate, presence: rooms.presence, household: createHousehold(hass, config), cameras: () => listCameras(hass(), config), showCamera: (id, box) => this.#player.show(demo ? undefined : cameraEntity(config, id), box), bell: this.#bell, wicket: wicket.view, calendar: createCalendar(hass, config), travel: createPast(hass, config), traffic: createTraffic(hass, config), tablet: () => readTablet(hass(), config), showPerson: (who) => this.#showMore(config.household?.[who]), showMore: (id) => { if (roomEntities(config).includes(id)) this.#showMore(id) }, act: (command) => (command.do === "wicket" ? wicket.open() : rooms.act(command)), active: () => this.#screen.awake() }
+    frame.houseHost = { house: this.#house, draft, config: { festive: config.festive, testing: !!draft || demoPage || !!house.entities?.show_conditions, fps: demoPage || !!house.entities?.show_fps, rooms3d: !!house.entities?.rooms_3d, demo, bell: { volume: this.#config.doorbell_volume, from: this.#config.doorbell_quiet_from, to: this.#config.doorbell_quiet_to } }, get: data.get, rooms: rooms.list, menus: () => rooms.menu(), buttons: () => rooms.buttons(), doors: rooms.doors, drivewayGate: rooms.drivewayGate, presence: rooms.presence, household: createHousehold(hass, config), cameras: () => listCameras(hass(), config), showCamera: (id, box) => this.#player.show(demo ? undefined : cameraEntity(config, id), box), bell: this.#bell, wicket: wicket.view, calendar: createCalendar(hass, config), travel: createPast(hass, config), traffic: createTraffic(hass, config), tablet: () => readTablet(hass(), config), showPerson: (who) => this.#showMore(config.household?.[who]), showMore: (id) => { if (roomEntities(config).includes(id)) this.#showMore(id) }, act: (command) => (command.do === "wicket" ? wicket.open() : rooms.act(command)), active: () => this.#screen.awake() }
     frame.src = HOUSE
     frame.style.cssText = "display:block;width:100%;border:0;background:#030712"
     this.style.cssText = "display:block;position:relative;isolation:isolate"

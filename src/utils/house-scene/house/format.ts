@@ -296,6 +296,8 @@ export interface HouseEntities {
   /** Co jeszcze widać na karcie: licznik klatek i panel „Warunki”. */
   show_fps?: boolean
   show_conditions?: boolean
+  /** Kliknięty pokój ogląda się od środka. Bez tego kamera pokazuje go z góry. */
+  rooms_3d?: boolean
   /** Wydarzenia na dziś i jutro oraz wywóz śmieci, gdy w nazwie jest frakcja. */
   calendars?: Ids
   waste_bio?: string

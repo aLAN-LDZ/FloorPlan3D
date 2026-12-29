@@ -38,7 +38,7 @@ FloorPlan3D instaluje się z **Marketplace**, czyli wbudowanego w Home Assistant
 
 ## 2. Narysuj dom
 
-Otwórz **FloorPlan3D** z menu bocznego. To kreator, widzą go tylko administratorzy. Na start wybierz pustą kartkę albo dom przykładowy. Ulica jest zawsze na dole planu, a ogród na górze.
+Otwórz **FloorPlan3D** z menu bocznego. To kreator, widzą go tylko administratorzy. Na start wybierz dom albo mieszkanie, przy domu garaż, a potem pustą kartkę albo przykład. Ulica jest zawsze na dole planu, a ogród na górze.
 
 Najłatwiej rysuje się po rzucie domu. Przygotuj go jako obrazek PNG, JPG albo WebP. Możesz też rysować bez niego.
 
@@ -133,7 +133,7 @@ Ikony przeciągniesz na planie i w podglądzie 3D. Wysokość zmienia niebieska 
 | auto, ładowarka | moc ładowania, podłączony kabel, czy auto jest w domu |
 | pompa ciepła, licznik wody, szambo, stacja pogodowa, falownik, bateria, panele | ich czujniki |
 | narzędzie **Ludzie** | po czym widać, że ktoś jest w domu, i bateria jego telefonu |
-| narzędzie **Ustawienia** | energia, pogoda, kalendarz, wywóz śmieci, świąteczne ozdoby oraz to, czy na karcie widać licznik FPS i przycisk „Warunki” |
+| narzędzie **Ustawienia** | energia, pogoda, kalendarz, wywóz śmieci, świąteczne ozdoby oraz to, czy do pokoi wchodzi się w 3D i czy na karcie widać licznik FPS i przycisk „Warunki” |
 
 Jeśli dom pokazuje pobór prądu odwrotnie, włącz w **Ustawieniach** „Odwróć znak sieci” albo „Odwróć znak baterii”.
 

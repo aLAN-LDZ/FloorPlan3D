@@ -51,7 +51,7 @@ export interface SceneState {
   room?: string | null
   item?: string | null
   plan?: string | null
-  outsideTilt?: number
+  tilt?: 0 | 1 | 2
   planLook?: { turn: number; tilt: 0 | 1 | 2 }
   covered?: Covered | null
   rooms?: Record<string, RoomDevice[]>

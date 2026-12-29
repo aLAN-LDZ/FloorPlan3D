@@ -8,7 +8,7 @@ const GLIDE = 4.2
 const RUN_UP = 0.4
 const HIDDEN = 0.14
 const PITCH = [1.02, 1.36] as const
-const [TOP_DOWN, LOW] = [1.5, 0.74]
+export const [TOP_DOWN, LOW] = [1.5, 0.74]
 const FILL = 0.82
 const NEAREST = 420 * CM
 

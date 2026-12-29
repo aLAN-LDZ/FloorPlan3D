@@ -8,7 +8,7 @@ import type { Rooms } from "./building/rooms"
 import { CHIMNEY, type Home } from "./building/home"
 import type { Lamps } from "./building/lamps"
 import { GLASS_DAY, GLASS_NIGHT, WINDOW_SKY, WINDOW_WARM, type Windows } from "./building/windows"
-import { ENTRY, PASSAGE, POWER_ID, groundAt } from "./building/plan"
+import { APARTMENT, ENTRY, PASSAGE, POWER_ID, groundAt } from "./building/plan"
 import { BASE_YAW, HOUSE_X, IDLE_W, ISLAND_Z, WORLD_SCALE } from "./constants"
 import type { Controls } from "./controls"
 import type { Battery } from "./devices/battery"
@@ -132,7 +132,7 @@ export function createAnimation(
     const { clamp, lerp, smoothstep } = THREE.MathUtils
     const cover = smoothstep(p.clouds, 0.35, 1)
     const skyIn = smoothstep(shared.intro, 0.74, 0.96)
-    const arriving = household.anyoneHome()
+    const arriving = !APARTMENT && household.anyoneHome()
     const open = arriving ? smoothstep(p.lit, 0.4, 0.54) - smoothstep(p.lit, 0.86, 1) : 0
     lightInterior(p.sun, shared.indoors)
     lightRooms(dt)
@@ -143,8 +143,8 @@ export function createAnimation(
 
     const walked = clamp(p.lit / 0.72, 0, 1)
     person.visible = arriving && p.lit > 0 && walked < 1
-    let doorway = household.moveHousehold(dt, leap)
-    if (past && !leap) for (let i = 1; i < PAST_PACE.people; i++) doorway = household.moveHousehold(dt)
+    let doorway = APARTMENT ? 0 : household.moveHousehold(dt, leap)
+    if (!APARTMENT && past && !leap) for (let i = 1; i < PAST_PACE.people; i++) doorway = household.moveHousehold(dt)
     if (person.visible) {
       const z = lerp(4.3, 0.2, walked)
       wear(resident.who = household.adultsInside()[0] ?? WORKERS[0]!.id)
@@ -153,7 +153,7 @@ export function createAnimation(
       person.scale.setScalar(clamp(walked * 12, 0.01, 1))
       walkPose((4.3 - z) * 8.5, 1)
     }
-    const ajar = Math.max(open, doorway, chores(dt))
+    const ajar = APARTMENT ? 0 : Math.max(open, doorway, chores(dt))
     const doorsMoving = moveDoors(dt)
     roomLight.openDoors(lightThrough)
     door.rotation.y = -Math.max(ajar, doorOpen(ENTRY?.id ?? "")) * 1.75
@@ -346,7 +346,7 @@ export function createAnimation(
     castInside(shared.state.view !== undefined && shared.state.view !== "outside" || cutting || shared.indoors > 0)
     keepShadows(dt, {
       force: shared.intro < 1 || cutting || doorsMoving,
-      busy: shared.doing !== null || person.visible || household.members.some(({ rig }) => rig.person.visible),
+      busy: !APARTMENT && (shared.doing !== null || person.visible || household.members.some(({ rig }) => rig.person.visible)),
       moving: door.rotation.y + passage.rotation.y * 10 + garageAt() * 100 + gateAt() * 1000 + wicketAt() * 10_000,
       still: Object.entries(p).reduce((sum, [key, one], i) => (SKY_ONLY.has(key) ? sum : sum + one * (i + 1)), (shared.state.car ? 0.5 : 0) + gone.sedan * 100 + gone.suv * 1000 + binsLook()),
     })

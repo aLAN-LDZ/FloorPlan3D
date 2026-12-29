@@ -69,7 +69,7 @@ export interface HouseHost {
   draft?: Draft
   /** Dom z pliku `house.json`: domek w ramce sam niczego nie pobiera. */
   house: House
-  config: { festive?: boolean; testing?: boolean; fps?: boolean; demo?: boolean; bell?: { volume?: number; from?: string; to?: string } }
+  config: { festive?: boolean; testing?: boolean; fps?: boolean; rooms3d?: boolean; demo?: boolean; bell?: { volume?: number; from?: string; to?: string } }
   get: (what: DataKind) => Promise<unknown>
   /** Ustawia domek: karta woła to, gdy zmieni się któraś z encji. */
   changed?: () => void

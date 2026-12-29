@@ -23,7 +23,7 @@ onBeforeUnmount(() => document.removeEventListener("visibilitychange", onReturn)
 
 <template>
   <Backdrop class="house-app">
-    <TabletBattery v-if="tablet" :battery="tablet" class="tablet-battery glass pointer-events-none absolute z-10 max-sm:hidden" />
+    <TabletBattery v-if="tablet" :battery="tablet" class="tablet-battery glass pointer-events-none fixed z-10 max-sm:hidden" />
     <p v-if="failed" class="py-16 text-center text-gray-300">To urządzenie nie potrafi pokazać domu w 3D.</p>
     <LiveHouse v-else :trouble="trouble" @failed="failed = true" />
   </Backdrop>

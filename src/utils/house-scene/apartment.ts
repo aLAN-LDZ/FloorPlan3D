@@ -28,7 +28,7 @@ function balconies(): Rect[] {
 }
 
 export function createApartment(stage: Stage, { season, hide }: { season: string; hide: readonly THREE.Object3D[] }) {
-  const { world, glowTexture } = stage
+  const { world, glowTexture, shared } = stage
   const hidden = new THREE.Group()
   hidden.visible = false
   hidden.add(...hide)
@@ -114,10 +114,12 @@ export function createApartment(stage: Stage, { season, hide }: { season: string
   world.add(flakes, streaks, falling)
 
   const leaf = new THREE.Object3D()
-  return (time: number, weather: Weather) => {
+  const move = (time: number, weather: Weather) => {
     city.move(time, weather)
-    flakes.visible = weather.snow > 0.02
-    streaks.visible = weather.rain > 0.02
+    const built = shared.intro > 0.9
+    flakes.visible = built && weather.snow > 0.02
+    streaks.visible = built && weather.rain > 0.02
+    falling.visible = built
     if (flakes.visible) {
       const at = flakes.geometry.getAttribute("position") as THREE.BufferAttribute
       drops.forEach(({ x, z, from, pace }, i) => at.setXYZ(i, x + Math.sin(time + i) * 0.15, TOP - ((time * 0.6 * pace + from) % FALL), z))
@@ -145,4 +147,5 @@ export function createApartment(stage: Stage, { season, hide }: { season: string
     }
     falling.instanceMatrix.needsUpdate = true
   }
+  return { move, solid: [slab, panes] }
 }

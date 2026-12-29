@@ -1,9 +1,9 @@
 import * as THREE from "three"
 import type { Stage } from "./stage"
 
-const M = 0.28, BLOCK = 17, SIDE = 4, TILE = BLOCK * SIDE, AROUND = 2, STOREY = 3 * M
+const M = 0.28, STOREY = 3 * M, SIZE = 144, HALF = SIZE / 2
 const GROUND = -11.5
-const ROAD = 1.1, WALK = 1.75
+const ROAD = 1.1, LANE = 0.72, PAVEMENT = 0.62
 export interface Weather { sun: number; clouds: number; rain: number; snow: number; glow: number }
 type Look = { grass: number; grass2: number; tree: number[]; roof: number[]; walk: number; road: number; treeSize: number; snow: number }
 const LOOKS: Record<string, Look> = {
@@ -25,45 +25,144 @@ export function createCity({ world, texture, glowTexture }: Stage, season: strin
   world.add(city)
   const shared = { uHaze: { value: new THREE.Color() }, uNight: { value: 0 }, uWet: { value: 0 } }
 
-  type House = { x: number; z: number; w: number; d: number; h: number; wall: number; roof: number; gable?: boolean }
-  const houses: House[] = [], trees: [number, number, number][] = [], parked: [number, number, number][] = []
-  const wood = (x: number, z: number, s = 1) => { for (let i = 0; i < 2; i++) trees.push([x + between(-0.3, 0.3) * s, z + between(-0.3, 0.3) * s, between(0.45, 0.66) * s]) }
-  const put = (x: number, z: number, w: number, d: number, floors: number, gable = false) => {
-    houses.push({ x, z, w, d, h: floors * STOREY + 0.15, wall: pick(WALLS), roof: pick(gable ? look.roof : look.snow ? look.roof : [0x7d8187, 0x9a9a97, 0x6e7378, 0xa8a39b]), gable })
-  }
-  const KINDS = ["rows", "houses", "ring", "park", "ring", "houses", "park", "rows", "houses", "ring", "rows", "ring", "tower", "park", "houses", "ring"]
-  for (let i = 0; i < SIDE; i++) for (let k = 0; k < SIDE; k++) {
-    const [cx, cz, kind] = [(i + 0.5) * BLOCK, (k + 0.5) * BLOCK, i === 0 && k === 0 ? "park" : KINDS[i * SIDE + k]!]
-    if (kind === "ring") {
-      const f = Math.floor(between(4, 7))
-      put(cx, cz - 4.9, 13, 3.1, f); put(cx, cz + 4.9, 13, 3.1, f - 1); put(cx - 5, cz, 3, 6.2, f); if (random() > 0.4) put(cx + 5, cz, 3, 6.2, f - 1)
-      for (let n = 0; n < 5; n++) wood(cx + between(-2.6, 2.6), cz + between(-2.4, 2.4))
-    } else if (kind === "rows") {
-      for (const z of [-4.6, 0.2]) put(cx - 0.6, cz + z, 11, 2.7, Math.floor(between(4, 7)))
-      for (let n = 0; n < 8; n++) wood(cx - 6 + n * 1.65, cz - 2.2)
-      for (let n = 0; n < 15; n++) if (random() < 0.72) { parked.push([cx - 5.6 + n * 0.78, cz + 4, 0]); }
-      for (let n = 0; n < 15; n++) if (random() < 0.6) parked.push([cx - 5.6 + n * 0.78, cz + 6, 0])
-    } else if (kind === "houses") {
-      for (const x of [-4.6, 0, 4.6]) for (const z of [-4.4, 4.4]) { put(cx + x + between(-0.3, 0.3), cz + z, between(2.5, 3.1), between(2.2, 2.7), 2, true); wood(cx + x + 1.9, cz + z * 0.45, 0.8); wood(cx + x - 1.2, cz + between(-1.2, 1.2), 0.7); if (random() > 0.4) parked.push([cx + x + 2.05, cz + z * 1.05, 0]) }
-    } else if (kind === "tower") {
-      put(cx - 3, cz - 2.6, 4.6, 4.6, 8); put(cx + 3.6, cz + 3.4, 5.6, 4.2, 3); put(cx + 3.8, cz - 3.8, 4, 4, 6)
-      for (let n = 0; n < 6; n++) wood(cx - 5.5 + n * 0.9, cz + between(2, 6))
-    } else for (let n = 0; n < 30; n++) { const [x, z] = [between(-6, 6), between(-6, 6)]; if (Math.abs(x - z) > 0.9 && Math.abs(x + z) > 0.9 && Math.hypot(x, z) > 2.1) wood(cx + x, cz + z, between(0.85, 1.35)) }
-    for (let n = 0; n < 5; n++) { const at = -5.4 + n * 2.7; wood(cx + at, cz - 7.15, 0.62); wood(cx + at, cz + 7.15, 0.62); wood(cx - 7.15, cz + at, 0.62); wood(cx + 7.15, cz + at, 0.62) }
-  }
-  const PIXELS = 1024, k = PIXELS / TILE
-  const shade = texture(PIXELS, [1, 1], (g) => {
-    g.fillStyle = "#fff"; g.fillRect(0, 0, PIXELS, PIXELS); g.fillStyle = "#000"
-    for (const dx of [0, -TILE, TILE]) for (const dz of [0, -TILE, TILE]) {
-      for (const { x, z, w, d, h } of houses) for (let s = 0; s <= 1; s += 0.04) g.fillRect((x - w / 2 + dx - s * h * 0.62) * k, (z - d / 2 + dz - s * h * 0.42) * k, w * k, d * k)
-      for (const [x, z, r] of trees) { g.beginPath(); g.ellipse((x + dx - r * 0.55) * k, (z + dz - r * 0.4) * k, r * k, r * k, 0, 0, 7); g.fill() }
+  type House = { x: number; z: number; w: number; d: number; h: number; turn: number; wall: number; roof: number; gable: boolean }
+  type Street = { at: [number, number][]; wide: number }
+  const houses: House[] = [], trees: [number, number, number][] = [], parked: [number, number, number][] = [], lots: [number, number, number, number, number][] = []
+
+  const even = (line: [number, number][]) => {
+    const out: [number, number][] = [line[0]!]
+    let need = 1
+    for (let i = 1; i < line.length; i++) {
+      let [x, z] = line[i - 1]!
+      const [ex, ez] = line[i]!
+      for (let left = Math.hypot(ex - x, ez - z); left >= need; left = Math.hypot(ex - x, ez - z)) {
+        x += (ex - x) / left * need; z += (ez - z) / left * need
+        out.push([x, z]); need = 1
+      }
+      need -= Math.hypot(ex - x, ez - z)
     }
+    return out
+  }
+  const steps = Array.from({ length: SIZE * 2 + 1 }, (_, i) => i / 2 - HALF)
+  const bend = (at: number, slope: number, swing: number, long: number, turn: number) => (t: number) => at + slope * t + swing * Math.sin(t / long + turn)
+  const DOWN = [bend(-55, 0.05, 3, 15, 1), bend(-27, -0.12, 4, 17, 2.4), bend(10.5, 0.2, 3.4, 12, 0.5), bend(39, -0.06, 4, 16, 4), bend(60, 0.08, 3, 13, 2)]
+  const OVER = [bend(-52, 0.07, 3, 14, 3), bend(-24, -0.13, 3.5, 15, 1.2), bend(16, 0.1, 3.8, 13, 5.2), bend(47, -0.05, 4, 18, 0.4)]
+  const RIVER = even(steps.map((t): [number, number] => [t, bend(-12, 0.42, 3.2, 9, 2.2)(t)]))
+  const avenues: Street[] = [...DOWN.map((f) => ({ at: even(steps.map((z): [number, number] => [f(z), z])), wide: ROAD })), ...OVER.map((f) => ({ at: even(steps.map((x): [number, number] => [x, f(x)])), wide: ROAD }))]
+  const lanes: Street[] = []
+  const joinOver = (left: (t: number) => number, right: (t: number) => number, z: number, tilt: number, bow: number) => {
+    const [a, b] = [left(z), right(z + tilt)]
+    lanes.push({ wide: LANE, at: even(Array.from({ length: 25 }, (_, i): [number, number] => [a + (b - a) * i / 24, z + tilt * i / 24 + Math.sin(i / 24 * Math.PI) * bow])) })
+  }
+  const joinDown = (top: (t: number) => number, bottom: (t: number) => number, x: number, tilt: number, bow: number) => {
+    const [a, b] = [top(x), bottom(x + tilt)]
+    lanes.push({ wide: LANE, at: even(Array.from({ length: 25 }, (_, i): [number, number] => [x + tilt * i / 24 + Math.sin(i / 24 * Math.PI) * bow, a + (b - a) * i / 24])) })
+  }
+  joinOver(DOWN[1]!, DOWN[2]!, 5.5, 4, -2.5); joinOver(DOWN[2]!, DOWN[3]!, -4, -5, 2); joinOver(DOWN[1]!, DOWN[2]!, 34, -4, 2); joinOver(DOWN[2]!, DOWN[3]!, 33, 3, -3)
+  joinOver(DOWN[0]!, DOWN[1]!, -8, 5, 2); joinOver(DOWN[0]!, DOWN[1]!, 30, -3, 2); joinOver(DOWN[3]!, DOWN[4]!, 2, 6, 0); joinOver(DOWN[1]!, DOWN[2]!, -39, 3, 2)
+  joinDown(OVER[1]!, OVER[2]!, 24, 3, 3); joinDown(OVER[2]!, OVER[3]!, -8, -4, 3); joinDown(OVER[0]!, OVER[1]!, 24, -3, 2); joinDown(OVER[0]!, OVER[1]!, -10, 4, -2); joinDown(OVER[1]!, OVER[2]!, -41, 3, 2)
+  const streets = [...lanes, ...avenues]
+  const PARKS = [[-15, 13, 8.5, 6], [26, 27, 9, 7], [-40, -36, 10, 8], [48, -36, 9, 9], [-44, 44, 9, 7]] as const
+  const inPark = (x: number, z: number) => PARKS.some(([px, pz, w, d]) => ((x - px) / w) ** 2 + ((z - pz) / d) ** 2 < 1)
+
+  const FINE = 3, CELLS = SIZE * FINE
+  const taken = new Uint8Array(CELLS * CELLS)
+  const cell = (x: number, z: number) => { const [i, k] = [Math.floor((x + HALF) * FINE), Math.floor((z + HALF) * FINE)]; return i < 0 || k < 0 || i >= CELLS || k >= CELLS ? -1 : k * CELLS + i }
+  const stamp = (x: number, z: number, r: number) => { for (let i = -r; i <= r; i += 0.3) for (let k = -r; k <= r; k += 0.3) if (i * i + k * k <= r * r) { const at = cell(x + i, z + k); if (at >= 0) taken[at] = 1 } }
+  for (const { at, wide } of streets) for (const [x, z] of at) stamp(x, z, wide + PAVEMENT + 0.25)
+  for (const [x, z] of RIVER) stamp(x, z, 2.6)
+  const every = (x: number, z: number, w: number, d: number, turn: number, job: (at: number) => boolean) => {
+    const [c, s] = [Math.cos(turn), Math.sin(turn)]
+    const [nw, nd] = [Math.ceil(w / 0.3), Math.ceil(d / 0.3)]
+    for (let i = 0; i <= nw; i++) for (let k = 0; k <= nd; k++) { const [a, b] = [(i / nw - 0.5) * w, (k / nd - 0.5) * d]; if (!job(cell(x + a * c - b * s, z + a * s + b * c))) return false }
+    return true
+  }
+  const claim = (x: number, z: number, w: number, d: number, turn: number, gap: number) => {
+    if (!every(x, z, w + gap, d + gap, turn, (at) => at >= 0 && !taken[at])) return false
+    every(x, z, w, d, turn, (at) => { taken[at] = 1; return true })
+    return true
+  }
+  const build = (x: number, z: number, w: number, d: number, turn: number, floors: number, gable: boolean, gap: number) => {
+    if (inPark(x, z) || !claim(x, z, w, d, turn, gap)) return false
+    houses.push({ x, z, w, d, turn, h: floors * STOREY + 0.15, wall: pick(WALLS), roof: pick(gable || look.snow ? look.roof : [0x7d8187, 0x9a9a97, 0x6e7378, 0xa8a39b, 0x8b5a48]), gable })
+    return true
+  }
+  const cosy = (x: number, z: number) => Math.sin(x * 0.071 + 1.3) + Math.sin(z * 0.083 - x * 0.03 + 0.4) > 0.15
+  const directionAt = (at: [number, number][], i: number) => { const [a, b] = [at[Math.max(i - 1, 0)]!, at[Math.min(i + 1, at.length - 1)]!]; const long = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[0] - a[0]) / long, (b[1] - a[1]) / long] as const }
+  for (const { at, wide } of [...avenues, ...lanes]) for (const side of [-1, 1]) for (let i = 2; i < at.length - 2;) {
+    const [x, z] = at[i]!, [dx, dz] = directionAt(at, i), small = cosy(x, z)
+    const [w, d] = small ? [between(2.4, 3.2), between(2.1, 2.7)] : [between(4, 10), between(2.6, 3.3)]
+    const off = side * (wide + PAVEMENT + (small ? between(0.9, 1.3) : 0.55) + d / 2)
+    const done = build(x - dz * off, z + dx * off, w, d, Math.atan2(dz, dx), small ? 2 : Math.floor(between(3, 7)), small, 0.35)
+    i += done ? Math.ceil(w / 2 + (small ? 2.2 : between(2.5, 4))) : 1
+  }
+  const nearest = (x: number, z: number) => {
+    let [best, turn] = [Infinity, 0]
+    for (const { at } of streets) for (let i = 0; i < at.length; i += 3) { const far = Math.hypot(at[i]![0] - x, at[i]![1] - z); if (far < best) { best = far; const [dx, dz] = directionAt(at, i); turn = Math.atan2(dz, dx) } }
+    return turn
+  }
+  for (let n = 0; n < 420; n++) {
+    const [x, z] = [between(-HALF, HALF), between(-HALF, HALF)]
+    if (inPark(x, z)) continue
+    const small = cosy(x, z), turn = nearest(x, z) + (random() > 0.6 ? Math.PI / 2 : 0)
+    if (!small && random() < 0.3) {
+      const [w, d] = [between(4.5, 8), 3.6]
+      if (!claim(x, z, w, d, turn, 0.4)) continue
+      lots.push([x, z, w, d, turn])
+      const [c, s] = [Math.cos(turn), Math.sin(turn)]
+      for (const b of [-1.05, 1.05]) for (let a = 0.45 - w / 2; a < w / 2 - 0.3; a += 0.78) if (random() < 0.66) parked.push([x + a * c - b * s, z + a * s + b * c, -turn])
+    } else if (small) build(x, z, between(2.3, 3.1), between(2, 2.6), turn, 2, true, 1.3)
+    else build(x, z, between(4, 9), between(2.7, 4.2), turn, Math.floor(between(2, 9)), false, 1.4)
+  }
+  const plant = (x: number, z: number, r: number) => { const at = cell(x, z); if (at >= 0 && !taken[at]) { trees.push([x, z, r]); stamp(x, z, r * 0.55) } }
+  for (const { at, wide } of avenues) for (const side of [-1, 1]) for (let i = 1; i < at.length; i += 3) if (random() < 0.7) { const [dx, dz] = directionAt(at, i), off = side * (wide + PAVEMENT + 0.62); plant(at[i]![0] - dz * off, at[i]![1] + dx * off, between(0.42, 0.62)) }
+  for (let i = 0; i < RIVER.length; i += 2) for (const side of [-1, 1]) if (random() < 0.75) plant(RIVER[i]![0], RIVER[i]![1] + side * between(2.9, 3.8), between(0.5, 0.85))
+  const wander = ([px, pz, w, d]: (typeof PARKS)[number], t: number): [number, number] => [px + Math.cos(t) * w * 0.62 + Math.sin(t * 3) * 0.7, pz + Math.sin(t) * d * 0.62 + Math.cos(t * 2) * 0.5]
+  const alley = (park: (typeof PARKS)[number]) => Array.from({ length: 49 }, (_, i) => wander(park, i / 48 * Math.PI * 2))
+  for (const park of PARKS) {
+    for (const [x, z] of alley(park)) stamp(x, z, 0.45)
+    stamp(park[0] + 1, park[1] - 0.4, 2)
+    for (let n = 0; n < 70; n++) { const [a, far] = [random() * Math.PI * 2, Math.sqrt(random())]; plant(park[0] + Math.cos(a) * far * park[2], park[1] + Math.sin(a) * far * park[3], between(0.6, 1.25)) }
+  }
+  for (let n = 0; n < 1300; n++) plant(between(-HALF, HALF), between(-HALF, HALF), between(0.4, 0.85))
+
+  const posts = streets.flatMap(({ at, wide }) => at.flatMap(([x, z], i): [number, number][] => { if (i % 8 !== 4) return []; const [dx, dz] = directionAt(at, i), off = (i % 16 === 4 ? 1 : -1) * (wide + 0.3); return [[x - dz * off, z + dx * off]] }))
+  const css = (hex: number) => `#${hex.toString(16).padStart(6, "0")}`
+  const PIXELS = 2048
+  const paint = (g: CanvasRenderingContext2D, size: number) => { g.setTransform(size / SIZE, 0, 0, size / SIZE, size / 2, size / 2); g.lineCap = g.lineJoin = "round" }
+  const trace = (g: CanvasRenderingContext2D, line: [number, number][], width: number, color: string) => { g.beginPath(); line.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.lineWidth = width; g.strokeStyle = color; g.stroke() }
+  const box = (g: CanvasRenderingContext2D, x: number, z: number, w: number, d: number, turn: number) => { g.save(); g.translate(x, z); g.rotate(turn); g.fillRect(-w / 2, -d / 2, w, d); g.restore() }
+  const ground = texture(PIXELS, [1, 1], (g) => {
+    paint(g, PIXELS)
+    g.fillStyle = css(look.grass); g.fillRect(-HALF, -HALF, SIZE, SIZE)
+    g.fillStyle = css(look.grass2)
+    for (let n = 0; n < 900; n++) { g.globalAlpha = 0.12 + random() * 0.25; g.beginPath(); g.ellipse(between(-HALF, HALF), between(-HALF, HALF), between(0.8, 4), between(0.6, 2.6), random() * 3, 0, 7); g.fill() }
+    g.globalAlpha = 1
+    const [sand, water, road] = [css(look.snow ? 0xcbd3db : 0xb9ab8e), css(look.snow ? 0xa9c3d3 : 0x3d7188), css(look.road)]
+    trace(g, RIVER, 5.2, sand); trace(g, RIVER, 4.4, water)
+    for (const park of PARKS) { trace(g, alley(park), 0.7, sand); g.fillStyle = sand; g.beginPath(); g.ellipse(park[0] + 1, park[1] - 0.4, 2, 1.5, 0.4, 0, 7); g.fill(); g.fillStyle = water; g.beginPath(); g.ellipse(park[0] + 1, park[1] - 0.4, 1.75, 1.25, 0.4, 0, 7); g.fill() }
+    for (const [x, z, w, d, turn] of lots) { g.fillStyle = road; box(g, x, z, w, d, turn) }
+    for (const { at, wide } of streets) trace(g, at, (wide + PAVEMENT) * 2, css(look.walk))
+    for (const { at, wide } of streets) trace(g, at, wide * 2, road)
+    g.globalAlpha = 0.8
+    g.setLineDash([0.7, 0.8]); g.lineCap = "butt"
+    for (const { at } of avenues) trace(g, at, 0.07, "#e4e4e0")
+    g.setLineDash([])
+  })
+  const shade = texture(PIXELS, [1, 1], (g) => {
+    g.fillStyle = "#f00"; g.fillRect(0, 0, PIXELS, PIXELS)
+    paint(g, PIXELS)
+    g.fillStyle = "#000"
+    for (const { x, z, w, d, h, turn } of houses) for (let s = 0; s <= 1; s += 0.08) box(g, x - s * h * 0.62, z - s * h * 0.42, w, d, turn)
+    for (const [x, z, r] of trees) { g.beginPath(); g.arc(x - r * 0.55, z - r * 0.4, r, 0, 7); g.fill() }
+    g.globalCompositeOperation = "lighter"
+    for (const [x, z] of posts) { const pool = g.createRadialGradient(x, z, 0, x, z, 2.6); pool.addColorStop(0, "#0c0"); pool.addColorStop(1, "#000"); g.fillStyle = pool; g.fillRect(x - 2.6, z - 2.6, 5.2, 5.2) }
   }, false)
-  shade.generateMipmaps = true
-  const HAZE = "float far = length(vPlace.xz); float veil = 1.0 - smoothstep(38.0, 112.0, far); outgoingLight = mix(outgoingLight, uHaze, smoothstep(20.0, 100.0, far) * 0.45) * veil;\n#include <opaque_fragment>\ngl_FragColor.a = veil;"
+  for (const one of [ground, shade]) { one.wrapS = one.wrapT = THREE.ClampToEdgeWrapping; one.generateMipmaps = true }
+  const HAZE = "float far = length(vPlace.xz); float veil = 1.0 - smoothstep(46.0, 70.0, far); outgoingLight = mix(outgoingLight, uHaze, smoothstep(20.0, 80.0, far) * 0.45) * veil;\n#include <opaque_fragment>\ngl_FragColor.a = veil;"
   const dress = (material: THREE.Material, body = "", extra = "") => {
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, shared, { uShade: { value: shade } })
+      Object.assign(shader.uniforms, shared, { uShade: { value: shade }, uGround: { value: ground } })
       shader.vertexShader = `varying vec3 vPlace;varying vec3 vSpot;varying vec3 vFace;varying float vSeed;\n${shader.vertexShader}`.replace("#include <begin_vertex>", `#include <begin_vertex>
         mat4 own = mat4(1.0); vFace = normal; vSeed = 0.0;
         #ifdef USE_INSTANCING
@@ -71,7 +170,7 @@ export function createCity({ world, texture, glowTexture }: Stage, season: strin
         #endif
         vSpot = position * vec3(length(own[0].xyz), length(own[1].xyz), length(own[2].xyz));
         vPlace = (own * vec4(position, 1.0)).xyz;`)
-      shader.fragmentShader = `uniform vec3 uHaze;uniform float uNight;uniform float uWet;uniform sampler2D uShade;varying vec3 vPlace;varying vec3 vSpot;varying vec3 vFace;varying float vSeed;
+      shader.fragmentShader = `uniform vec3 uHaze;uniform float uNight;uniform float uWet;uniform sampler2D uShade;uniform sampler2D uGround;varying vec3 vPlace;varying vec3 vSpot;varying vec3 vFace;varying float vSeed;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
         float band(float a, float b, float v, float w) { return smoothstep(a - w, a + w, v) * (1.0 - smoothstep(b - w, b + w, v)); }
@@ -79,52 +178,21 @@ export function createCity({ world, texture, glowTexture }: Stage, season: strin
     }
     return material
   }
-  const lin = (hex: number) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)},${c.g.toFixed(4)},${c.b.toFixed(4)})` }
-  const plane = new THREE.Mesh(new THREE.CircleGeometry(125, 48).rotateX(-Math.PI / 2), dress(new THREE.MeshLambertMaterial(), `
-    vec2 p = vPlace.xz; vec2 q = mod(p, ${BLOCK}.0); vec2 r = min(q, ${BLOCK}.0 - q);
-    vec2 e2 = fwidth(p) * 0.75; float e = max(max(e2.x, e2.y), 0.004);
-    vec2 cell = floor(p / ${BLOCK}.0); float near = min(r.x, r.y), other = max(r.x, r.y);
-    vec3 grass = mix(${lin(look.grass)}, ${lin(look.grass2)}, noise(p * 1.7) * 0.6 + noise(p * 7.0) * 0.4);
-    vec2 inner = q - ${BLOCK / 2}; float diagonal = min(abs(inner.x - inner.y), abs(inner.x + inner.y));
-    vec2 tile = mod(cell, 4.0);
-    float park = max(max(step(length(tile), 0.1), step(length(tile - vec2(0.0, 3.0)), 0.1)), max(step(length(tile - vec2(1.0, 2.0)), 0.1), step(length(tile - vec2(3.0, 1.0)), 0.1)));
-    float path = park * max(1.0 - smoothstep(0.42 - e, 0.42 + e, diagonal), band(1.25, 1.75, length(inner), e));
-    vec3 ground = mix(grass, ${lin(look.snow ? 0xcbd3db : 0xb9ab8e)}, path);
-    float rows = max(step(length(tile - vec2(1.0, 3.0)), 0.1), step(length(tile - vec2(2.0, 2.0)), 0.1));
-    float lot = rows * band(-6.4, 6.4, inner.x, e) * band(3.2, 6.8, inner.y, e);
-    ground = mix(ground, ${lin(look.road)} * 1.25, lot);
-    ground = mix(ground, vec3(0.75), lot * band(-0.03, 0.03, mod(inner.x + 6.0, 0.78) - 0.39, e) * (1.0 - band(4.65, 5.35, inner.y, e)) * 0.8);
-    float slab = band(-0.02, 0.02, min(mod(p.x, 0.42), mod(p.y, 0.42)) - 0.02, e);
-    vec3 walk = ${lin(look.walk)} * (1.0 - slab * 0.18) * (0.92 + noise(p * 5.0) * 0.12);
-    float onWalk = 1.0 - smoothstep(${WALK} - e, ${WALK} + e, near), onRoad = 1.0 - smoothstep(${ROAD} - e, ${ROAD} + e, near);
-    float kerb = band(${ROAD - 0.03}, ${ROAD + 0.04}, near, e);
-    vec3 asphalt = ${lin(look.road)} * (0.85 + noise(p * 3.0) * 0.2);
-    ${look.snow ? `asphalt = mix(asphalt, vec3(0.78, 0.83, 0.88), smoothstep(0.25, 0.0, abs(abs(near - 0.55) - 0.5)) * 0.55);` : ""}
-    float along = r.x < r.y ? p.y : p.x, clear = step(2.75, other);
-    float dash = band(-0.028, 0.028, near, e) * step(0.5, fract(along / 1.3)) * clear;
-    float zebra = band(1.9, 2.5, other, e) * step(0.5, fract((r.x < r.y ? p.x : p.y) / 0.3)) * step(near, ${ROAD});
-    float stop = band(2.6, 2.68, other, e) * step(near, ${ROAD});
-    asphalt = mix(asphalt, vec3(0.85), max(max(dash, zebra), stop) * 0.85);
-    ground = mix(ground, walk, onWalk); ground = mix(ground, vec3(0.62), kerb); ground = mix(ground, asphalt, onRoad * (1.0 - kerb));
-    float lit = texture2D(uShade, vec2(p.x, -p.y) / ${TILE}.0).r;
-    diffuseColor.rgb = ground * mix(mix(0.42, 1.0, lit), 1.0, max(uNight, uWet * 0.8)) * (1.0 - uWet * 0.25 * onWalk);
-    float l = mod(along, 8.5) - 4.25; float pool = exp(-(pow(near - 1.4, 2.0) + l * l) * 0.55) * step(near, 6.0);
-    shine = vec3(1.0, 0.62, 0.27) * pool * uNight * 0.55 * (0.35 + ground);`))
+  const plane = new THREE.Mesh(new THREE.CircleGeometry(HALF, 48).rotateX(-Math.PI / 2), dress(new THREE.MeshLambertMaterial(), `
+    vec2 spot = vec2(vPlace.x, -vPlace.z) / ${SIZE}.0 + 0.5; vec3 ground = texture2D(uGround, spot).rgb; vec2 lit = texture2D(uShade, spot).rg;
+    diffuseColor.rgb = ground * (0.9 + noise(vPlace.xz * 4.0) * 0.18) * mix(mix(0.42, 1.0, lit.r), 1.0, max(uNight, uWet * 0.8)) * (1.0 - uWet * 0.15);
+    shine = vec3(1.0, 0.62, 0.27) * lit.g * uNight * 0.6 * (0.3 + ground);`))
   ;(plane.material as THREE.MeshLambertMaterial).color.set(0xffffff)
   city.add(plane)
 
   const dummy = new THREE.Object3D(), tone = new THREE.Color()
-  const spread = <T>(all: T[], geometry: THREE.BufferGeometry, material: THREE.Material, lay: (one: T, o: THREE.Object3D) => number, reach = AROUND) => {
-    const spots: [number, number][] = []
-    for (let i = -reach; i < reach; i++) for (let k = -reach; k < reach; k++) spots.push([i * TILE, k * TILE])
-    const many = new THREE.InstancedMesh(geometry, material, all.length * spots.length)
-    let n = 0
-    for (const [x, z] of spots) for (const one of all) {
+  const spread = <T>(all: T[], geometry: THREE.BufferGeometry, material: THREE.Material, lay: (one: T, o: THREE.Object3D) => number) => {
+    const many = new THREE.InstancedMesh(geometry, material, all.length)
+    all.forEach((one, i) => {
       dummy.rotation.set(0, 0, 0)
-      const color = lay(one, dummy)
-      dummy.position.x += x; dummy.position.z += z; dummy.updateMatrix()
-      many.setMatrixAt(n, dummy.matrix); many.setColorAt(n++, tone.set(color))
-    }
+      many.setColorAt(i, tone.set(lay(one, dummy)))
+      dummy.updateMatrix(); many.setMatrixAt(i, dummy.matrix)
+    })
     many.frustumCulled = false
     city.add(many)
     return many
@@ -144,24 +212,19 @@ export function createCity({ world, texture, glowTexture }: Stage, season: strin
     shine = mix(vec3(1.0, 0.68, 0.32), vec3(0.95, 0.9, 0.75), fract(h * 7.0)) * pane * step(0.58, h) * uNight * 0.85;`
   const facade = dress(new THREE.MeshLambertMaterial(), windows)
   const plain = dress(new THREE.MeshLambertMaterial())
-  spread(houses, block, facade, ({ x, z, w, d, h, wall }, o) => { o.position.set(x, 0, z); o.scale.set(w, h, d); return wall })
+  spread(houses, block, facade, ({ x, z, w, d, h, turn, wall }, o) => { o.rotation.y = -turn; o.position.set(x, 0, z); o.scale.set(w, h, d); return wall })
   const flat = houses.filter(({ gable }) => !gable), pitched = houses.filter(({ gable }) => gable)
-  spread(flat, block, plain, ({ x, z, w, d, h, roof }, o) => { o.position.set(x, h, z); o.scale.set(w - 0.16, 0.03, d - 0.16); return roof })
+  spread(flat, block, plain, ({ x, z, w, d, h, turn, roof }, o) => { o.rotation.y = -turn; o.position.set(x, h, z); o.scale.set(w - 0.16, 0.03, d - 0.16); return roof })
   const prism = new THREE.BufferGeometry()
   {
     const [a, b, c, d, e, f] = [[-0.56, 0, -0.58], [0.56, 0, -0.58], [0.56, 0, 0.58], [-0.56, 0, 0.58], [-0.56, 1, 0], [0.56, 1, 0]] as const
     prism.setAttribute("position", new THREE.BufferAttribute(new Float32Array([d, c, f, d, f, e, b, a, e, b, e, f, a, d, e, c, b, f].flat()), 3)); prism.computeVertexNormals()
   }
-  spread(pitched, prism, plain, ({ x, z, w, d, h, roof }, o) => { o.position.set(x, h - 0.02, z); o.scale.set(w, 1.15, d); return roof })
+  spread(pitched, prism, plain, ({ x, z, w, d, h, turn, roof }, o) => { o.rotation.y = -turn; o.position.set(x, h - 0.02, z); o.scale.set(w, 1.15, d); return roof })
   const ball = new THREE.IcosahedronGeometry(1, 1)
   { const at = ball.getAttribute("position"); for (let i = 0; i < at.count; i++) { const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)], s = 1 + 0.16 * Math.sin(x * 7 + y * 5) * Math.cos(z * 6 + x * 3); at.setXYZ(i, x * s, y * s, z * s) } ball.computeVertexNormals() }
   const leaves = dress(new THREE.MeshLambertMaterial(), "diffuseColor.rgb *= 0.62 + 0.5 * smoothstep(-0.8, 0.9, vFace.y); diffuseColor.rgb *= 0.86 + 0.28 * noise(vPlace.xz * 9.0 + vPlace.y * 7.0);")
   spread(trees, ball, leaves, ([x, z, r], o) => { o.position.set(x, r * 1.25, z); o.scale.set(r * look.treeSize, r * 1.12 * look.treeSize, r * look.treeSize); return look.tree[Math.floor(Math.abs(Math.sin(x * 31 + z * 17)) * look.tree.length)]! })
-
-  const towers: House[] = Array.from({ length: 34 }, () => { const [a, far] = [random() * Math.PI * 2, between(48, 98)]; return { x: (Math.round(Math.cos(a) * far / BLOCK) + 0.5) * BLOCK + between(-3, 3), z: (Math.round(Math.sin(a) * far / BLOCK) + 0.5) * BLOCK + between(-3, 3), w: between(3.5, 6), d: between(3.5, 6), h: between(8, 24) * STOREY * 0.62, wall: pick([0xb9c3c9, 0x9fb0bd, 0xcfd4d8, 0xd8c9ae]), roof: 0 } })
-  const skyline = new THREE.InstancedMesh(block, facade, towers.length)
-  towers.forEach(({ x, z, w, d, h, wall }, i) => { dummy.position.set(x, 0, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(w, h, d); dummy.updateMatrix(); skyline.setMatrixAt(i, dummy.matrix); skyline.setColorAt(i, tone.set(wall)) })
-  skyline.frustumCulled = false; city.add(skyline)
 
   const body = (() => {
     const parts = [new THREE.BoxGeometry(0.5, 0.17, 1.22).translate(0, 0.17, 0), new THREE.BoxGeometry(0.43, 0.15, 0.66).translate(0, 0.32, -0.06), new THREE.BoxGeometry(0.4, 0.02, 0.5).translate(0, 0.405, -0.06)]
@@ -173,9 +236,11 @@ export function createCity({ world, texture, glowTexture }: Stage, season: strin
   })()
   const PAINT = [0xf2f3f5, 0x1d2127, 0xb3261e, 0x23508f, 0x9aa1a9, 0xd9dcdf, 0x3c4148, 0x2f6b4a]
   const carMaterial = dress(new THREE.MeshLambertMaterial({ vertexColors: true }))
-  spread(parked, body, carMaterial, ([x, z], o) => { o.position.set(x, 0, z); o.scale.setScalar(1); return PAINT[Math.floor(Math.abs(Math.sin(x * 13 + z * 7)) * PAINT.length)]! }, 1)
-  const REACH = 70
-  const rides = Array.from({ length: 110 }, (_, i) => ({ line: Math.round(between(-3, 3)) * BLOCK, start: random() * REACH * 2, pace: between(1.6, 2.6), across: i % 2 === 0, back: random() > 0.5 }))
+  spread(parked, body, carMaterial, ([x, z, turn], o) => { o.position.set(x, 0, z); o.rotation.y = turn; o.scale.setScalar(1); return PAINT[Math.floor(Math.abs(Math.sin(x * 13 + z * 7)) * PAINT.length)]! })
+  const rides = avenues.flatMap(({ at }) => [1, -1].flatMap((way) => {
+    const pace = between(1.7, 2.4), many = Math.floor(between(7, 11)), room = (at.length - 1) / many
+    return Array.from({ length: many }, (_, i) => ({ at, way, pace, start: i * room + random() * (room - 2) }))
+  }))
   const traffic = new THREE.InstancedMesh(body, carMaterial, rides.length)
   rides.forEach((_, i) => traffic.setColorAt(i, tone.set(pick(PAINT))))
   traffic.frustumCulled = false; city.add(traffic)
@@ -185,9 +250,7 @@ export function createCity({ world, texture, glowTexture }: Stage, season: strin
     points.frustumCulled = false; city.add(points); return points
   }
   const headlights = shineAt(beams, 2.2)
-  const posts: number[] = []
-  for (let i = -5; i <= 5; i++) for (let k = -10; k < 10; k++) for (const s of [-1, 1]) { posts.push(i * BLOCK + s * 1.4, 1.15, k * 8.5 + 4.25); posts.push(k * 8.5 + 4.25, 1.15, i * BLOCK + s * 1.4) }
-  const lampGlow = shineAt(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(posts), 3)), 3.2, 0xffb45e)
+  const lampGlow = shineAt(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(posts.flatMap(([x, z]) => [x, 1.15, z])), 3)), 3.2, 0xffb45e)
 
   const [DAY, NIGHT, GREY, GLOW] = [[0.62, 0.78, 0.92], [0.03, 0.04, 0.085], [0.42, 0.47, 0.53], [0.95, 0.42, 0.16]].map(([r, g, b]) => new THREE.Color(r!, g!, b!)) as [THREE.Color, THREE.Color, THREE.Color, THREE.Color]
   function move(time: number, { sun, clouds, rain, glow }: Weather) {
@@ -197,12 +260,16 @@ export function createCity({ world, texture, glowTexture }: Stage, season: strin
     shared.uHaze.value.copy(DAY).lerp(GREY, cover).multiplyScalar(sun).add(tone.copy(NIGHT).multiplyScalar(1 - sun)).lerp(GLOW, glow * 0.45)
     lampGlow.material.opacity = shared.uNight.value; headlights.material.opacity = Math.max(shared.uNight.value, rain * 0.4)
     const lights = beams.getAttribute("position") as THREE.BufferAttribute
-    rides.forEach(({ line, start, pace, across, back }, i) => {
-      const way = back ? -1 : 1, at = way * (((start + time * pace) % (REACH * 2)) - REACH), side = 0.52 * way
-      const [x, z] = across ? [at, line + side] : [line - side, at]
-      dummy.position.set(x, 0, z); dummy.rotation.set(0, across ? (back ? -Math.PI / 2 : Math.PI / 2) : back ? Math.PI : 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); traffic.setMatrixAt(i, dummy.matrix)
-      const nose = 0.66 * way
-      lights.setXYZ(i * 2, x + (across ? nose : 0), 0.22, z + (across ? 0 : nose)); lights.setXYZ(i * 2 + 1, x - (across ? nose : 0), 0.22, z - (across ? 0 : nose))
+    rides.forEach(({ at, way, pace, start }, i) => {
+      const long = at.length - 1, gone = (start + time * pace) % long, s = way > 0 ? gone : long - gone
+      const k = Math.min(Math.floor(s), long - 1), share = s - k, [a, b] = [at[k]!, at[k + 1]!]
+      const [from, to] = [directionAt(at, k), directionAt(at, k + 1)]
+      let [dx, dz] = [from[0] + (to[0] - from[0]) * share, from[1] + (to[1] - from[1]) * share]
+      const size = Math.hypot(dx, dz) * way
+      dx /= size; dz /= size
+      const [x, z] = [a[0] + (b[0] - a[0]) * share - dz * 0.52, a[1] + (b[1] - a[1]) * share + dx * 0.52]
+      dummy.position.set(x, 0, z); dummy.rotation.set(0, Math.atan2(dx, dz), 0); dummy.scale.setScalar(1); dummy.updateMatrix(); traffic.setMatrixAt(i, dummy.matrix)
+      lights.setXYZ(i * 2, x + dx * 0.66, 0.22, z + dz * 0.66); lights.setXYZ(i * 2 + 1, x - dx * 0.66, 0.22, z - dz * 0.66)
     })
     traffic.instanceMatrix.needsUpdate = lights.needsUpdate = true
   }

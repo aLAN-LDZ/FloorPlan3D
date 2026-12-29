@@ -106,7 +106,8 @@ const panelSnow = computed(() => preview.value.panelSnow ?? !!info.value?.panelS
 const startView = host?.draft?.start?.view ?? "outside"
 const chosenView = ref<HouseView>(startView === "upper" && !HAS_UPPER ? "outside" : startView)
 const view = computed<HouseView>({ get: () => (APARTMENT ? "ground" : chosenView.value), set: (one) => { chosenView.value = one } })
-const outsideTilt = ref(0)
+const boardTilt = ref<0 | 1 | 2>(0)
+watch(view, () => { boardTilt.value = 0 })
 const VIEWS: { key: HouseView; label: string; icon: string }[] = [
   { key: "outside", label: "Na zewnątrz", icon: "i-lucide-house" },
   { key: "ground", label: LEVEL_NAMES.ground, icon: "i-lucide-sofa" },
@@ -295,15 +296,12 @@ function moveGate() {
   setTimeout(() => { gateAsked.value = false }, GATE_PAUSE_MS)
   act({ ids: [gateButton.value.id], do: "gate" })
 }
-const MODE_KEY = "floorplan3d.rooms"
-const plan = ref(true)
-try { plan.value = localStorage.getItem(MODE_KEY) !== "3d" } catch {}
+const plan = ref(!config.rooms3d)
 function toggleMode() {
   plan.value = !plan.value
   marked.value = null
-  try { localStorage.setItem(MODE_KEY, plan.value ? "plan" : "3d") } catch {}
 }
-if (host?.draft?.start?.plan !== undefined) plan.value = host.draft.start.plan
+if (config.rooms3d && host?.draft?.start?.plan !== undefined) plan.value = host.draft.start.plan
 const look = ref<{ turn: number; tilt: 0 | 1 | 2 }>(host?.draft?.start?.look ?? { turn: 0, tilt: 0 })
 const startCamera = ref(host?.draft?.start?.camera)
 const turnLook = (by: 1 | -1) => { look.value = { ...look.value, turn: look.value.turn + by } }
@@ -393,7 +391,7 @@ const state = computed<SceneState | null>(() => info.value && ({
   item: item.value?.id ?? null,
   plan: plan.value ? room.value : null,
   planLook: look.value,
-  outsideTilt: outsideTilt.value,
+  tilt: boardTilt.value,
   rooms: rooms.value,
   doors: doors.value,
   drivewayGate: drivewayGate.value,
@@ -630,7 +628,7 @@ async function replace() {
   if (now) {
     view.value = now.view === "upper" && !HAS_UPPER ? "outside" : now.view
     room.value = ROOMS.some(({ id }) => id === now.room) ? now.room : null
-    plan.value = now.plan ?? plan.value
+    if (config.rooms3d) plan.value = now.plan ?? plan.value
     await nextTick()
     look.value = now.look ?? look.value
     measureRoom()
@@ -758,8 +756,8 @@ onBeforeUnmount(() => {
     <HomeCorner v-if="!opened && !room && !resting" :now="time" :past="!!moment" :told="told?.text" :weather="weatherText || null" :trouble="trouble" @weather="openDetails('weather')" :household="household" :family="reported?.family ?? []" :waste="waste" :plans="moment ? [] : plans" @person="moment || host?.showPerson($event)" />
     <template #tools>
       <UButton
-        v-if="!opened && !APARTMENT && view === 'outside'" data-tilt icon="i-lucide-video" color="neutral" variant="ghost" class="rounded-xl"
-        aria-label="Zmień kąt: zwykły, z góry, niżej" title="Zmień kąt" @click="outsideTilt++"
+        v-if="!opened && !room" data-tilt icon="i-lucide-video" color="neutral" variant="ghost" class="rounded-xl"
+        :aria-label="view === 'outside' ? 'Zmień kąt: zwykły, z góry, niżej' : 'Zmień kąt: zwykły, niżej, najniżej'" title="Zmień kąt" @click="boardTilt = ((boardTilt + 1) % 3) as 0 | 1 | 2"
       />
       <UButton
         v-if="!opened && view === 'outside'" data-eye :icon="labelsShown ? 'i-lucide-eye' : 'i-lucide-eye-off'" color="neutral" variant="ghost" class="rounded-xl"
@@ -768,10 +766,6 @@ onBeforeUnmount(() => {
       <UButton
         v-if="!opened && view === 'outside'" icon="i-lucide-rotate-3d" :color="moving ? 'primary' : 'neutral'" variant="ghost" class="rounded-xl"
         :aria-label="moving ? 'Zatrzymaj ruch planszy' : 'Włącz ruch planszy'" :aria-pressed="moving" @click="toggleMotion()"
-      />
-      <UButton
-        v-if="!opened" :disabled="!!moment" :icon="plan ? 'i-lucide-map' : 'i-lucide-box'" color="neutral" variant="ghost" class="rounded-xl"
-        :aria-label="plan ? 'Pokoje na planie. Przełącz na wchodzenie do środka' : 'Pokoje od środka. Przełącz na plan'" :title="plan ? 'Pokoje: plan' : 'Pokoje: 3D'" @click="toggleMode()"
       />
       <UButton
         v-if="!opened" icon="i-lucide-history" :color="past ? 'primary' : 'neutral'" variant="ghost" class="rounded-xl" :loading="travelLoading"
@@ -796,8 +790,8 @@ onBeforeUnmount(() => {
   <Transition enter-active-class="transition duration-500" leave-active-class="transition duration-300" enter-from-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8" leave-to-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8">
     <RoomPanel
       v-if="entered && !opened && !camera && !item" :id="entered.id" ref="roomPanel" :name="entered.name" :rooms="nearby" :devices="(!moment && menus[entered.id]) || (rooms[entered.id] ?? [])"
-      :about="`${entered.level === 'ground' ? 'Parter' : 'Piętro'}, ${entered.area.toLocaleString('pl')} m²`"
-      :plan="plan" :marked="marked" @mode="toggleMode()" @turn="turnLook" @tilt="tiltLook()"
+      :about="`${APARTMENT ? '' : entered.level === 'ground' ? 'Parter, ' : 'Piętro, '}${entered.area.toLocaleString('pl')} m²`"
+      :plan="plan" :switchable="!!config.rooms3d" :marked="marked" @mode="toggleMode()" @turn="turnLook" @tilt="tiltLook()"
       @leave="room = null" @open="room = $event" @toggle="toggle" @act="act" @more="host?.showMore($event)" @item="showItem($event.id, entered!.id)"
     />
   </Transition>
