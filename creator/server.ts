@@ -33,18 +33,16 @@ function write(path: string, value: unknown) {
 }
 function tags() {
   try {
-    return execFileSync("git", ["tag"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter((one) => /^\d+\.\d+\.\d+$/.test(one))
+    return execFileSync("git", ["tag"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter((one) => /^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(one))
   } catch { return [] }
 }
 const version: string = tags().reduce((last, one) => (isAhead({ app: one }, last) ? one : last), json(resolve(root, "custom_components/floorplan3d/manifest.json")).version)
 const stamp = () => (existsSync(at("house.json")) ? createHash("sha1").update(readFileSync(at("house.json"))).digest("hex") : "")
-const numbers = (version = "") => (version.match(/\d+/g) ?? []).slice(0, 3).map(Number)
-const older = (a: number[], b: number[]) => { const i = b.findIndex((one, k) => one !== a[k]); return i >= 0 && (a[i] ?? -1) < b[i]! }
 function keepOld(format = 0) {
   if (!existsSync(at("house.json"))) return
   const old = json(at("house.json"))
-  if (!older(numbers(old.app), numbers(version)) && old.version >= format) return
-  const from = `${numbers(old.app).join(".") || `format-${old.version}`}_`
+  if (old.app && !isAhead({ app: version }, old.app) && old.version >= format) return
+  const from = `${String(old.app ?? "").replace(/[^\w.-]/g, "") || `format-${old.version}`}_`
   const data = readFileSync(at("house.json"))
   if (readdirSync(mine).some((one) => one.startsWith(`house-${from}`) && readFileSync(at(one)).equals(data))) return
   const now = new Date()

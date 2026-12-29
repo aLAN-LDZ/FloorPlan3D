@@ -20,10 +20,15 @@ export function freeItemId(items: readonly { id: string }[], item: string) {
   return id
 }
 export const isNewer = (house: any) => Number.isInteger(house?.version) && house.version > VERSION
-const numbers = (version: unknown) => (String(version ?? "").match(/\d+/g) ?? []).slice(0, 3).map(Number)
+function numbers(version: unknown) {
+  const [, main, beta] = String(version ?? "").match(/(\d+(?:\.\d+)*)(?:-beta\.(\d+))?/) ?? []
+  if (!main) return []
+  const [major = 0, minor = 0, patch = 0] = main.split(".").map(Number)
+  return [major, minor, patch, beta ? Number(beta) : Infinity]
+}
 export function isAhead(house: any, app: unknown) {
   const [saved, mine] = [numbers(house?.app), numbers(app)]
-  const i = [0, 1, 2].find((one) => (saved[one] ?? 0) !== (mine[one] ?? 0))
+  const i = [0, 1, 2, 3].find((one) => (saved[one] ?? 0) !== (mine[one] ?? 0))
   return mine.length > 0 && i !== undefined && (saved[i] ?? 0) > (mine[i] ?? 0)
 }
 const isWhole = (one: any) => Array.isArray(one?.levels) && one.levels.some((level: any) => level?.id === "ground")

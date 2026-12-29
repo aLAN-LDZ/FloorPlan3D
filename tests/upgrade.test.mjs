@@ -47,7 +47,7 @@ test("dom niesie własną kopię przedmiotu usuniętego z biblioteki", () => {
   assert.deepEqual(pack(house, () => ({ name: { pl: "nowy" } })).library.stary, { name: { pl: "nowy" } })
 })
 test("dom z nowszej wersji programu nie otwiera się w starszej", () => {
-  for (const [saved, mine] of [["0.1.1", "0.1.0"], ["0.10.0", "0.9.9"], ["1.0.0", "0.9.0"]]) {
+  for (const [saved, mine] of [["0.1.1", "0.1.0"], ["0.10.0", "0.9.9"], ["1.0.0", "0.9.0"], ["0.1.1-beta.1", "0.1.0"], ["0.1.1-beta.10", "0.1.1-beta.2"], ["0.1.1", "0.1.1-beta.3"]]) {
     assert.ok(isAhead({ app: saved }, mine))
     assert.ok(!isAhead({ app: mine }, saved))
   }

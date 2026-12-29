@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 import re
 import shutil
+import sys
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -40,7 +41,10 @@ def _read(path: Path) -> Any:
 
 
 def _numbers(version: str) -> tuple[int, ...]:
-    return tuple(int(one) for one in re.findall(r"\d+", version)[:3])
+    if not (match := re.search(r"(\d+(?:\.\d+)*)(?:-beta\.(\d+))?", version)):
+        return ()
+    main = [int(one) for one in match[1].split(".")[:3]]
+    return (*main, *[0] * (3 - len(main)), int(match[2]) if match[2] else sys.maxsize)
 
 
 class HouseStore:
@@ -185,7 +189,7 @@ class HouseStore:
         app = str(old.get("app") or "")
         if _numbers(app) >= _numbers(self._version) and old.get("version", 0) >= format_version:
             return
-        name = ".".join(map(str, _numbers(app))) or f"format-{old.get('version')}"
+        name = re.sub(r"[^\w.-]", "", app) or f"format-{old.get('version')}"
         data = (self._folder / "house.json").read_bytes()
         if any(kept.read_bytes() == data for kept in self._folder.glob(f"house-{name}_*.json")):
             return
