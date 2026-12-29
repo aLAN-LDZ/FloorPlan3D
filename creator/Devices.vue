@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { computed, ref } from "vue"
 import type { DeviceId } from "../src/utils/house-scene/house/format"
+import { OUTDOOR } from "../src/utils/house-scene/house/plot"
 import { KIND_ICONS } from "../src/utils/item-icons"
 import { OWN } from "./claude"
-import { DEVICE_GROUPS, kindOf, type DeviceKind } from "./entities"
+import { DEVICE_GROUPS, kindOf, outdoorOnly, type DeviceKind } from "./entities"
 import { language, t } from "./i18n"
-import { addThing, devices, doc, library, ui } from "./store"
+import { addThing, apartment, devices, doc, library, ui } from "./store"
 import { frameOf, topView } from "./topview"
 
 const THING_ICONS: Record<string, string> = {
   suv: "i-lucide-car", sedan: "i-lucide-car", wallbox: "i-lucide-plug", station: "i-lucide-cloud-sun", heatPump: "i-lucide-fan", powerBox: "i-lucide-zap", water: "i-lucide-droplet", septic: "i-lucide-cylinder", inverter: "i-lucide-cpu", battery: "i-lucide-battery-charging", panels: "i-lucide-solar-panel",
 }
 const open = ref<string | null>(null)
-const group = computed(() => DEVICE_GROUPS.find(({ id }) => id === open.value))
+const groups = computed(() => !apartment.value ? DEVICE_GROUPS : DEVICE_GROUPS.filter(({ id }) => !["gates", "cars", "heating"].includes(id)).map((one) => ({
+  ...one, kinds: one.kinds?.filter((kind) => !outdoorOnly(kind)), things: one.things?.filter((id) => id !== "panels" && !OUTDOOR.includes(id as DeviceId)),
+})))
+const group = computed(() => groups.value.find(({ id }) => id === open.value))
 const nameOf = (id: string) => library.value[id]?.name[language.value] ?? library.value[id]?.name.en ?? id
 const models = computed(() => Object.entries(library.value).filter(([, item]) => item.device && item.device === open.value).map(([id, item]) => ({ id, item })))
 const standing = (kind: DeviceKind) => (["camera", "sensor", "other"].includes(kind) ? undefined : doc.house!.buttons?.find((one) => !one.lamp && kindOf(one) === kind))
@@ -53,7 +57,7 @@ function back() {
     <template v-if="!group">
       <h2>{{ t("device.title") }}</h2>
       <div class="grid grid-cols-2 gap-1">
-        <button v-for="one in DEVICE_GROUPS" :key="one.id" type="button" class="tool" :data-group="one.id" @click="enter(one.id)"><UIcon :name="one.icon" class="size-5" />{{ t(`device.${one.id}`) }}</button>
+        <button v-for="one in groups" :key="one.id" type="button" class="tool" :data-group="one.id" @click="enter(one.id)"><UIcon :name="one.icon" class="size-5" />{{ t(`device.${one.id}`) }}</button>
       </div>
       <UButton block size="sm" color="neutral" variant="soft" icon="i-lucide-sparkles" :label="t('claude.item')" data-design @click="ui.claude = { kind: 'item' }" />
     </template>

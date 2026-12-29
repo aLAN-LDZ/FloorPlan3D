@@ -1,4 +1,4 @@
-import type { House, Point } from "./format"
+import type { DeviceId, House, Point } from "./format"
 
 export const CM = 0.005715
 export const DOOR_X = -0.68
@@ -9,6 +9,7 @@ const MARGIN = 1.6
 export const DRIVEWAY = [-4.57, -1.63] as const
 export const CAR_SIZE = [0.98, 2.44] as const
 
+export const OUTDOOR: readonly DeviceId[] = ["suv", "sedan", "wallbox", "septic", "station", "heatPump", "powerBox", "water"]
 export type Placed = "suv" | "sedan" | "septic" | "station"
 export const PLACES: Record<Placed, readonly [x: number, z: number]> = { suv: [-2.255, 2.16], sedan: [-3.45, 2.16], septic: [4.75, 4.8], station: [5.2, -7.2] }
 
@@ -22,7 +23,7 @@ export function originOf(house: House): Point {
     const k = wall.from[1] === wall.to[1] ? 0 : 1
     return { from: wall.to[k] < wall.from[k] ? wall.from[k] - one.at - one.width : wall.from[k] + one.at, front: wall.from[1 - k]! + wall.thick / 2, one }
   }
-  const [entry, garage] = [spot("entry"), spot("garage")]
+  const [entry, garage] = house.kind === "apartment" ? [] : [spot("entry"), spot("garage")]
   const edges = (k: 0 | 1) => ground.walls.flatMap(({ from, to, thick }) => [Math.min(from[k], to[k]) - thick / 2, Math.max(from[k], to[k]) + thick / 2])
   const xs = edges(0)
   return [

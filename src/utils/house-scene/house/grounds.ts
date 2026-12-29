@@ -39,10 +39,13 @@ export function groundsOf(house: House) {
   const path = (outside.path ?? []).map(areaOf).filter(([x0, x1]) => x1 > 1.4 - ISLAND_RADIUS && x0 < ISLAND_RADIUS - 1.4)
   const last = path.length ? path.reduce((best, one) => (one[3] > best[3] ? one : best)) : null
   const own = { drive: !!outside.driveway, path: !!last }
+  const ground = house.levels.find(({ id }) => id === "ground")
+  const paved = house.kind !== "apartment" && (own.drive || !house.devices || house.devices.some((id) => id === "suv" || id === "sedan") || !!ground?.openings.some(({ kind }) => kind === "garage")
+    || !!house.entities?.driveway_gate || !!house.entities?.driveway_gate_control || !!house.buttons?.some(({ does }) => does === "gate"))
 
   const gate = [drive[0] - POST, drive[1] + POST] as const
   let wicket: readonly [number, number] = last ? [(last[0] + last[1]) / 2 - LEAF, (last[0] + last[1]) / 2 + LEAF] : WICKET
-  if ((own.drive || own.path) && wicket[0] < gate[1] + 0.2 && wicket[1] > gate[0] - 0.2) {
+  if (paved && (own.drive || own.path) && wicket[0] < gate[1] + 0.2 && wicket[1] > gate[0] - 0.2) {
     const [left, right] = [gate[0] - PANEL - LEAF, gate[1] + PANEL + LEAF]
     const at = (wicket[0] + wicket[1]) / 2
     const x = Math.abs(at - left) < Math.abs(at - right) && left > 1.9 - ISLAND_RADIUS ? left : right
@@ -50,8 +53,8 @@ export function groundsOf(house: House) {
   }
   const moved = wicket !== WICKET
   const exit = moved ? (wicket[0] + wicket[1]) / 2 : DOOR_X
-  const toLeft = wicket[0] > gate[1]
-  const post = toLeft ? Math.max(gate[1], wicket[0] - PANEL) : Math.min(gate[0], wicket[1] + PANEL)
+  const toLeft = !paved || wicket[0] > gate[1]
+  const post = toLeft ? Math.max(paved ? gate[1] : -Infinity, wicket[0] - PANEL) : Math.min(gate[0], wicket[1] + PANEL)
   const intercom = (post + (toLeft ? wicket[0] : wicket[1])) / 2
   const panel: readonly [number, number] = toLeft ? [post + 0.05, wicket[0] - 0.04] : [wicket[1] + 0.04, post - 0.05]
 
@@ -73,8 +76,7 @@ export function groundsOf(house: House) {
   const lampZ = last ? [edgeZ(exit) - 3.6, edgeZ(exit) - 2.3].map((z) => Math.max(z, last[2] + 0.3)) : [3, 4.3]
   const lamps = lampZ.flatMap((z) => lampAt.map((x): Spot => [x, z])).filter(([x, z]) => !own.drive || x < drive[0] - 0.1 || x > drive[1] + 0.1 || z < from)
 
-  const ground = house.levels.find(({ id }) => id === "ground")
-  const strips: Area[] = [[drive[0], drive[1], from, 99], ...(last ? [...path, [last[0], last[1], last[2], 99] as Area] : [[DOOR_X - 0.53, DOOR_X + 0.53, 2.5, 99] as Area])]
+  const strips: Area[] = [...(paved ? [[drive[0], drive[1], from, 99] as Area] : []), ...(last ? [...path, [last[0], last[1], last[2], 99] as Area] : [[DOOR_X - 0.53, DOOR_X + 0.53, 2.5, 99] as Area])]
   function plant() {
     const random = dice(outside.seed ?? 1)
     const home = (ground?.rooms ?? []).flatMap(({ inside }) => inside.map(([x0, x1, z0, z1]) => areaOf([x0 - 44, x1 + 44, z0 - 44, z1 + 44])))
@@ -99,5 +101,5 @@ export function groundsOf(house: House) {
     return { trees, bushes }
   }
   const { trees, bushes } = own.drive || own.path || size.grown || outside.seed !== undefined ? plant() : { trees: TREES as readonly Spot[], bushes: BUSHES as readonly (readonly [number, number, number])[] }
-  return { own, drive, from, gate, wicket, exit, intercom, panel, path, last, route, lamps, trees, bushes }
+  return { own, paved, drive, from, gate, wicket, exit, intercom, panel, path, last, route, lamps, trees, bushes }
 }

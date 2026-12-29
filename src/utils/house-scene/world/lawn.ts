@@ -13,14 +13,14 @@ import type { SeasonLook } from "./season"
 const PAVED = [
   ...[...FOOTPRINT, ...PATIO, ...(ENTRY_STEP ? [ENTRY_STEP] : [])].map(([x0, x1, z0, z1]) => [wx(x0!), wx(x1!), wz(z0!), wz(z1!)] as const),
   ...(GROUNDS.last ? [...GROUNDS.path, [GROUNDS.last[0], GROUNDS.last[1], GROUNDS.last[2], 8] as const] : [[HOUSE_X - 0.53, HOUSE_X + 0.53, 2.5, 7.5] as const]),
-  GROUNDS.own.drive ? [DRIVEWAY[0] - 0.02, DRIVEWAY[1] + 0.02, DRIVE_START, 8] as const : [-4.6, -1.62, 0, 7.5] as const,
+  ...(!GROUNDS.paved ? [] : [GROUNDS.own.drive ? [DRIVEWAY[0] - 0.02, DRIVEWAY[1] + 0.02, DRIVE_START, 8] as const : [-4.6, -1.62, 0, 7.5] as const]),
 ]
 const LAWN_OBSTACLES: readonly Obstacle[] = [
   ...TREES.map(([x, z]): Obstacle => [x, z, 0.22]), ...BUSHES,
   ...ITEMS.filter(({ room }) => !room).map(({ item, at: [x, z] }): Obstacle => [wx(x), wz(z), (Math.max(...(LIBRARY[item]?.size.slice(0, 2) ?? [60])) / 2) * CM]),
   [5.25 + WIDER, -0.05, 0.75], ...GROUNDS.lamps.filter(([x]) => GROUNDS.last || x > HOUSE_X).map(([x, z]): Obstacle => [x, z, 0.1]),
   ...(GROUNDS.own.drive ? [...(placed("suv") ? [[CAR_X, CAR_Z]] : []), ...(placed("sedan") ? [[SEDAN_X, SEDAN_Z]] : [])].flatMap(([x, z]) => [-1, 0, 1].map((k): Obstacle => [x!, z! + (k * CAR_SIZE[1]) / 3, 0.55])) : []),
-  ...(placed("station") ? [[...STATION, 0.38] as const] : []), ...(placed("septic") ? [[SEPTIC.x, SEPTIC.z, SEPTIC.radius + 0.05] as const] : []), ...[...GATE_POSTS, ...WICKET].map((x): Obstacle => [x, gateZ(x), 0.08]),
+  ...(placed("station") ? [[...STATION, 0.38] as const] : []), ...(placed("septic") ? [[SEPTIC.x, SEPTIC.z, SEPTIC.radius + 0.05] as const] : []), ...[...(GROUNDS.paved ? GATE_POSTS : []), ...WICKET].map((x): Obstacle => [x, gateZ(x), 0.08]),
 ]
 
 const inSeptic = (x: number, z: number) => placed("septic") && Math.hypot(x - SEPTIC.x, z - SEPTIC.z) < SEPTIC.radius
@@ -102,7 +102,7 @@ export function createLawn(stage: Stage, parts: { yard: YardMemory; season: Seas
   } else for (let i = 0; i < SLABS; i++) mesh(box(1, 0.07, 0.44), slabStone, world, HOUSE_X, 0.03, 3.08 + i * 0.56)
   if (!GROUNDS.last) mesh(paving(HOUSE_X - 0.5, HOUSE_X + 0.5, 2.86 + SLABS * 0.56, 0.07), slabStone, world, 0, -0.005, 0)
 
-  mesh(paving(...DRIVEWAY, DRIVE_START, 0.06), mat(snowy ? DRY : look.paving, { bumpMap: plasterBump, bumpScale: 1.5 }), world, 0, -0.01, 0)
+  if (GROUNDS.paved) mesh(paving(...DRIVEWAY, DRIVE_START, 0.06), mat(snowy ? DRY : look.paving, { bumpMap: plasterBump, bumpScale: 1.5 }), world, 0, -0.01, 0)
 
   const coarse = matchMedia("(pointer: coarse)").matches
   const wind = { value: 0 }

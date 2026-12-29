@@ -2,12 +2,13 @@ import { createBell } from "./bell"
 import { cameraEntities, cameraEntity, listCameras } from "./cameras"
 import { createPlayer } from "./player"
 import { createData, ENTITY_KEYS, SKY_KEYS } from "./data"
-import { DEMO_CONFIG, demoHass } from "./demo"
+import { APARTMENT_DEMO, DEMO_CONFIG, demoHass } from "./demo"
 import { createRing, createWicket, doorbellEntities, RING_DOMAINS, WICKET_CONTROL_DOMAINS, WICKET_DOMAINS } from "./doorbell"
 import { createHousehold, householdEntities } from "./household"
 import { createRooms, doorEntities, gateEntities, presenceEntities, roomEntities } from "./rooms"
 import { settingsOf } from "./settings"
 import { adopt, type OldSettings } from "../src/utils/house-scene/house/adopt"
+import { groundsOf } from "../src/utils/house-scene/house/grounds"
 import { createPast } from "./past"
 import { createTraffic } from "./traffic"
 import { createScreen } from "./screen"
@@ -138,8 +139,9 @@ class FloorPlan3dCard extends HTMLElement {
     const demo = !/"[a-z_]+\.[a-z0-9_]+"/.test(JSON.stringify({ ...used, rooms: roomEntities(this.#config), items: [], people: [], tablet_battery: "", tablet_charging: "" }))
     const pretended = demo ? demoHass(this.#hass, () => this.#frame?.houseHost?.roomsChanged?.()) : null
     if (demo && !draft) {
-      this.#house = adopt({ ...house, entities: undefined, buttons: [] }, { ...DEMO_CONFIG, festive: this.#config.festive }, pretended!.states)
-      this.#config = settingsOf(this.#house, { ...DEMO_CONFIG, ...this.#own })
+      const shown = house.kind === "apartment" ? APARTMENT_DEMO : groundsOf(house).paved ? DEMO_CONFIG : { ...DEMO_CONFIG, driveway_gate: undefined }
+      this.#house = adopt({ ...house, entities: undefined, buttons: [] }, { ...shown, festive: this.#config.festive }, pretended!.states)
+      this.#config = settingsOf(this.#house, { ...shown, ...this.#own })
     } else if (demo) this.#config = { ...settingsOf({ ...house, entities: DEMO_CONFIG }, { ...DEMO_CONFIG, ...this.#own }), festive: this.#config.festive }
     const config = this.#config
     const demoPage = !!(window as { floorplan3dTesting?: boolean }).floorplan3dTesting

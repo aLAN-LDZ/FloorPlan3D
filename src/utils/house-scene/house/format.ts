@@ -338,7 +338,13 @@ export interface PersonSpec {
 export interface House {
   /** Starsze pliki przerabia `upgrade.ts`. */
   version: 2
+  /** Wersja FloorPlan3D, która ostatnio zapisała dom. Wpisuje ją integracja. Nowsza najpierw kopiuje plik obok, np. do `house-0.1.0.json`, a dopiero potem go zmienia. */
+  app?: string
   name: string
+  /** Bez wpisu dom. Mieszkanie nie ma działki, garażu ani widoku z zewnątrz. */
+  kind?: "house" | "apartment"
+  /** Garaż wybrany przy zakładaniu domu: w bryle, wolnostojący, oba albo żaden. Bez wpisu wynika z narysowanych bram. */
+  garage?: "none" | "built" | "free" | "both"
   /** Numer na ścianie i jego środek. */
   number?: { text: string; at: readonly [x: number, h: number] }
   /** Domownicy. Bez wpisu dwoje dorosłych i dziecko; pusta lista = nikogo. */

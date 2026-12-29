@@ -3,7 +3,7 @@ import type { Festive } from "./building/festive-lights"
 import { BASE_YAW, CAR_MOVED, CAR_X, CAR_Z, EQUIPMENT, HEAT_PUMP_Z, ISLAND_Z, POWER_BOX, STATION, WALLBOX, WALL_X, WORLD_SCALE } from "./constants"
 import { SEPTIC } from "./devices/septic"
 import { WATER } from "./devices/water"
-import { FIELDS, HOUSE, ROOF, ROOMS, floorOf, placed, roofAt, STANDS, wx, wy, wz } from "./building/plan"
+import { APARTMENT, FIELDS, HOUSE, ROOF, ROOMS, floorOf, placed, roofAt, STANDS, WALLS_BOX, wx, wy, wz } from "./building/plan"
 import type { Rooms } from "./building/rooms"
 import { createFraming } from "./framing"
 import { createPicker } from "./sight"
@@ -43,6 +43,8 @@ const HOLD_SECONDS = 10
 const STILL_SECONDS = 2
 const [SWAY_STOP, SWAY_START] = [0.3, 2]
 
+const FLAT_TILT = THREE.MathUtils.degToRad(80)
+const FLAT_AWAY = THREE.MathUtils.clamp(18 * WORLD_SCALE / (5.7 / 9.4) * Math.max((WALLS_BOX[1] - WALLS_BOX[0]) / 1200, (WALLS_BOX[3] - WALLS_BOX[2]) / 800), 9, 32)
 const onTouch = (e: TouchEvent) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault() }
 type SafariGesture = Event & { scale: number; clientX: number; clientY: number }
 
@@ -139,9 +141,27 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     redraw()
   }
   const inside = { value: 0 }
+  const CENTRE = new THREE.Vector3(0, 0.6, 0)
+  const orbit = new THREE.Spherical().setFromVector3(skyCamera.position.clone().sub(CENTRE))
+  const usual = Math.PI / 2 - orbit.phi
+  const HEIGHTS = [usual, THREE.MathUtils.degToRad(68), THREE.MathUtils.degToRad(9)] as const
+  const lean = { goal: usual, now: usual, step: 0 }
+  const outer = skyCamera.clone()
+  function easeLean(dt: number) {
+    const step = shared.state.outsideTilt ?? 0
+    if (step !== lean.step) {
+      lean.step = step
+      lean.goal = HEIGHTS[step % 3]!
+    }
+    lean.now = options.reducedMotion ? lean.goal : lean.now + (lean.goal - lean.now) * Math.min(1, dt * 6)
+    orbit.phi = Math.PI / 2 - lean.now
+    outer.position.setFromSpherical(orbit).add(CENTRE)
+    outer.lookAt(CENTRE)
+    outer.updateMatrixWorld()
+  }
   let shownView: HouseView = "outside"
   const upright = new THREE.Vector3(0, 1, 0)
-  const [outsideTurn, aboveTurn] = [camera.quaternion.clone(), new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(ABOVE, new THREE.Vector3(0, 0.3, 0), upright))]
+  const aboveTurn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(ABOVE, new THREE.Vector3(0, 0.3, 0), upright))
   function easeInside(dt: number) {
     const wanted = shared.state.view ?? "outside"
     if (wanted !== shownView) {
@@ -219,8 +239,13 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
   const above = { yaw: Math.atan2(down.x, down.z), pitch: Math.asin(down.y) }
   function placeCamera() {
     const t = THREE.MathUtils.smoothstep(inside.value, 0, 1)
-    camera.position.lerpVectors(skyCamera.position, ABOVE, t)
-    camera.quaternion.slerpQuaternions(outsideTurn, aboveTurn, t)
+    camera.position.lerpVectors(outer.position, ABOVE, t)
+    camera.quaternion.slerpQuaternions(outer.quaternion, aboveTurn, t)
+    if (APARTMENT) {
+      world.localToWorld(eye.set((wx(WALLS_BOX[0]) + wx(WALLS_BOX[1])) / 2, wy(60), (wz(WALLS_BOX[2]) + wz(WALLS_BOX[3])) / 2))
+      camera.position.set(eye.x, eye.y + Math.sin(FLAT_TILT) * FLAT_AWAY, eye.z + Math.cos(FLAT_TILT) * FLAT_AWAY)
+      camera.rotation.set(-FLAT_TILT, 0, 0, "YXZ")
+    }
     placeOver()
     const near = shared.indoors > 0 ? 0.03 : 0.1
     let fov = outsideFov
@@ -264,6 +289,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
   function easeView(dt: number) {
     if (!options.reducedMotion) easeSway(dt)
     easeAside(dt)
+    easeLean(dt)
     easeInside(dt)
     easeRoom(dt)
     const { right, bottom } = (chosen() && shared.state.covered) || { right: 0, bottom: 0 }
@@ -283,8 +309,9 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
   function focus(device: SceneLabel | null, covered: Covered = { right: 0, bottom: 0 }) {
     shownView = shared.state.view ?? "outside"
     lastRoom = chosen()
-    const target = device && FOCUS[device]
+    const target = device && !APARTMENT && FOCUS[device]
     if (target) {
+      lean.goal = usual
       const point = target.at.clone().setZ(target.at.z - ISLAND_Z).multiplyScalar(WORLD_SCALE).applyAxisAngle(new THREE.Vector3(0, 1, 0), BASE_YAW + (target.yaw ?? 0))
       point.applyMatrix4(shownView === "outside" ? skyCamera.matrixWorldInverse : new THREE.Matrix4().compose(ABOVE, aboveTurn, new THREE.Vector3(1, 1, 1)).invert())
       const height = -point.z * Math.tan(THREE.MathUtils.degToRad(outsideFov / 2)) * 2
@@ -469,7 +496,10 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     drag.velocity = (e.clientX - drag.x) * 0.008 / view.zoom
     shared.yaw += drag.velocity
     drag.x = e.clientX
-    if (goalView.zoom > 1) {
+    if (!APARTMENT && shared.state.view === "outside" && goalView.zoom === 1) {
+      lean.goal = THREE.MathUtils.clamp(lean.goal + (e.clientY - last.y) * 0.0035, HEIGHTS[2], HEIGHTS[1])
+      if (options.reducedMotion) easeLean(1)
+    } else if (goalView.zoom > 1) {
       goalView.y -= (e.clientY - last.y) / layout.height / goalView.zoom
       limitView()
     }
@@ -507,7 +537,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
 
   let pose: number[] = []
   function moved() {
-    const now = [shared.yaw, view.zoom, view.x, view.y, inside.value * 2, shared.indoors * 2, stand.yaw, stand.pitch, stand.eye.x, stand.eye.z, framing.value * 2, planEye.x, planEye.y, planEye.z]
+    const now = [lean.now, shared.yaw, view.zoom, view.x, view.y, inside.value * 2, shared.indoors * 2, stand.yaw, stand.pitch, stand.eye.x, stand.eye.z, framing.value * 2, planEye.x, planEye.y, planEye.z]
     const away = now.reduce((most, one, i) => Math.max(most, Math.abs(one - (pose[i] ?? one))), 0)
     pose = now
     return away > 0.0006
@@ -530,5 +560,5 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     frame.removeEventListener("lostpointercapture", onUp)
   }
 
-  return { view, inside, drag, layout, moved, easeView, placeCamera, aimCamera, zoomAt, focus, goHome, placed, take, swing, release }
+  return { outer, rise: () => lean.now - usual, view, inside, drag, layout, moved, easeView, placeCamera, aimCamera, zoomAt, focus, goHome, placed, take, swing, release }
 }

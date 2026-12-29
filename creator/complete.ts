@@ -50,10 +50,10 @@ export function complete(source: House, moved: Kept[] = []): House {
   house.outside = {
     ...house.outside, patio, step: [doorX - 60, doorX + 60, front + 300, front + 350], lights,
     buttons: { przed_domem: [doorX, 300, front + 150], lampki_ogrodowe: [doorX + 150, 105, front + 640], taras: [cx, 280, box[2] - 40] },
-    cameras: house.outside.cameras ?? [
+    cameras: house.outside.cameras ?? (house.kind === "apartment" ? [] : [
       { id: "wjazd", name: "Wjazd", label: "Wjazd", at: [box[0] + 30, ceiling - 20, box[3] + 12], look: [box[0] + 200, box[3] + 900], button: [box[0] - 15, ceiling - 20, box[3] + 45] },
       { id: "ogrod", name: "Ogród", label: "Ogród 360°", at: [box[1] - 40, ceiling - 20, box[2] - 12], button: [box[1] - 40, ceiling, box[2] - 45] },
-    ],
+    ]),
   }
   if (house.number) house.number.at = numberAt(house)
 
@@ -117,7 +117,8 @@ export function problemsOf(house: House): { key: string; name?: string }[] {
   const box = around(ground.walls.map(rectOf))
   const doors = ground.openings.filter((one, i, all) => one.kind === "garage" || (one.kind === "entry" && all.findIndex(({ kind }) => kind === "entry") === i))
   if (!doors.some(({ kind }) => kind === "entry")) out.push({ key: "problem.noEntry" })
-  for (const one of doors) {
+  if (house.kind !== "apartment" && (house.garage === "built" || house.garage === "both") && !doors.some(({ kind }) => kind === "garage")) out.push({ key: "problem.noGarage" })
+  for (const one of house.kind === "apartment" ? [] : doors) {
     const wall = ground.walls.find(({ id }) => id === one.wall)!
     if (axisOf(wall) !== "x" || ground.rooms.some(({ inside }) => inside.some((rect) => rect[2] > wall.from[1] && overlap(rect, [...openingRect(one, wall).slice(0, 2), wall.from[1], box[3]] as unknown as Rect)))) out.push({ key: one.kind === "entry" ? "problem.entrySide" : "problem.garageSide" })
   }

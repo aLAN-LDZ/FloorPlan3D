@@ -9,6 +9,7 @@ import Devices from "./Devices.vue"
 import Inspector from "./Inspector.vue"
 import FaceDialog from "./FaceDialog.vue"
 import People from "./People.vue"
+import NewHome from "./NewHome.vue"
 import KitchenMenu from "./KitchenMenu.vue"
 import SplitMenu from "./SplitMenu.vue"
 import Library from "./Library.vue"
@@ -19,8 +20,8 @@ import type { CardConfig, Draft, Place } from "../card/types"
 import { host } from "./host"
 import { LANGUAGES, language, t } from "./i18n"
 import { standing } from "../src/utils/house-scene/house/outline"
-import { freeId, has, rectOf, roofable } from "./model"
-import { begin, blank, canRedo, canUndo, commit, doc, download, examples, failure, level, load, openFile, packed, problems, redo, revision, status, ui, undo, uploadPlan, type Tool } from "./store"
+import { freeId, has, roofable } from "./model"
+import { apartment, begin, canRedo, canUndo, commit, doc, download, failure, level, load, packed, problems, redo, revision, status, ui, undo, uploadPlan, type Tool } from "./store"
 
 const loaded = ref(false)
 const starting = ref(false)
@@ -32,6 +33,8 @@ const TOOLS: { id: Tool; icon: string }[] = [
   { id: "room", icon: "i-lucide-paint-bucket" }, { id: "split", icon: "i-lucide-scissors" }, { id: "stairs", icon: "i-lucide-chart-no-axes-column-increasing" }, { id: "road", icon: "i-lucide-route" }, { id: "roof", icon: "i-lucide-tent" }, { id: "kitchen", icon: "i-lucide-cooking-pot" }, { id: "item", icon: "i-lucide-armchair" }, { id: "light", icon: "i-lucide-lightbulb" }, { id: "device", icon: "i-lucide-cctv" }, { id: "people", icon: "i-lucide-users" }, { id: "house", icon: "i-lucide-house" }, { id: "setup", icon: "i-lucide-settings" },
 ]
 const KINDS: OpeningSpec["kind"][] = ["window", "sliding", "door", "entry", "passage", "garage", "gap", "glass"]
+const tools = computed(() => TOOLS.filter(({ id }) => !apartment.value || !["stairs", "road", "roof"].includes(id)))
+const kinds = computed(() => KINDS.filter((one) => !apartment.value || !["passage", "garage"].includes(one)))
 const hasUpper = computed(() => !!doc.house?.levels.some(({ id }) => id === "upper"))
 onMounted(async () => {
   try {
@@ -61,16 +64,6 @@ function choose(tool: Tool) {
   ui.device = ui.dragging = ""
 }
 const blocked = ref("")
-const opener = ref<HTMLInputElement | null>(null)
-async function openHouse(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ""
-  if (!file) return
-  try {
-    await start(await openFile(file), false)
-  } catch (error) { ui.notice = (error as Error).message }
-}
 async function start(house: House, auto: boolean) {
   try {
     await begin(house, auto)
@@ -246,14 +239,14 @@ watch(mode, () => setTimeout(() => canvas.value?.fit(), 80))
         <h1 class="mr-2 font-semibold text-white">FloorPlan3D</h1>
         <template v-if="doc.house">
           <div role="group" class="flex rounded-xl bg-white/5 p-1">
-            <UButton v-for="one in doc.house.levels" :key="one.id" size="sm" :color="ui.level === one.id ? 'primary' : 'neutral'" :variant="ui.level === one.id ? 'solid' : 'ghost'" :label="t(`level.${one.id}`)" @click="ui.level = one.id; ui.selected = null" />
-            <UButton v-if="!hasUpper" size="sm" color="neutral" variant="ghost" icon="i-lucide-plus" :label="t('level.add')" :disabled="!doc.house.levels[0]?.walls.length" @click="addUpper" />
+            <UButton v-for="one in doc.house.levels" :key="one.id" size="sm" :color="ui.level === one.id ? 'primary' : 'neutral'" :variant="ui.level === one.id ? 'solid' : 'ghost'" :label="t(apartment ? 'home.apartment' : `level.${one.id}`)" @click="ui.level = one.id; ui.selected = null" />
+            <UButton v-if="!hasUpper && !apartment" size="sm" color="neutral" variant="ghost" icon="i-lucide-plus" :label="t('level.add')" :disabled="!doc.house.levels[0]?.walls.length" @click="addUpper" />
             <UButton v-else-if="ui.level === 'upper'" size="sm" color="neutral" variant="ghost" icon="i-lucide-trash-2" :title="t('level.remove')" :aria-label="t('level.remove')" @click="removeUpper" />
           </div>
           <UButton icon="i-lucide-undo-2" color="neutral" variant="ghost" :disabled="!canUndo" :title="`${t('app.undo')} (Ctrl+Z)`" :aria-label="t('app.undo')" @click="undo" />
           <UButton icon="i-lucide-redo-2" color="neutral" variant="ghost" :disabled="!canRedo" :title="`${t('app.redo')} (Ctrl+Y)`" :aria-label="t('app.redo')" @click="redo" />
           <UButton icon="i-lucide-maximize" color="neutral" variant="ghost" :title="t('app.fit')" :aria-label="t('app.fit')" @click="canvas?.fit()" />
-          <UButton icon="i-lucide-trees" color="neutral" variant="ghost" :title="t('app.plot')" :aria-label="t('app.plot')" @click="canvas?.fit(true)" />
+          <UButton v-if="!apartment" icon="i-lucide-trees" color="neutral" variant="ghost" :title="t('app.plot')" :aria-label="t('app.plot')" @click="canvas?.fit(true)" />
           <span class="text-xs" :class="status === 'error' ? 'text-red-400' : 'text-gray-400'" role="status">{{ status === "error" ? t("app.saveError", { error: failure }) : t(`app.${status}`) }}</span>
           <div role="group" class="ml-auto flex rounded-xl bg-white/5 p-1">
             <UButton v-for="one in (['plan', 'both', 'scene'] as const)" :key="one" size="sm" :color="mode === one ? 'primary' : 'neutral'" :variant="mode === one ? 'solid' : 'ghost'" :label="t(`app.${one}`)" @click="mode = one" />
@@ -265,9 +258,9 @@ watch(mode, () => setTimeout(() => canvas.value?.fit(), 80))
         <select v-model="language" :aria-label="t('app.language')" class="w-auto!" :class="!doc.house && 'ml-auto'"><option v-for="(name, id) in LANGUAGES" :key="id" :value="id">{{ name }}</option></select>
       </header>
 
-      <main v-if="loaded && doc.house && !starting" class="flex min-h-0 flex-1">
+      <main v-if="loaded && doc.house" class="flex min-h-0 flex-1">
         <nav v-show="mode !== 'scene'" class="flex w-28 shrink-0 flex-col gap-1 overflow-y-auto border-r border-white/10 p-2">
-          <button v-for="one in TOOLS" :key="one.id" type="button" class="tool" :aria-pressed="ui.tool === one.id" :data-tool="one.id" @click="choose(one.id)"><UIcon :name="one.icon" class="size-5" />{{ t(`tool.${one.id}`) }}</button>
+          <button v-for="one in tools" :key="one.id" type="button" class="tool" :aria-pressed="ui.tool === one.id" :data-tool="one.id" @click="choose(one.id)"><UIcon :name="one.icon" class="size-5" />{{ t(`tool.${one.id}`) }}</button>
         </nav>
         <section v-show="mode !== 'scene'" class="relative min-w-0 flex-1">
           <PlanCanvas ref="canvas" @calibrate="calibrate" />
@@ -279,7 +272,7 @@ watch(mode, () => setTimeout(() => canvas.value?.fit(), 80))
               <Devices v-else-if="ui.tool === 'device'" />
               <People v-else-if="ui.tool === 'people'" />
               <div v-else-if="ui.tool === 'opening'" class="panel grid gap-1 p-2">
-                <button v-for="one in KINDS" :key="one" type="button" class="choice" :aria-pressed="ui.kind === one" :data-kind="one" @click="ui.kind = one">{{ t(`opening.${one}`) }}</button>
+                <button v-for="one in kinds" :key="one" type="button" class="choice" :aria-pressed="ui.kind === one" :data-kind="one" @click="ui.kind = one">{{ t(`opening.${one}`) }}</button>
               </div>
               <div v-else-if="ui.tool === 'road'" class="panel grid w-56 gap-1 p-2">
                 <button v-for="one in (['driveway', 'path'] as const)" :key="one" type="button" class="choice" :aria-pressed="ui.road === one" :data-road="one" @click="ui.road = one">{{ t(`road.${one}`) }}</button>
@@ -288,7 +281,7 @@ watch(mode, () => setTimeout(() => canvas.value?.fit(), 80))
               <RoofMenu v-else-if="ui.tool === 'roof'" />
               <BuildMenu v-else-if="ui.tool === 'build'" :bare="bareUpper" @copy="copyOutline" />
               <div v-else-if="ui.tool === 'plan'" class="panel w-64 space-y-3 p-4">
-                <h2>{{ t("tool.plan") }}: {{ t(`level.${ui.level}`) }}</h2>
+                <h2>{{ t("tool.plan") }}<template v-if="!apartment">: {{ t(`level.${ui.level}`) }}</template></h2>
                 <input ref="picker" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" @change="upload">
                 <UButton block icon="i-lucide-upload" :color="plan ? 'neutral' : 'primary'" :variant="plan ? 'soft' : 'solid'" :label="t(plan ? 'plan.replace' : 'plan.upload')" @click="picker?.click()" />
                 <p v-if="!plan" class="small">{{ t("plan.pdf") }}</p>
@@ -318,22 +311,7 @@ watch(mode, () => setTimeout(() => canvas.value?.fit(), 80))
 
       <main v-else-if="blocked" class="grid flex-1 place-items-center p-6"><p class="max-w-lg text-center text-lg text-red-300" role="alert">{{ blocked }}</p></main>
 
-      <main v-else-if="loaded" class="grid flex-1 place-items-center overflow-y-auto p-6">
-        <div class="w-full max-w-3xl space-y-6">
-          <div class="space-y-2 text-center"><h2 class="text-3xl! font-semibold">{{ t("start.title") }}</h2><p class="text-gray-400">{{ t("start.lead") }}</p></div>
-          <div class="grid gap-4 sm:grid-cols-3">
-            <button type="button" class="start" @click="start(blank(), true)"><UIcon name="i-lucide-pencil-ruler" class="size-8 text-amber-400" /><b>{{ t("start.blank") }}</b><span>{{ t("start.blankHint") }}</span></button>
-            <button v-for="(one, id) in examples" :key="id" type="button" class="start" @click="start(JSON.parse(JSON.stringify(one)), false)">
-              <svg :viewBox="`-60 -60 1480 1120`" class="h-16 w-full"><rect v-for="wall in one.levels[0]!.walls" :key="wall.id" :x="rectOf(wall)[0]" :y="rectOf(wall)[2]" :width="rectOf(wall)[1] - rectOf(wall)[0]" :height="rectOf(wall)[3] - rectOf(wall)[2]" fill="#cbd5e1" /></svg>
-              <b>{{ t("start.example", { name: one.name }) }}</b><span>{{ t("start.exampleHint") }}</span>
-            </button>
-          </div>
-          <p class="text-center"><input ref="opener" type="file" accept=".json,application/json" class="hidden" @change="openHouse"><UButton icon="i-lucide-folder-open" color="neutral" variant="soft" :label="t('start.file')" @click="opener?.click()" /></p>
-          <p v-if="doc.house" class="text-center text-sm text-gray-400">{{ t("start.replace") }} <UButton color="neutral" variant="link" :label="t('action.cancel')" @click="starting = false" /></p>
-          <p v-if="ui.notice" class="text-center text-red-400">{{ ui.notice }}</p>
-        </div>
-      </main>
-
+      <NewHome v-if="loaded && !blocked && (starting || !doc.house)" @start="start" @close="starting = false" />
       <ClaudeDialog v-if="ui.claude && doc.house" />
       <FaceDialog v-if="ui.facing && doc.house" />
       <CardYaml v-if="showsYaml" @close="showsYaml = false" />

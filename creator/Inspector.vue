@@ -18,7 +18,7 @@ import { OVERHANG, PITCH_OF, ridgeOf } from "../src/utils/house-scene/house/roof
 import { numberAt } from "./complete"
 import { language, t } from "./i18n"
 import { axisOf, besides, cornered, cornerOf, freeId, GLAZED, longOf, mainEntryOf, metres, moveEnd, partnerOf, roomAt, setThick, slug, wrap } from "./model"
-import { COLORS, commit, commitRoads, doc, fence, fresh, level, library, pick, ui } from "./store"
+import { apartment, COLORS, commit, commitRoads, doc, fence, fresh, level, library, pick, ui } from "./store"
 
 const emit = defineEmits<{ remove: []; rotate: [] }>()
 const ROOMS: RoomKind[] = ["hall", "stairs", "living", "dining", "kitchen", "pantry", "bathroom", "bedroom", "kid", "office", "wardrobe", "utility", "garage"]
@@ -216,7 +216,7 @@ function changeDevice(kind: DeviceKind) {
       <template v-else-if="opening">
         <h2>{{ t(backDoor ? 'opening.back' : `opening.${opening.kind}`) }}</h2>
         <template v-if="backDoor"><p class="small">{{ t("opening.backHint") }}</p><UButton block color="neutral" variant="soft" icon="i-lucide-star" :label="t('opening.makeMain')" data-main @click="makeMain" /></template>
-        <label>{{ t("field.kind") }}<select :value="opening.kind" @change="put(opening!, 'kind', text($event) as 'door')"><option v-for="one in KINDS" :key="one" :value="one">{{ t(`opening.${one}`) }}</option></select></label>
+        <label>{{ t("field.kind") }}<select :value="opening.kind" @change="put(opening!, 'kind', text($event) as 'door')"><option v-for="one in KINDS.filter((kind) => !apartment || kind === opening!.kind || !['passage', 'garage'].includes(kind))" :key="one" :value="one">{{ t(`opening.${one}`) }}</option></select></label>
         <label v-if="sensor">{{ t("field.name") }}<input :value="opening.name ?? ''" @change="put(opening!, 'name', text($event) || undefined)"></label>
         <NumberField :label="t('field.width')" :model-value="opening.width" :min="20" :max="1200" @update:model-value="setWidth" />
         <template v-if="['window', 'sliding', 'glass'].includes(opening.kind)">
@@ -362,7 +362,9 @@ function changeDevice(kind: DeviceKind) {
       <template v-else>
         <h2>{{ t("tool.house") }}</h2>
         <label>{{ t("field.name") }}<input :value="house.name" @change="put(house, 'name', text($event))"></label>
-        <label>{{ t("field.number") }}<input :value="house.number?.text ?? ''" maxlength="5" @change="put(house, 'number', text($event) ? { text: text($event), at: house.number?.at ?? numberAt(house) } : undefined)"></label>
+        <label>{{ t("field.home") }}<select :value="house.kind ?? 'house'" data-kind @change="put(house, 'kind', text($event) as 'house')"><option v-for="one in ['house', 'apartment']" :key="one" :value="one" :disabled="one === 'apartment' && house.levels.length > 1">{{ t(`home.${one}`) }}</option></select></label>
+        <label v-if="!apartment">{{ t("field.garage") }}<select :value="house.garage ?? ''" data-garage @change="put(house, 'garage', (text($event) || undefined) as 'none')"><option v-if="!house.garage" value="">–</option><option v-for="one in ['built', 'free', 'both', 'none']" :key="one" :value="one">{{ t(`garage.${one}`) }}</option></select></label>
+        <label v-if="!apartment">{{ t("field.number") }}<input :value="house.number?.text ?? ''" maxlength="5" @change="put(house, 'number', text($event) ? { text: text($event), at: house.number?.at ?? numberAt(house) } : undefined)"></label>
         <NumberField :label="t('field.ceiling')" :model-value="house.heights.ceiling" :min="200" :max="500" @update:model-value="(value) => put(house.heights, 'ceiling', value)" />
         <NumberField v-if="house.heights.upper" :label="t('field.upper')" :model-value="house.heights.upper" :min="house.heights.ceiling + 10" :max="600" @update:model-value="(value) => put(house.heights, 'upper', value)" />
       </template>

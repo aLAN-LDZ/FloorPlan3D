@@ -11,7 +11,7 @@ import { VERSION, isNewer, upgrade } from "../src/utils/house-scene/house/upgrad
 import { complete, devicesOf, type Kept, problemsOf } from "./complete"
 import { settleCorners, type LevelId } from "./model"
 import { groundsOf } from "../src/utils/house-scene/house/grounds"
-import { plotOf } from "../src/utils/house-scene/house/plot"
+import { OUTDOOR, plotOf } from "../src/utils/house-scene/house/plot"
 import { adopt, type OldSettings } from "../src/utils/house-scene/house/adopt"
 
 export interface Underlay { file: string; x: number; z: number; width: number; height: number; turn: number; opacity: number }
@@ -30,7 +30,8 @@ export const fresh = new Set<string>()
 export const status = ref<"saved" | "saving" | "error">("saved")
 export const failure = ref("")
 
-export const devices = computed(() => (doc.house ? devicesOf(doc.house, doc.extra.auto, doc.extra.kept) : []))
+export const apartment = computed(() => doc.house?.kind === "apartment")
+export const devices = computed(() => (doc.house ? devicesOf(doc.house, doc.extra.auto, doc.extra.kept).filter((id) => !apartment.value || !OUTDOOR.includes(id)) : []))
 export const roadAt = (id: string) => (id === "driveway" ? doc.house?.outside.driveway : doc.house?.outside.path?.[Number(id)]) as Rect | undefined
 export const level = computed(() => doc.house?.levels.find(({ id }) => id === ui.level) as LevelSpec | undefined)
 export const pick = computed(() => {
@@ -173,7 +174,8 @@ export async function load() {
   if (!all.house) return
   const house = upgrade(all.house)
   if (!house) throw new Error(t(isNewer(all.house) ? "problem.newer" : "problem.broken"))
-  open(house, { auto: false, plans: {}, ...all.extra })
+  const outdated = !!all.app && (all.house.app !== all.app || all.house.version !== VERSION)
+  open({ ...house, app: all.app }, { auto: false, plans: {}, ...all.extra })
   const unlisted = doc.extra.auto && !house.devices
   if (unlisted) {
     doc.house!.devices = [...devices.value]
@@ -184,7 +186,7 @@ export async function load() {
     listPeople(doc.house!)
     now = snap()
   }
-  if (house.entities || !Object.keys(old).length) return void ((unlisted || unnamed) && changed())
+  if (house.entities || !Object.keys(old).length) return void ((unlisted || unnamed || outdated) && changed())
   const kept = await ask("backup", { method: "POST" })
   if (!kept.ok) throw new Error(await kept.text())
   stamp = (await kept.json()).stamp

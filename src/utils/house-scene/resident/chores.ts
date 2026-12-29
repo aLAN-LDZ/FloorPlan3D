@@ -16,7 +16,7 @@ import { WORKERS, type HouseholdMoves } from "./household"
 import type { Mowing } from "./mowing"
 import type { Person } from "./person"
 import { LEAF_PILE, SWEEPS, type Raking } from "./raking"
-import { DRIVE_END, DRIVE_X, LANES, PARKED, PLOWABLE, SHOVELABLE, TOSS_SECONDS, covered, type SnowClearing } from "./snow-clearing"
+import { DRIVE_END, DRIVE_X, LANES, PARKED, PLOWABLE, SHOVELABLE, STORED, TOSS_SECONDS, covered, type SnowClearing } from "./snow-clearing"
 import { DRESS_STEP, HEAVE_SECONDS, PACK_SECONDS, SNOWMAN, type Snowman } from "./snowman"
 import type { Sparkler } from "./sparkler"
 import type { Umbrella } from "./umbrella"
@@ -183,10 +183,10 @@ export function createChores(
     laySnow()
     clippings.forEach((one) => { one.visible = false })
     regrown.value = Math.min(ageOf("mow"), 1)
-    mower.visible = season === "summer"
+    mower.visible = STORED && season === "summer"
     mower.position.set(PARKED[0], 0.05, PARKED[1])
     mower.rotation.y = 0
-    blower.visible = winter
+    blower.visible = STORED && winter
     blower.position.set(PARKED[0], 0.05, PARKED[1])
     blower.rotation.y = 0
     plume.forEach((flake) => { flake.visible = false })
@@ -204,7 +204,7 @@ export function createChores(
       plow: day && snowy && PLOWABLE,
       snowman: day && snowy,
       rake: day && !!lyingLeaves,
-      mow: day && season === "summer" && !shared.state.waste?.length,
+      mow: STORED && day && season === "summer" && !shared.state.waste?.length,
       rain: day && ((p.rain > 0.3 && p.thunder < 0.1) || shared.doing === "rain"),
       fire: !!campfire && p.sun < 0.05,
       plug: p.car > 0.98 && household.parked("suv"),
@@ -218,7 +218,7 @@ export function createChores(
       person.visible = dog.visible = false
       if (home) kid.person.visible = false
     }
-    if (resident.wanted && !household.anyoneHome()) resident.wanted = null
+    if (resident.wanted && (!household.anyoneHome() || (!STORED && ["plow", "mow"].includes(resident.wanted)))) resident.wanted = null
     resident.connecting = resident.wanted === "plug" || shared.doing === "plug"
     if (!shared.doing) {
       dog.visible = false

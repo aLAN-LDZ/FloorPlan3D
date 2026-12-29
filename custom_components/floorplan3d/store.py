@@ -3,6 +3,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 import hashlib
 import json
+import logging
 from pathlib import Path
 import re
 import shutil
@@ -14,6 +15,7 @@ from homeassistant.util.file import write_utf8_file_atomic
 
 from .const import SIGNAL_SAVED
 
+_LOGGER = logging.getLogger(__name__)
 IMAGES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 PLAN_NAME = re.compile(r"plan-\d+\.(png|jpg|webp)")
 BACKUPS_KEPT = 20
@@ -33,11 +35,18 @@ def _read(path: Path) -> Any:
     return json.loads(path.read_text("utf-8")) if path.is_file() else None
 
 
+def _numbers(version: str) -> tuple[int, ...]:
+    return tuple(int(one) for one in re.findall(r"\d+", version)[:3])
+
+
 class HouseStore:
-    def __init__(self, hass: HomeAssistant, folder: Path, frontend: Path) -> None:
+    def __init__(
+        self, hass: HomeAssistant, folder: Path, frontend: Path, version: str
+    ) -> None:
         self._hass = hass
         self._folder = folder
         self._frontend = frontend
+        self._version = version
         self._lock = asyncio.Lock()
 
     async def _run[T](self, job: Callable[..., T], *args: Any) -> T:
@@ -63,6 +72,7 @@ class HouseStore:
     def _all(self) -> dict[str, Any]:
         house = _read(self._folder / "house.json")
         return {
+            "app": self._version,
             "stamp": self._stamp(),
             "house": house,
             "extra": _read(self._folder / "creator.json"),
@@ -87,13 +97,15 @@ class HouseStore:
     def _save(self, house: dict[str, Any], extra: Any, known: str) -> str:
         if self._stamp() != known:
             raise Conflict
-        before = (_read(self._folder / "house.json") or house).get("version")
-        if before > house["version"]:
+        old = _read(self._folder / "house.json")
+        if old and old.get("version", 0) > house["version"]:
             raise ValueError(NEWER)
         self._folder.mkdir(exist_ok=True)
+        self._keep_old(house["version"])
         last = max(self._backups(), default=None)
-        if before != house["version"] or last is None or datetime.now() - last > BACKUP_EVERY:
+        if last is None or datetime.now() - last > BACKUP_EVERY:
             self._backup()
+        house = {**house, "app": self._version}
         for name, value in (("house.json", house), ("creator.json", extra)):
             write_utf8_file_atomic(
                 str(self._folder / name),
@@ -146,6 +158,30 @@ class HouseStore:
             except ValueError:
                 continue
         return found
+
+    async def async_keep_old(self) -> None:
+        try:
+            await self._run(self._keep_old)
+        except (AttributeError, OSError, ValueError):
+            _LOGGER.exception("Nie udało się zrobić kopii domu / Could not copy the house")
+
+    def _keep_old(self, format_version: int = 0) -> None:
+        old = _read(self._folder / "house.json")
+        if not old:
+            return
+        app = str(old.get("app") or "")
+        if _numbers(app) >= _numbers(self._version) and old.get("version", 0) >= format_version:
+            return
+        name = ".".join(map(str, _numbers(app))) or f"format-{old.get('version')}"
+        data = (self._folder / "house.json").read_bytes()
+        kept = self._folder / f"house-{name}.json"
+        if kept.is_file():
+            if kept.read_bytes() == data:
+                return
+            name = f"{name}_{datetime.now().strftime(STAMP_FORMAT)}"
+        for file in ("creator", "house"):
+            if (self._folder / f"{file}.json").is_file():
+                shutil.copy2(self._folder / f"{file}.json", self._folder / f"{file}-{name}.json")
 
     def _backup(self) -> None:
         if not (self._folder / "house.json").is_file():

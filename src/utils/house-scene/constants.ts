@@ -14,7 +14,7 @@ export const [SEDAN_X, SEDAN_Z] = placeOf("sedan")
 export const [SEPTIC_X, SEPTIC_Z] = placeOf("septic")
 export const STATION = placeOf("station")
 export const CAR_MOVED = !!HOUSE.outside.places?.suv
-export const onDriveway = (x: number, z: number) => x > DRIVEWAY[0] && x < DRIVEWAY[1] && z > DRIVE_START + 0.82
+export const onDriveway = (x: number, z: number) => GROUNDS.paved && x > DRIVEWAY[0] && x < DRIVEWAY[1] && z > DRIVE_START + 0.82
 export const { radius: ISLAND_RADIUS, middle: ISLAND_Z, right: WIDER, left: LEFTER, back: DEEPER } = PLOT.size
 export { CAR_SIZE }
 

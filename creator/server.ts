@@ -29,7 +29,21 @@ function write(path: string, value: unknown) {
   writeFileSync(`${path}.tmp`, `${pretty(value)}\n`)
   renameSync(`${path}.tmp`, path)
 }
+const version: string = json(resolve(root, "custom_components/floorplan3d/manifest.json")).version
 const stamp = () => (existsSync(at("house.json")) ? createHash("sha1").update(readFileSync(at("house.json"))).digest("hex") : "")
+const numbers = (version = "") => (version.match(/\d+/g) ?? []).slice(0, 3).map(Number)
+const older = (a: number[], b: number[]) => { const i = b.findIndex((one, k) => one !== a[k]); return i >= 0 && (a[i] ?? -1) < b[i]! }
+function keepOld(format = 0) {
+  if (!existsSync(at("house.json"))) return
+  const old = json(at("house.json"))
+  if (!older(numbers(old.app), numbers(version)) && old.version >= format) return
+  let name = numbers(old.app).join(".") || `format-${old.version}`
+  if (existsSync(at(`house-${name}.json`))) {
+    if (readFileSync(at(`house-${name}.json`)).equals(readFileSync(at("house.json")))) return
+    name += `_${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}`
+  }
+  for (const file of ["creator", "house"]) if (existsSync(at(`${file}.json`))) copyFileSync(at(`${file}.json`), at(`${file}-${name}.json`))
+}
 function backup() {
   if (!existsSync(at("house.json"))) return
   const folder = at("backup", new Date().toISOString().slice(0, 19).replaceAll(":", "-"))
@@ -63,7 +77,7 @@ export function creatorServer(): Plugin {
     const [path, method] = [request.url!.split("?")[0]!, request.method]
     if (method === "GET" && path === "/api/house") {
       const examples = Object.fromEntries(readdirSync(join(root, "examples")).filter((one) => one.endsWith(".json")).map((one) => [basename(one, ".json"), json(join(root, "examples", one))]))
-      return send({ stamp: stamp(), house: existsSync(at("house.json")) ? json(at("house.json")) : null, extra: existsSync(at("creator.json")) ? json(at("creator.json")) : null, library: items(), examples })
+      return send({ app: version, stamp: stamp(), house: existsSync(at("house.json")) ? json(at("house.json")) : null, extra: existsSync(at("creator.json")) ? json(at("creator.json")) : null, library: items(), examples })
     }
     if (method === "GET" && path === "/api/stamp") return send({ stamp: stamp() })
     if (method === "GET" && path.startsWith("/api/plan/")) {
@@ -78,12 +92,13 @@ export function creatorServer(): Plugin {
     if (path === "/api/house" && method === "PUT") {
       const { house, extra, stamp: known } = JSON.parse((await read(request, 20e6)).toString())
       if (!Number.isInteger(house?.version) || !Array.isArray(house.levels)) throw new Error("To nie jest dom / Not a house")
-      const before = existsSync(at("house.json")) ? json(at("house.json")).version : house.version
-      if (before > house.version) throw new Error("Dom zapisała nowsza wersja, odśwież stronę / The house was saved by a newer version, reload the page")
+      const old = existsSync(at("house.json")) ? json(at("house.json")) : null
+      if (old?.version > house.version) throw new Error("Dom zapisała nowsza wersja, odśwież stronę / The house was saved by a newer version, reload the page")
       if (stamp() !== (known ?? "")) { response.statusCode = 409; return response.end("Plik domu zmienił się poza tym oknem, odśwież stronę / The house file changed outside this window, reload the page") }
-      if (!saved || before !== house.version) backup()
+      keepOld(house.version)
+      if (!saved) backup()
       saved = true
-      write(at("house.json"), house)
+      write(at("house.json"), { ...house, app: version })
       write(at("creator.json"), extra)
       return send({ stamp: stamp() })
     }

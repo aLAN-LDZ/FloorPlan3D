@@ -17,7 +17,7 @@ import { leafOf, panesOf, swingOf, wingsOf } from "../src/utils/house-scene/hous
 import { boundsOf, moveSide, ringsOf } from "../src/utils/house-scene/house/ring"
 import { copiesOf, lookOf, narrowOf, ringOf } from "../src/utils/house-scene/house/parts"
 import { OVERHANG, roofOf } from "../src/utils/house-scene/house/roofs"
-import { commit, commitRoads, devices, doc, fence, fresh, level, library, planUrl, removeThing, result, roadAt, ui } from "./store"
+import { apartment, commit, commitRoads, devices, doc, fence, fresh, level, library, planUrl, removeThing, result, roadAt, ui } from "./store"
 import { frameOf, lowFirst, topView } from "./topview"
 
 const svg = ref<SVGSVGElement | null>(null)
@@ -309,7 +309,8 @@ function nearZone(x: number, z: number) {
   return zones.sort(([, a], [, b]) => Math.hypot(a[0] - x, a[2] - z) - Math.hypot(b[0] - x, b[2] - z))[0]![0]
 }
 const plot = computed(() => (doc.house && ui.level === "ground" ? plotOf(doc.house) : null))
-const onPlot = (x: number, z: number) => !!plot.value && Math.hypot(x - plot.value.middle[0], z - plot.value.middle[1]) < plot.value.radius - 20
+const balcony = (x: number, z: number) => (doc.house!.parts ?? []).some((one) => one.kind === "deck" && one.level === "ground" && copiesOf(one).some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1))
+const onPlot = (x: number, z: number) => apartment.value ? ui.level === "ground" && balcony(x, z) : !!plot.value && Math.hypot(x - plot.value.middle[0], z - plot.value.middle[1]) < plot.value.radius - 20
 const outlined = computed(() => !!doc.house && (doc.house.levels[0]!.rooms.length > 0 || closed(doc.house.levels[0]!.walls.map(rectOf))))
 type Side = "heatPump" | "powerBox" | "wallbox" | "water" | "inverter" | "battery"
 interface Thing { id: Placed | Side; at: Point; box: Rect; round?: boolean; fill: string; name: string }
@@ -370,9 +371,9 @@ const road = computed(() => {
   const [now, all] = [plot.value, grounds.value]
   if (!now || !all) return []
   const strip = (from: number, to: number, start: number): Rect => { const [[x0, z0], [x1, z1]] = [now.toPlan(from, start), now.toPlan(to, now.size.middle + now.size.radius)]; return [x0, x1, z0, z1] }
-  const { drive, from, last, wicket } = all
+  const { paved, drive, from, last, wicket } = all
   const { driveway, path } = doc.house!.outside
-  return [...(driveway || hasEntry.value ? [strip(drive[0], drive[1], from)] : []), ...(!path?.length && !hasEntry.value ? [] : [last ? strip(last[0], last[1], last[2]) : strip(wicket[0] - 0.08, wicket[1] + 0.06, 2.86)])]
+  return [...(driveway || (paved && hasEntry.value) ? [strip(drive[0], drive[1], from)] : []), ...(!path?.length && !hasEntry.value ? [] : [last ? strip(last[0], last[1], last[2]) : strip(wicket[0] - 0.08, wicket[1] + 0.06, 2.86)])]
 })
 const ownRoads = computed(() => {
   const { driveway, path = [] } = doc.house!.outside
@@ -928,7 +929,7 @@ const arrow = computed(() => {
       <pattern id="grid" :width="step" :height="step" patternUnits="userSpaceOnUse"><path :d="`M${step} 0H0V${step}`" fill="none" stroke="#fff" stroke-opacity=".07" :stroke-width="view.k" /></pattern>
     </defs>
     <rect :x="view.x" :y="view.z" :width="size.w * view.k" :height="size.h * view.k" fill="url(#grid)" />
-    <template v-if="plot && (outlined || road.length)">
+    <template v-if="plot && !apartment && (outlined || road.length)">
       <clipPath id="plot"><circle :cx="plot.middle[0]" :cy="plot.middle[1]" :r="plot.radius" /></clipPath>
       <circle :cx="plot.middle[0]" :cy="plot.middle[1]" :r="plot.radius" fill="#14532d" fill-opacity=".28" stroke="#4ade80" stroke-opacity=".55" :stroke-width="view.k * 1.5" pointer-events="none" data-plot />
       <g clip-path="url(#plot)" pointer-events="none">
@@ -1045,8 +1046,8 @@ const arrow = computed(() => {
         <circle v-for="(one, i) in calibration" :key="`c${i}`" :cx="one[0]" :cy="one[1]" :r="view.k * 5" fill="#f43f5e" />
         <line v-if="calibration[0]" :x1="calibration[0][0]" :y1="calibration[0][1]" :x2="raw[0]" :y2="raw[1]" stroke="#f43f5e" :stroke-width="view.k * 2" />
       </template>
-      <text :x="view.x + (size.w * view.k) / 2" :y="view.z + 26 * view.k" text-anchor="middle" :font-size="12 * view.k" fill="#94a3b8">↑ {{ t("canvas.garden") }}</text>
-      <text :x="view.x + (size.w * view.k) / 2" :y="view.z + (size.h - 58) * view.k" text-anchor="middle" :font-size="12 * view.k" fill="#94a3b8">↓ {{ t("canvas.street") }}</text>
+      <text v-if="!apartment" :x="view.x + (size.w * view.k) / 2" :y="view.z + 26 * view.k" text-anchor="middle" :font-size="12 * view.k" fill="#94a3b8">↑ {{ t("canvas.garden") }}</text>
+      <text v-if="!apartment" :x="view.x + (size.w * view.k) / 2" :y="view.z + (size.h - 58) * view.k" text-anchor="middle" :font-size="12 * view.k" fill="#94a3b8">↓ {{ t("canvas.street") }}</text>
     </g>
   </svg>
 </template>

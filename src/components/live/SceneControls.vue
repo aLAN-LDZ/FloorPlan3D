@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Chore } from "~/utils/house-scene"
 import type { Season } from "~/utils/year-season"
+import { APARTMENT } from "~/utils/house-scene/building/plan"
 import { SCENE_CHORES, SCENE_CONDITIONS, type SceneChoice, type SceneCondition } from "~/utils/house-scene-preview"
 
 const choice = defineModel<SceneChoice>({ required: true })
@@ -16,7 +17,7 @@ const emit = defineEmits<{ play: [chore: Chore]; ring: [] }>()
 const open = ref(false)
 const conditions = Object.entries(SCENE_CONDITIONS) as [SceneCondition, { label: string; options: Record<string, { label: string }> }][]
 const chores = computed(() => (Object.entries(SCENE_CHORES) as [Chore, (typeof SCENE_CHORES)[Chore]][])
-  .filter(([, { seasons, snow }]) => (!seasons || seasons.includes(props.season)) && (!snow || props.snow)))
+  .filter(([, { seasons, snow }]) => !APARTMENT && (!seasons || seasons.includes(props.season)) && (!snow || props.snow)))
 const changed = computed(() => Object.values(choice.value).some(Boolean))
 
 const isForced = (condition: SceneCondition, option: string) => choice.value[condition] === option

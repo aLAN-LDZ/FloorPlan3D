@@ -7,7 +7,7 @@ import { useHeat } from "~/composables/useHeat"
 import { useRooms } from "~/composables/useRooms"
 import type { ButtonView } from "../../../card/types"
 import type { Triple } from "~/utils/house-scene/house/format"
-import { BUTTON, HAS_UPPER, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, TECH_ID, YARD, type RoomKind } from "~/utils/house-scene/building/plan"
+import { APARTMENT, BUTTON, HAS_UPPER, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, TECH_ID, YARD, type RoomKind } from "~/utils/house-scene/building/plan"
 import type { Chore, Covered, HouseView, RoomDevice, SceneCamera, SceneLabel, SceneState, SceneWeather, SceneWind, Yard } from "~/utils/house-scene"
 import type { WaterNow } from "../../../card/water"
 import { litres, SEPTIC_FULL, septicTone, useDeviceDetails, watts } from "~/composables/useDeviceDetails"
@@ -26,6 +26,7 @@ import ItemPanel from "./ItemPanel.vue"
 import RoomPanel from "./RoomPanel.vue"
 import TimeBar from "./TimeBar.vue"
 
+defineProps<{ trouble?: string }>()
 const emit = defineEmits<{
   failed: []
 }>()
@@ -103,7 +104,9 @@ const flowing = computed(() => ({
 const panelSnow = computed(() => preview.value.panelSnow ?? !!info.value?.panelSnow)
 
 const startView = host?.draft?.start?.view ?? "outside"
-const view = ref<HouseView>(startView === "upper" && !HAS_UPPER ? "outside" : startView)
+const chosenView = ref<HouseView>(startView === "upper" && !HAS_UPPER ? "outside" : startView)
+const view = computed<HouseView>({ get: () => (APARTMENT ? "ground" : chosenView.value), set: (one) => { chosenView.value = one } })
+const outsideTilt = ref(0)
 const VIEWS: { key: HouseView; label: string; icon: string }[] = [
   { key: "outside", label: "Na zewnątrz", icon: "i-lucide-house" },
   { key: "ground", label: LEVEL_NAMES.ground, icon: "i-lucide-sofa" },
@@ -390,6 +393,7 @@ const state = computed<SceneState | null>(() => info.value && ({
   item: item.value?.id ?? null,
   plan: plan.value ? room.value : null,
   planLook: look.value,
+  outsideTilt: outsideTilt.value,
   rooms: rooms.value,
   doors: doors.value,
   drivewayGate: drivewayGate.value,
@@ -751,13 +755,12 @@ onBeforeUnmount(() => {
       v-for="one in heatTags" :key="`ruch ${one.id}`" :data-room="one.id" :title="`${one.name}: wykryć: ${one.visits.slice(0, -1)}`"
       class="invisible absolute left-0 top-0 flex h-8 items-center whitespace-nowrap rounded-full bg-gray-950/75 px-3 text-sm font-semibold text-white tabular-nums ring-1 ring-white/25 transition-[opacity,visibility] duration-300"
     >{{ one.visits }}</span>
-    <HomeCorner v-if="!opened && !room && !resting" :now="time" :past="!!moment" :told="told?.text" :household="household" :family="reported?.family ?? []" :waste="waste" :plans="moment ? [] : plans" @person="moment || host?.showPerson($event)" />
-    <p v-if="weatherText && !opened && !room && !camera" class="absolute top-5 right-5 text-sm text-gray-300">
-      <button type="button" class="pointer-events-auto cursor-pointer hover:text-white" @pointerdown.stop @click="openDetails('weather')">
-        {{ weatherText.temperature }}°C, {{ weatherText.description }}
-      </button>
-    </p>
+    <HomeCorner v-if="!opened && !room && !resting" :now="time" :past="!!moment" :told="told?.text" :weather="weatherText || null" :trouble="trouble" @weather="openDetails('weather')" :household="household" :family="reported?.family ?? []" :waste="waste" :plans="moment ? [] : plans" @person="moment || host?.showPerson($event)" />
     <template #tools>
+      <UButton
+        v-if="!opened && !APARTMENT && view === 'outside'" data-tilt icon="i-lucide-video" color="neutral" variant="ghost" class="rounded-xl"
+        aria-label="Zmień kąt: zwykły, z góry, niżej" title="Zmień kąt" @click="outsideTilt++"
+      />
       <UButton
         v-if="!opened && view === 'outside'" data-eye :icon="labelsShown ? 'i-lucide-eye' : 'i-lucide-eye-off'" color="neutral" variant="ghost" class="rounded-xl"
         :aria-label="labelsShown ? 'Ukryj liczby przy urządzeniach' : 'Pokaż liczby przy urządzeniach'" :aria-pressed="!labelsShown" @click="toggleLabels()"
@@ -845,7 +848,7 @@ onBeforeUnmount(() => {
     >
       <HeatBar v-if="heat" :span="heatSpan" :loading="heatLoading" @pick="warmUp" @leave="coolDown" />
     </Transition>
-    <div role="group" aria-label="Widok domu" class="pointer-events-auto glass flex gap-1 rounded-3xl p-2">
+    <div v-if="!APARTMENT" role="group" aria-label="Widok domu" class="pointer-events-auto glass flex gap-1 rounded-3xl p-2">
       <UButton
         v-for="one in VIEWS" :key="one.key" class="rounded-2xl px-3 py-2 whitespace-nowrap sm:px-4" :icon="one.icon" :color="view === one.key ? 'primary' : 'neutral'" :variant="view === one.key ? 'solid' : 'ghost'"
         :aria-pressed="view === one.key" @click="view = one.key"

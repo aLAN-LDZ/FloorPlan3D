@@ -53,6 +53,9 @@ import { createSeasonLook } from "./world/season"
 import { CAR_MOVED, INTRO_SECONDS, LOGO_SHARE } from "./constants"
 import { createSharpness } from "./sharpness"
 import { createStage } from "./stage"
+import { createGlass } from "./glass"
+import { createApartment } from "./apartment"
+import { APARTMENT } from "./building/plan"
 import { lookKey } from "./rest"
 import type { HouseScene, SceneOptions, SceneState } from "./types"
 
@@ -69,19 +72,22 @@ export function createHouseScene(
   options: SceneOptions,
 ): HouseScene {
   const stage = createStage(canvas, frame, initial, options)
-  const { shared, renderer, scene, camera } = stage
+  const { shared, renderer, scene, camera, world } = stage
 
   const season = createSeasonLook(stage)
   const yard = createYardMemory(stage)
   const heaven = createHeaven(stage)
   const timeline = createTimeline(stage, { heaven })
+  const bare = new Set(world.children)
   const lawn = createLawn(stage, { yard, season })
   const plants = createPlants(stage, { season, lawn })
+  const garden = world.children.filter((one) => !bare.has(one))
   const windows = createWindows(stage)
   const leaves = createLeaves(stage, { season, plants })
   const home = createHome(stage, { season, windows })
   const cut = createCut(stage, { home })
   const rooms = createRooms(stage, { home, cut, windows })
+  const indoor = new Set(world.children)
   const car = createCar(stage)
   const heatPump = createHeatPump(stage, { season })
   const weatherStation = createWeatherStation(stage, { season })
@@ -121,11 +127,16 @@ export function createHouseScene(
   const cables = createCables(stage, { car })
   const dayBars = createDayBars(stage)
 
-  const sun = createSun(stage)
   const rainfall = createRainfall(stage, { lawn })
+  const under = scene.children.length
+  const sun = createSun(stage)
   const moon = createMoon(stage)
   const horizon = createHorizon(stage)
   const fireworks = createFireworks(stage, { sun })
+  const heavens = new THREE.Group()
+  heavens.matrixAutoUpdate = false
+  heavens.add(...scene.children.slice(under))
+  scene.add(heavens)
 
   const controls = createControls(stage, { festive, rooms }, renderStill)
   const animation = createAnimation(stage, {
@@ -136,6 +147,9 @@ export function createHouseScene(
   const intro = createIntro(stage, { lawn, home, cut, festive, moon })
   const labels = createLabels(stage, { controls })
 
+  const apartment = APARTMENT ? createApartment(stage, { season: season.season, hide: [...garden, ...world.children.filter((one) => !indoor.has(one))] }) : null
+  const renderBehindGlass = APARTMENT ? createGlass(stage) : null
+  const raised = new THREE.Matrix4()
   let started = false
   let resting = false
   let busyUntil = 0
@@ -149,7 +163,12 @@ export function createHouseScene(
 
   function draw(dt = 1) {
     controls.placeCamera()
-    renderer.render(scene, camera)
+    heavens.visible = !APARTMENT || shared.indoors > 0.5
+    const up = controls.rise()
+    heavens.matrix.copy(controls.outer.matrixWorld).multiply(raised.makeRotationX(up * (up > 0 ? 1.1 : 0.35))).multiply(stage.skyCamera.matrixWorldInverse)
+    heavens.matrixWorldNeedsUpdate = true
+    if (renderBehindGlass) renderBehindGlass(1 - 0.22 * timeline.progress.snow)
+    else renderer.render(scene, camera)
     rooms.placeButtons()
     labels.placeLabels(Math.min(1, dt * 5))
   }
@@ -188,6 +207,7 @@ export function createHouseScene(
     controls.easeView(dt)
     if (!resting) keepSmooth(gap)
     animation.apply(shared.elapsed)
+    apartment?.(shared.elapsed, timeline.progress)
   }
   function renderStill() {
     heaven.move(Infinity)
@@ -196,6 +216,7 @@ export function createHouseScene(
     controls.easeView(10)
     mist.chimneySmoke.age = shared.state.lit ? 1 / SMOKE_RATE : 0
     animation.apply(0)
+    apartment?.(shared.elapsed, timeline.progress)
     draw()
   }
 
@@ -233,6 +254,7 @@ export function createHouseScene(
     heaven.move(Infinity)
     Object.assign(timeline.progress, timeline.targets())
     animation.apply(shared.elapsed)
+    apartment?.(shared.elapsed, timeline.progress)
     draw()
   }
   function enliven(seconds: number) {
@@ -267,6 +289,7 @@ export function createHouseScene(
   async function prepare() {
     if (options.reducedMotion) return
     animation.apply(0)
+    apartment?.(shared.elapsed, timeline.progress)
     if (shared.intro < 1) await intro.buildMorph().catch((e) => console.warn("Nie udało się przygotować animacji logo", e))
     if (shared.disposed) return
     await renderer.compileAsync(scene, camera)

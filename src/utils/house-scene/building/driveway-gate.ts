@@ -2,6 +2,7 @@ import * as THREE from "three"
 import { GATE_POSTS, GATE_RADIUS, ISLAND_Z, gateZ } from "../constants"
 import { fuse } from "../fuse"
 import { box, mat, mesh, type Stage } from "../stage"
+import { GROUNDS } from "./plan"
 
 const SECONDS = 10
 export const GATE_HEIGHT = 0.56
@@ -19,8 +20,9 @@ export function archStrip(from: number, to: number, depth: number, height: numbe
   return new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, 0, ISLAND_Z)
 }
 
-export type DrivewayGate = ReturnType<typeof createDrivewayGate>
-export function createDrivewayGate({ world, shared, options, glowSprite }: Stage) {
+export interface DrivewayGate { moveDrivewayGate: (time: number, dt: number, needed: boolean, leap?: boolean) => void; gateParts: THREE.Object3D[]; gateAt: () => number; gateRiding: () => boolean }
+export function createDrivewayGate({ world, shared, options, glowSprite }: Stage): DrivewayGate {
+  if (!GROUNDS.paved) return { moveDrivewayGate: () => {}, gateParts: [], gateAt: () => 0, gateRiding: () => false }
   const [from, to] = GATE_POSTS.map((x) => Math.asin(x / GATE_RADIUS)) as [number, number]
   const strip = (depth: number, height: number) => archStrip(from, to, depth, height)
   const black = mat(0x0b0c0e, { metalness: 0.45, roughness: 0.45 })
