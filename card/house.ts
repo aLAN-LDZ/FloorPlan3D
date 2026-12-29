@@ -1,6 +1,6 @@
 import type { Draft } from "./types"
 import type { House } from "../src/utils/house-scene/house/format"
-import { isNewer, upgrade } from "../src/utils/house-scene/house/upgrade"
+import { isAhead, isNewer, upgrade } from "../src/utils/house-scene/house/upgrade"
 import { standing } from "../src/utils/house-scene/house/outline"
 import example from "../examples/start.json"
 
@@ -20,8 +20,9 @@ async function load(): Promise<{ house?: House; stamp: string; problem: string }
   const line = await connection()
   for (let left = TRIES; ; left--) {
     try {
-      const { house: saved, stamp } = await line.sendMessagePromise<{ house: unknown; stamp: string }>({ type: "floorplan3d/house" })
+      const { house: saved, stamp, app } = await line.sendMessagePromise<{ house: { app?: string } | null; stamp: string; app?: string }>({ type: "floorplan3d/house" })
       if (!saved) return { stamp, problem: "Nie ma jeszcze domu. Narysuj go w kreatorze: FloorPlan3D w menu bocznym." }
+      if (isAhead(saved, app)) return { stamp, problem: `Ten dom zapisała wersja ${saved.app}, a zainstalowana jest starsza: ${app}. Zaktualizuj FloorPlan3D. Dom jest bezpieczny.` }
       if (isNewer(saved)) return { stamp, problem: "Ten dom zapisała nowsza wersja FloorPlan3D. Zaktualizuj integrację. Dom jest bezpieczny." }
       const house = upgrade(saved)
       if (!house) return { stamp, problem: "Plik domu jest uszkodzony. Wczytaj kopię w kreatorze: FloorPlan3D w menu bocznym." }

@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto"
+import { execFileSync } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { basename, extname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Plugin } from "vite"
 import { FRONTEND } from "../tools/house-plugin"
+import { isAhead } from "../src/utils/house-scene/house/upgrade"
 
 const APP_FILES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".wav": "audio/wav" }
 
@@ -29,7 +31,12 @@ function write(path: string, value: unknown) {
   writeFileSync(`${path}.tmp`, `${pretty(value)}\n`)
   renameSync(`${path}.tmp`, path)
 }
-const version: string = json(resolve(root, "custom_components/floorplan3d/manifest.json")).version
+function tags() {
+  try {
+    return execFileSync("git", ["tag"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter((one) => /^\d+\.\d+\.\d+$/.test(one))
+  } catch { return [] }
+}
+const version: string = tags().reduce((last, one) => (isAhead({ app: one }, last) ? one : last), json(resolve(root, "custom_components/floorplan3d/manifest.json")).version)
 const stamp = () => (existsSync(at("house.json")) ? createHash("sha1").update(readFileSync(at("house.json"))).digest("hex") : "")
 const numbers = (version = "") => (version.match(/\d+/g) ?? []).slice(0, 3).map(Number)
 const older = (a: number[], b: number[]) => { const i = b.findIndex((one, k) => one !== a[k]); return i >= 0 && (a[i] ?? -1) < b[i]! }
@@ -96,6 +103,7 @@ export function creatorServer(): Plugin {
       if (!Number.isInteger(house?.version) || !Array.isArray(house.levels)) throw new Error("To nie jest dom / Not a house")
       const old = existsSync(at("house.json")) ? json(at("house.json")) : null
       if (old?.version > house.version) throw new Error("Dom zapisała nowsza wersja, odśwież stronę / The house was saved by a newer version, reload the page")
+      for (const one of [old, house]) if (isAhead(one, version)) throw new Error(`Dom zapisała wersja ${one.app}, a uruchomiona jest starsza: ${version}. Zaktualizuj FloorPlan3D / The house was saved by version ${one.app}, but an older one is running: ${version}. Update FloorPlan3D`)
       if (stamp() !== (known ?? "")) { response.statusCode = 409; return response.end("Plik domu zmienił się poza tym oknem, odśwież stronę / The house file changed outside this window, reload the page") }
       keepOld(house.version)
       if (!saved) backup()

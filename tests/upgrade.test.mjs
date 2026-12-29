@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs"
 import test from "node:test"
 import { load } from "../tools/load.mjs"
 
-const { VERSION, isNewer, upgrade } = await load("src/utils/house-scene/house/upgrade.ts")
+const { VERSION, isAhead, isNewer, upgrade } = await load("src/utils/house-scene/house/upgrade.ts")
 const { pack } = await load("src/utils/house-scene/house/pack.ts")
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"))
 const files = readdirSync(new URL("houses", import.meta.url)).filter((one) => one.endsWith(".json"))
@@ -45,4 +45,11 @@ test("dom niesie własną kopię przedmiotu usuniętego z biblioteki", () => {
   const house = { ...upgrade(read("houses/v1.json")), items: [{ id: "a", item: "stary", room: "salon", at: [0, 0] }], library: { stary: { name: {} } } }
   assert.deepEqual(pack(house, () => undefined).library, house.library)
   assert.deepEqual(pack(house, () => ({ name: { pl: "nowy" } })).library.stary, { name: { pl: "nowy" } })
+})
+test("dom z nowszej wersji programu nie otwiera się w starszej", () => {
+  for (const [saved, mine] of [["0.1.1", "0.1.0"], ["0.10.0", "0.9.9"], ["1.0.0", "0.9.0"]]) {
+    assert.ok(isAhead({ app: saved }, mine))
+    assert.ok(!isAhead({ app: mine }, saved))
+  }
+  for (const [house, mine] of [[{ app: "0.1.0" }, "0.1.0"], [{}, "0.1.0"], [null, "0.1.0"], [{ app: "0.2.0" }, undefined]]) assert.ok(!isAhead(house, mine))
 })

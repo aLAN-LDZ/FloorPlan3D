@@ -7,7 +7,7 @@ import { listPeople } from "./people"
 import { isOldHousehold } from "../src/utils/house-scene/house/people"
 import { t } from "./i18n"
 import { pack } from "../src/utils/house-scene/house/pack"
-import { VERSION, isNewer, upgrade } from "../src/utils/house-scene/house/upgrade"
+import { VERSION, isAhead, isNewer, upgrade } from "../src/utils/house-scene/house/upgrade"
 import { complete, devicesOf, type Kept, problemsOf } from "./complete"
 import { settleCorners, type LevelId } from "./model"
 import { groundsOf } from "../src/utils/house-scene/house/grounds"
@@ -163,6 +163,7 @@ export function open(found: House, extra: Extra) {
   future.value = []
   revision.value++
 }
+let app = ""
 export async function load() {
   const answer = await ask("house")
   if (!answer.ok) throw new Error(await answer.text())
@@ -171,7 +172,9 @@ export async function load() {
   stamp = all.stamp
   library.value = all.library
   examples.value = Object.fromEntries(Object.entries(all.examples).flatMap(([id, one]) => { const house = upgrade(one); return house ? [[id, house]] : [] }))
+  app = all.app ?? ""
   if (!all.house) return
+  if (isAhead(all.house, app)) throw new Error(t("problem.ahead", { saved: all.house.app, mine: app }))
   const house = upgrade(all.house)
   if (!house) throw new Error(t(isNewer(all.house) ? "problem.newer" : "problem.broken"))
   const outdated = !!all.app && (all.house.app !== all.app || all.house.version !== VERSION)
@@ -217,6 +220,8 @@ export function download() {
 }
 export async function openFile(file: File) {
   const found: unknown = await file.text().then(JSON.parse).catch(() => null)
+  const saved = (found as House | null)?.app
+  if (isAhead(found, app)) throw new Error(t("problem.ahead", { saved: saved!, mine: app }))
   const house = upgrade(found)
   if (!house) throw new Error(t(isNewer(found) ? "problem.newer" : "start.badFile"))
   return house

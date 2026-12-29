@@ -21,6 +21,10 @@ PLAN_NAME = re.compile(r"plan-\d+\.(png|jpg|webp)")
 BACKUPS_KEPT = 20
 BACKUP_EVERY = timedelta(days=1)
 STAMP_FORMAT = "%Y-%m-%dT%H-%M-%S"
+AHEAD = (
+    "Dom zapisała wersja {saved}, a zainstalowana jest starsza: {mine}. Zaktualizuj FloorPlan3D"
+    " / The house was saved by version {saved}, but an older one is installed: {mine}. Update FloorPlan3D"
+)
 NEWER = (
     "Dom zapisała nowsza wersja, odśwież stronę"
     " / The house was saved by a newer version, reload the page"
@@ -64,7 +68,7 @@ class HouseStore:
             house["library"] = {
                 name: item for name, item in self._items(house).items() if name in used
             }
-        return {"house": house, "stamp": self._stamp()}
+        return {"app": self._version, "house": house, "stamp": self._stamp()}
 
     async def async_all(self) -> dict[str, Any]:
         return await self._run(self._all)
@@ -100,6 +104,9 @@ class HouseStore:
         old = _read(self._folder / "house.json")
         if old and old.get("version", 0) > house["version"]:
             raise ValueError(NEWER)
+        for one in (old, house):
+            if self._ahead(one):
+                raise ValueError(AHEAD.format(saved=one["app"], mine=self._version))
         self._folder.mkdir(exist_ok=True)
         self._keep_old(house["version"])
         last = max(self._backups(), default=None)
@@ -165,9 +172,15 @@ class HouseStore:
         except (AttributeError, OSError, ValueError):
             _LOGGER.exception("Nie udało się zrobić kopii domu / Could not copy the house")
 
+    def _ahead(self, house: dict[str, Any] | None) -> bool:
+        return _numbers(str((house or {}).get("app") or "")) > _numbers(self._version)
+
     def _keep_old(self, format_version: int = 0) -> None:
         old = _read(self._folder / "house.json")
         if not old:
+            return
+        if self._ahead(old):
+            _LOGGER.error(AHEAD.format(saved=old["app"], mine=self._version))
             return
         app = str(old.get("app") or "")
         if _numbers(app) >= _numbers(self._version) and old.get("version", 0) >= format_version:

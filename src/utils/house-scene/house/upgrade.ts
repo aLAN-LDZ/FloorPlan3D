@@ -20,6 +20,12 @@ export function freeItemId(items: readonly { id: string }[], item: string) {
   return id
 }
 export const isNewer = (house: any) => Number.isInteger(house?.version) && house.version > VERSION
+const numbers = (version: unknown) => (String(version ?? "").match(/\d+/g) ?? []).slice(0, 3).map(Number)
+export function isAhead(house: any, app: unknown) {
+  const [saved, mine] = [numbers(house?.app), numbers(app)]
+  const i = [0, 1, 2].find((one) => (saved[one] ?? 0) !== (mine[one] ?? 0))
+  return mine.length > 0 && i !== undefined && (saved[i] ?? 0) > (mine[i] ?? 0)
+}
 const isWhole = (one: any) => Array.isArray(one?.levels) && one.levels.some((level: any) => level?.id === "ground")
   && one.levels.every((level: any) => ["walls", "openings", "rooms"].every((key) => Array.isArray(level?.[key])))
   && ["heights", "outside", "equipment"].every((key) => one[key] && typeof one[key] === "object")
