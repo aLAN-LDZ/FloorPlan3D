@@ -213,7 +213,7 @@ Z `--host` Twój dom może zmienić każdy, kto jest w tej samej sieci. `npm run
 
 Poza `npm run dev` dom zapisuje się w folderze `my-house/`: `house.json` to dom, `plans/` rzuty, `backup/` poprzednie wersje, a `library/` Twoje własne przedmioty. Git pomija ten folder, więc sam zrób jego kopię.
 
-W Home Assistancie dom leży w folderze `config/floorplan3d/`. W `house.json` jest wpisana wersja, która go zapisała. Gdy uruchomisz nowszą, najpierw kopiuje ona plik obok, na przykład do `house-0.1.0.json` (razem z `creator-0.1.0.json`), a dopiero potem go zmienia. Gdy coś pójdzie nie tak, zainstaluj wersję z nazwy pliku, zmień nazwę kopii na `house.json` (i `creator.json`) i uruchom Home Assistanta ponownie. Plik bez wpisanej wersji dostaje nazwę `house-format-2.json`.
+W Home Assistancie dom leży w folderze `config/floorplan3d/`. W `house.json` jest wpisana wersja, która go zapisała. Gdy uruchomisz nowszą, najpierw kopiuje ona plik obok, na przykład do `house-0.1.0_2026-12-29_23-30-05.json` (razem z `creator-0.1.0_2026-12-29_23-30-05.json`), a dopiero potem go zmienia. Gdy coś pójdzie nie tak, zainstaluj wersję z nazwy pliku, zmień nazwę kopii na `house.json` (i `creator.json`) i uruchom Home Assistanta ponownie. Plik bez wpisanej wersji dostaje nazwę `house-format-2.json`.
 
 ## Własny przedmiot
 

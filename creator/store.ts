@@ -197,6 +197,12 @@ addEventListener("focus", async () => {
   const answer = await ask("stamp").catch(() => null)
   if (answer?.ok && (await answer.json()).stamp !== stamp && status.value === "saved") await load().catch(() => {})
 })
+export function know(kind: NonNullable<House["kind"]>, garage?: House["garage"]) {
+  Object.assign(doc.house!, { kind, garage })
+  now = snap()
+  revision.value++
+  changed()
+}
 export async function begin(house: House, auto: boolean) {
   const answer = await ask("backup", { method: "POST" })
   if (!answer.ok) throw new Error(await answer.text())

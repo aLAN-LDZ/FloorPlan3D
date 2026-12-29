@@ -37,11 +37,13 @@ function keepOld(format = 0) {
   if (!existsSync(at("house.json"))) return
   const old = json(at("house.json"))
   if (!older(numbers(old.app), numbers(version)) && old.version >= format) return
-  let name = numbers(old.app).join(".") || `format-${old.version}`
-  if (existsSync(at(`house-${name}.json`))) {
-    if (readFileSync(at(`house-${name}.json`)).equals(readFileSync(at("house.json")))) return
-    name += `_${new Date().toISOString().slice(0, 19).replaceAll(":", "-")}`
-  }
+  const from = `${numbers(old.app).join(".") || `format-${old.version}`}_`
+  const data = readFileSync(at("house.json"))
+  if (readdirSync(mine).some((one) => one.startsWith(`house-${from}`) && readFileSync(at(one)).equals(data))) return
+  const now = new Date()
+  const first = from + new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "-")
+  let name = first
+  for (let again = 2; existsSync(at(`house-${name}.json`)); again++) name = `${first}-${again}`
   for (const file of ["creator", "house"]) if (existsSync(at(`${file}.json`))) copyFileSync(at(`${file}.json`), at(`${file}-${name}.json`))
 }
 function backup() {

@@ -340,7 +340,7 @@ export interface PersonSpec {
 export interface House {
   /** Starsze pliki przerabia `upgrade.ts`. */
   version: 2
-  /** Wersja FloorPlan3D, która ostatnio zapisała dom. Wpisuje ją integracja. Nowsza najpierw kopiuje plik obok, np. do `house-0.1.0.json`, a dopiero potem go zmienia. */
+  /** Wersja FloorPlan3D, która ostatnio zapisała dom. Wpisuje ją integracja. Nowsza najpierw kopiuje plik obok, np. do `house-0.1.0_2026-12-29_23-30-05.json`, a dopiero potem go zmienia. */
   app?: string
   name: string
   /** Bez wpisu dom. Mieszkanie nie ma działki, garażu ani widoku z zewnątrz. */

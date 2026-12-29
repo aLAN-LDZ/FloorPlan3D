@@ -174,11 +174,13 @@ class HouseStore:
             return
         name = ".".join(map(str, _numbers(app))) or f"format-{old.get('version')}"
         data = (self._folder / "house.json").read_bytes()
-        kept = self._folder / f"house-{name}.json"
-        if kept.is_file():
-            if kept.read_bytes() == data:
-                return
-            name = f"{name}_{datetime.now().strftime(STAMP_FORMAT)}"
+        if any(kept.read_bytes() == data for kept in self._folder.glob(f"house-{name}_*.json")):
+            return
+        name = first = f"{name}_{datetime.now():%Y-%m-%d_%H-%M-%S}"
+        again = 1
+        while (self._folder / f"house-{name}.json").exists():
+            again += 1
+            name = f"{first}-{again}"
         for file in ("creator", "house"):
             if (self._folder / f"{file}.json").is_file():
                 shutil.copy2(self._folder / f"{file}.json", self._folder / f"{file}-{name}.json")

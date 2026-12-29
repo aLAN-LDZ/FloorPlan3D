@@ -4,7 +4,7 @@ import type { Stage } from "./stage"
 const M = 0.28, STOREY = 3 * M, SIZE = 144, HALF = SIZE / 2
 const GROUND = -11.5
 const ROAD = 1.1, LANE = 0.72, PAVEMENT = 0.62
-export interface Weather { sun: number; clouds: number; rain: number; snow: number; glow: number }
+export interface Weather { sun: number; clouds: number; rain: number; snow: number; glow: number; fog: number }
 type Look = { grass: number; grass2: number; tree: number[]; roof: number[]; walk: number; road: number; treeSize: number; snow: number }
 const LOOKS: Record<string, Look> = {
   spring: { grass: 0x6f9a45, grass2: 0x86ad55, tree: [0x7faa48, 0x94b955, 0xe9b4cb, 0x6c9a40], roof: [0xa9523a, 0x8e4634, 0x6b7078, 0x9b9288, 0x5c6570], walk: 0xa9a7a1, road: 0x4b4f56, treeSize: 0.9, snow: 0 },
@@ -252,12 +252,38 @@ export function createCity({ world, texture, glowTexture }: Stage, season: strin
   const headlights = shineAt(beams, 2.2)
   const lampGlow = shineAt(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(posts.flatMap(([x, z]) => [x, 1.15, z])), 3)), 3.2, 0xffb45e)
 
+  const veil = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, toneMapped: false,
+    uniforms: { uClouds: { value: 0 }, uDrift: { value: new THREE.Vector2() }, uTone: { value: new THREE.Color() }, uShade: { value: 0 } },
+    vertexShader: "varying vec2 vAt; void main() { vAt = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `uniform float uClouds; uniform vec2 uDrift; uniform vec3 uTone; uniform float uShade; varying vec2 vAt;
+      float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+      float cloud(vec2 p) { p = (p - uDrift) * 0.17 + 40.0; float n = noise(p) * 0.55 + noise(p * 2.1 + 5.0) * 0.27 + noise(p * 4.3 + 11.0) * 0.12 + noise(p * 8.7 + 23.0) * 0.06; float edge = mix(0.6, 0.43, uClouds); return smoothstep(edge, edge + 0.17, n) * smoothstep(0.0, 0.15, uClouds); }
+      void main() {
+        float body = cloud(vAt), shade = cloud(vAt + vec2(2.6, -2.2)) * uShade, thick = body * 0.88;
+        float lit = 0.8 + 0.3 * clamp(body - cloud(vAt + vec2(0.7, -0.6)) + 0.4, 0.0, 1.0);
+        float alpha = thick + shade * (1.0 - thick);
+        if (alpha < 0.004) discard;
+        gl_FragColor = vec4(uTone * lit * thick / alpha, alpha);
+      }`,
+  })
+  const cover = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2), veil)
+  cover.position.y = 5.5
+  cover.renderOrder = 5
+  city.add(cover)
+  const [CLOUD_DAY, CLOUD_NIGHT, CLOUD_RAIN] = [new THREE.Color(1.05, 1.08, 1.12), new THREE.Color(0.05, 0.06, 0.09), new THREE.Color(0.5, 0.54, 0.6)]
+
   const [DAY, NIGHT, GREY, GLOW] = [[0.62, 0.78, 0.92], [0.03, 0.04, 0.085], [0.42, 0.47, 0.53], [0.95, 0.42, 0.16]].map(([r, g, b]) => new THREE.Color(r!, g!, b!)) as [THREE.Color, THREE.Color, THREE.Color, THREE.Color]
   function move(time: number, { sun, clouds, rain, glow }: Weather) {
-    const cover = Math.max(THREE.MathUtils.smoothstep(clouds, 0.4, 1) * 0.85, rain)
+    veil.uniforms.uClouds!.value = clouds
+    veil.uniforms.uDrift!.value.set(time * 0.32, time * 0.12)
+    veil.uniforms.uShade!.value = 0.42 * (0.4 + 0.6 * sun)
+    veil.uniforms.uTone!.value.copy(CLOUD_DAY).lerp(CLOUD_RAIN, rain * 0.8).lerp(CLOUD_NIGHT, 1 - sun).lerp(GLOW, glow * 0.3)
+    const overcast = Math.max(THREE.MathUtils.smoothstep(clouds, 0.4, 1) * 0.85, rain)
     shared.uNight.value = 1 - THREE.MathUtils.smoothstep(sun, 0.25, 0.8)
-    shared.uWet.value = Math.max(rain, cover)
-    shared.uHaze.value.copy(DAY).lerp(GREY, cover).multiplyScalar(sun).add(tone.copy(NIGHT).multiplyScalar(1 - sun)).lerp(GLOW, glow * 0.45)
+    shared.uWet.value = Math.max(rain, overcast)
+    shared.uHaze.value.copy(DAY).lerp(GREY, overcast).multiplyScalar(sun).add(tone.copy(NIGHT).multiplyScalar(1 - sun)).lerp(GLOW, glow * 0.45)
     lampGlow.material.opacity = shared.uNight.value; headlights.material.opacity = Math.max(shared.uNight.value, rain * 0.4)
     const lights = beams.getAttribute("position") as THREE.BufferAttribute
     rides.forEach(({ at, way, pace, start }, i) => {

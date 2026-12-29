@@ -21,7 +21,7 @@ import { host } from "./host"
 import { LANGUAGES, language, t } from "./i18n"
 import { standing } from "../src/utils/house-scene/house/outline"
 import { freeId, has, roofable } from "./model"
-import { apartment, begin, canRedo, canUndo, commit, doc, download, failure, level, load, packed, problems, redo, revision, status, ui, undo, uploadPlan, type Tool } from "./store"
+import { apartment, begin, canRedo, canUndo, commit, doc, download, failure, know, level, load, packed, problems, redo, revision, status, ui, undo, uploadPlan, type Tool } from "./store"
 
 const loaded = ref(false)
 const starting = ref(false)
@@ -255,7 +255,7 @@ watch(mode, () => setTimeout(() => canvas.value?.fit(), 80))
           <UButton icon="i-lucide-monitor" color="neutral" variant="ghost" :label="t('app.card')" :title="t('card.title')" @click="showsYaml = true" />
           <UButton icon="i-lucide-file-plus-2" color="neutral" variant="ghost" :label="t('app.newHouse')" @click="starting = true" />
         </template>
-        <select v-model="language" :aria-label="t('app.language')" class="w-auto!" :class="!doc.house && 'ml-auto'"><option v-for="(name, id) in LANGUAGES" :key="id" :value="id">{{ name }}</option></select>
+        <select v-model="language" :aria-label="t('app.language')" class="relative z-50 w-auto!" :class="!doc.house && 'ml-auto'"><option v-for="(name, id) in LANGUAGES" :key="id" :value="id">{{ name }}</option></select>
       </header>
 
       <main v-if="loaded && doc.house" class="flex min-h-0 flex-1">
@@ -311,7 +311,7 @@ watch(mode, () => setTimeout(() => canvas.value?.fit(), 80))
 
       <main v-else-if="blocked" class="grid flex-1 place-items-center p-6"><p class="max-w-lg text-center text-lg text-red-300" role="alert">{{ blocked }}</p></main>
 
-      <NewHome v-if="loaded && !blocked && (starting || !doc.house)" @start="start" @close="starting = false" />
+      <NewHome v-if="loaded && !blocked && (starting || !doc.house?.kind)" :key="String(starting)" :asking="!starting && !!doc.house" @start="start" @know="know" @close="starting = false" />
       <ClaudeDialog v-if="ui.claude && doc.house" />
       <FaceDialog v-if="ui.facing && doc.house" />
       <CardYaml v-if="showsYaml" @close="showsYaml = false" />

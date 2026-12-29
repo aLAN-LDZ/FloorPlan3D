@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { GARAGE_DOOR, GROUNDS, planAt, roomOf, wx } from "../building/plan"
+import { GARAGE_DOOR, GROUNDS, HOUSE, planAt, roomOf, wx } from "../building/plan"
 import { DRIVE_START, DRIVEWAY, HOUSE_X, edgeZ } from "../constants"
 import { box, mat, mesh, type Stage } from "../stage"
 import type { Chore } from "../types"
@@ -29,7 +29,7 @@ const ASIDE = 0.18
 const [DOOR_FROM, DOOR_TO] = GARAGE_DOOR?.axis === "x" ? [wx(GARAGE_DOOR.from) + ASIDE, wx(GARAGE_DOOR.to) - ASIDE] : [-Infinity, Infinity]
 export const PARKED: Spot = GROUNDS.own.drive ? [THREE.MathUtils.clamp(DRIVEWAY[0] + 0.39, DOOR_FROM, DOOR_TO), DRIVE_START - 1.09] : [-4.18, -0.35]
 const [PARKED_X, PARKED_Z] = planAt(...PARKED)
-export const STORED = !!GARAGE_DOOR?.between.some((id) => roomOf(id)?.inside.some(([x0, x1, z0, z1]) => PARKED_X > x0 && PARKED_X < x1 && PARKED_Z > z0 && PARKED_Z < z1))
+export const STORED = HOUSE.garage !== "none" && HOUSE.garage !== "free" && !!GARAGE_DOOR?.between.some((id) => roomOf(id)?.inside.some(([x0, x1, z0, z1]) => PARKED_X > x0 && PARKED_X < x1 && PARKED_Z > z0 && PARKED_Z < z1))
 export const PLOWABLE = STORED && (!GROUNDS.own.drive || (WIDE > 2.7 && Math.min(...DRIVE_END) > DRIVE_FREE + 1.4))
 export const SHOVELABLE = !GROUNDS.last && GROUNDS.exit === HOUSE_X
 

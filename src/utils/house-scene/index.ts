@@ -173,7 +173,7 @@ export function createHouseScene(
     heavens.matrixWorldNeedsUpdate = puffs.matrixWorldNeedsUpdate = true
     if (renderBehindGlass) {
       controls.placeBackdrop()
-      renderBehindGlass(1 - 0.22 * timeline.progress.snow, THREE.MathUtils.smoothstep(shared.intro, 0.5, 0.95), controls.backdrop)
+      renderBehindGlass((1 - 0.22 * timeline.progress.snow) * (1 - 0.22 * THREE.MathUtils.smoothstep(timeline.progress.clouds, 0.4, 1)), THREE.MathUtils.smoothstep(shared.intro, 0.5, 0.95), controls.backdrop, timeline.progress, shared.elapsed)
     }
     else renderer.render(scene, camera)
     rooms.placeButtons()
