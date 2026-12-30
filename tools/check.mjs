@@ -66,7 +66,8 @@ for (const path of houses) {
     if (what === "brama" ? !(Number.isFinite(one.at) && one.width > 0) : !numbers(one.at, 2) || !numbers(one.size, 2) || !(one.size[0] >= 200 && one.size[1] >= 200)) bad(`${what} ${one.id}: złe miejsce albo rozmiar`)
     if (one.button && !house.buttons?.some(({ id }) => id === one.button)) bad(`${what} ${one.id}: nie ma przycisku „${one.button}”`)
   }
-  if (yard.wicket !== undefined && !Number.isFinite(yard.wicket)) bad("furtka: miejsce to liczba")
+  if (yard.wicket !== undefined && !Number.isFinite(yard.wicket) && !numbers(yard.wicket, 2)) bad("furtka: miejsce to liczba albo para liczb")
+  for (const [key, one] of Object.entries(house.equipment?.mounts ?? {})) if (!["heatPump", "powerBox", "wallbox", "water"].includes(key) || !numbers(one?.at, 2) || !Number.isFinite(one.turn)) bad(`urządzenie ${key}: złe miejsce na ścianie`)
   if (yard.drawn && !(Array.isArray(yard.drawn) && yard.drawn.every((one) => ["driveway", "path"].includes(one)))) bad("rysowane samemu: tylko driveway albo path")
   for (const [car, turn] of Object.entries(yard.turns ?? {})) if (!["suv", "sedan"].includes(car) || !Number.isFinite(turn)) bad(`auto ${car}: obrót to liczba stopni`)
   for (const { id: level, walls, openings, rooms: all } of house.levels ?? []) {

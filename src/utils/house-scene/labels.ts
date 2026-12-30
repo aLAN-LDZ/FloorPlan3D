@@ -1,6 +1,6 @@
 import * as THREE from "three"
 import { BOUNDS, FIELDS, GARAGE_ID, HIGHEST, OVERHEAD, ROOF, mainRect, placed, roofAt, roomOf, wx, wy, wz } from "./building/plan"
-import { CAR_TURN, CAR_X, CAR_Z, HEAT_PUMP_Z, POWER_BOX, WALLBOX, WALL_X } from "./constants"
+import { CAR_TURN, CAR_X, CAR_Z, MOUNTS, POWER_BOX, type Frame } from "./constants"
 import type { Controls } from "./controls"
 import { createSight } from "./sight"
 import type { Stage } from "./stage"
@@ -14,16 +14,17 @@ const frontTop = Math.max(roofAt(frontX, frontZ), ...OVERHEAD.filter(({ over }) 
 const garageRoof = new THREE.Vector3(wx(frontX), wy(frontTop) + 0.03, wz(frontZ))
 const [ridgeX, ridgeZ] = ROOF?.ridge === "x" ? [(BOUNDS[0] + BOUNDS[1]) / 2, ROOF.middle] : [ROOF?.middle ?? (BOUNDS[0] + BOUNDS[1]) / 2, ROOF ? (ROOF.run[0] + ROOF.run[1] * 2) / 3 : (BOUNDS[2] + BOUNDS[3]) / 2]
 const field = FIELDS[0]
+const by = ({ put }: Frame, along: number, y: number, out: number) => { const [x, z] = put(along, out); return new THREE.Vector3(x, y, z) }
 const LABEL_AT: Record<SceneLabel, { at: THREE.Vector3; up: boolean }> = {
   pv: { at: field ? new THREE.Vector3(wx(field.spec.at[0]), wy(roofAt(...field.spec.at)) + (field.flat ? 0.45 : 0.12), wz(field.spec.at[1])) : new THREE.Vector3(wx(ridgeX), wy(ROOF?.top ?? HIGHEST) + 0.12, wz(ridgeZ)), up: true },
-  grid: { at: new THREE.Vector3(WALL_X + 0.12, 0.4, POWER_BOX.z - POWER_BOX.apart), up: false },
-  home: { at: new THREE.Vector3(WALL_X + 0.12, 0.4, POWER_BOX.z + POWER_BOX.apart), up: false },
+  grid: { at: by(MOUNTS.powerBox, POWER_BOX.apart, 0.4, 0.12), up: false },
+  home: { at: by(MOUNTS.powerBox, -POWER_BOX.apart, 0.4, 0.12), up: false },
   battery: { at: garageRoof, up: true },
   inverter: { at: garageRoof, up: true },
-  heatPump: { at: new THREE.Vector3(WALL_X + 0.6, 0.25, HEAT_PUMP_Z), up: false },
-  car: { at: placed("suv") ? new THREE.Vector3(CAR_X + Math.sin(CAR_TURN) * 1.24, 0.12, CAR_Z + Math.cos(CAR_TURN) * 1.24) : new THREE.Vector3(WALLBOX.x, 0.8, WALLBOX.z + 0.1), up: false },
+  heatPump: { at: by(MOUNTS.heatPump, 0, 0.25, 0.6), up: false },
+  car: { at: placed("suv") ? new THREE.Vector3(CAR_X + Math.sin(CAR_TURN) * 1.24, 0.12, CAR_Z + Math.cos(CAR_TURN) * 1.24) : by(MOUNTS.wallbox, 0, 0.8, 0.1), up: false },
   weather: { at: new THREE.Vector3(0, 1.6, 0), up: true },
-  water: { at: new THREE.Vector3(WATER.x, WATER.y, WATER.z + 0.05), up: false },
+  water: { at: by(MOUNTS.water, 0, WATER.y, 0.12), up: false },
   septic: { at: new THREE.Vector3(0, SEPTIC.height + 0.03, 0), up: false },
 }
 const ORDER = Object.keys(LABEL_AT) as SceneLabel[]

@@ -1,9 +1,10 @@
 import { copiesOf } from "../src/utils/house-scene/house/parts"
-import type { DeviceId, House, Rect, RoomSpec } from "../src/utils/house-scene/house/format"
+import type { DeviceId, House, Mounted, Rect, RoomSpec } from "../src/utils/house-scene/house/format"
 import { groundsOf } from "../src/utils/house-scene/house/grounds"
 import { cornersOf, inGarage } from "../src/utils/house-scene/house/garages"
 import { crosses } from "../src/utils/house-scene/house/land"
 import { frontOfGarage, plotOf, plotProblem } from "../src/utils/house-scene/house/plot"
+import { mountAt } from "../src/utils/house-scene/house/mounts"
 import { stands } from "../src/utils/house-scene/house/outline"
 import { closed, areaOf, around, axisOf, openingRect, overlap, rectOf } from "./model"
 
@@ -88,6 +89,11 @@ export function complete(source: House, moved: Kept[] = []): House {
   equipment.water = [dodge(equipment.water[0], 0, equipment.water[1], 20, [[equipment.wallbox[0] - 20, equipment.wallbox[0] + 20]]), equipment.water[1]]
   equipment.heatPump = dodge(equipment.heatPump, 1, box[1], 55)
   equipment.powerBox = dodge(equipment.powerBox, 1, box[1], 40, [[equipment.heatPump - 55, equipment.heatPump + 55]])
+  const mounts = kept.flatMap((key) => { const own = key !== "inverter" && source.equipment.mounts?.[key]; return own ? [[key, own] as const] : [] })
+  if (mounts.length) {
+    equipment.mounts = Object.fromEntries(mounts)
+    for (const [key, { at }] of mounts) equipment.mounts[key as Mounted] = mountAt(house, key as Mounted, at) ?? equipment.mounts[key as Mounted]
+  }
   const living = by("living", "dining", "hall")
   if (living) {
     const [x0, , z0] = largest(living)
@@ -139,8 +145,8 @@ export function problemsOf(house: House): { key: string; name?: string }[] {
   if (bad) out.push({ key: { few: "problem.plotFew", cross: "problem.plotCross", house: "problem.plotHouse" }[bad] })
   const { land, wx, wz } = plotOf(house)
   if (land) {
-    const { gates, farExit } = groundsOf(house)
-    if (!land.frontAt(farExit) || gates.some(({ from, to }) => !land.frontAt(from) || !land.frontAt(to))) out.push({ key: "problem.plotGate" })
+    const { aslant, gates, farExit } = groundsOf(house)
+    if ((!aslant && !land.frontAt(farExit)) || gates.some(({ from, to }) => !land.frontAt(from) || !land.frontAt(to))) out.push({ key: "problem.plotGate" })
     const spots = [...(house.items ?? []).filter(({ room }) => !room).map(({ at }) => at), ...Object.values(house.outside.places ?? {}), ...(house.outside.garages ?? []).flatMap(cornersOf)]
     if (spots.some(([x, z]) => !land.within(wx(x), wz(z)))) out.push({ key: "problem.plotThings" })
   }

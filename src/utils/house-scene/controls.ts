@@ -1,6 +1,6 @@
 import * as THREE from "three"
 import type { Festive } from "./building/festive-lights"
-import { BASE_YAW, CAR_MOVED, CAR_X, CAR_Z, EQUIPMENT, HEAT_PUMP_Z, ISLAND_Z, POWER_BOX, WALLBOX, WALL_X, WORLD_SCALE } from "./constants"
+import { BASE_YAW, CAR_MOVED, CAR_X, CAR_Z, CM, EQUIPMENT, facing, ISLAND_Z, MOUNTS, WALLBOX, WORLD_SCALE, type Frame } from "./constants"
 import { WATER } from "./devices/water"
 import { APARTMENT, FIELDS, HOUSE, ROOF, ROOMS, floorOf, placed, roofAt, STANDS, WALLS_BOX, wx, wy, wz } from "./building/plan"
 import type { Rooms } from "./building/rooms"
@@ -25,16 +25,17 @@ const LEAVE_ZOOM = 0.8
 const panels = HOUSE.solar?.find((one) => "side" in one)
 const field = FIELDS[0]
 const PANEL_YAW = field ? { "x-": 2, "x+": -1, "z+": 0, "z-": 3 }[field.side] : { left: 2, right: -1, front: 0, back: 3 }[panels && "side" in panels ? panels.side : "left"]
+const by = ({ put }: Frame, along: number, y: number, out: number) => { const [x, z] = put(along, out); return new THREE.Vector3(x, y, z) }
 const FOCUS: Record<SceneLabel, { at: THREE.Vector3; zoom: number; yaw?: number }> = {
   pv: { at: field ? new THREE.Vector3(wx(field.spec.at[0]), wy(roofAt(...field.spec.at)), wz(field.spec.at[1])) : new THREE.Vector3(ROOF?.ridge === "z" ? wx(ROOF.middle) - 0.6 : -1, 2, -1.2), zoom: 1.7, yaw: PANEL_YAW },
-  home: { at: new THREE.Vector3(WALL_X + 0.3, 0.65, POWER_BOX.z), zoom: 3 },
-  battery: { at: new THREE.Vector3(wx(EQUIPMENT.battery), 0.5, wz(EQUIPMENT.wall)), zoom: 3 },
-  heatPump: { at: new THREE.Vector3(WALL_X + 0.65, 0.6, HEAT_PUMP_Z), zoom: 3 },
-  grid: { at: new THREE.Vector3(WALL_X + 0.3, 0.65, POWER_BOX.z), zoom: 3 },
+  home: { at: by(MOUNTS.powerBox, 0, 0.65, 0.3), zoom: 3, yaw: facing(MOUNTS.powerBox.turn) },
+  battery: { at: by(EQUIPMENT, EQUIPMENT.battery * CM, 0.5, 0), zoom: 3 },
+  heatPump: { at: by(MOUNTS.heatPump, 0, 0.6, 0.65), zoom: 3, yaw: facing(MOUNTS.heatPump.turn) },
+  grid: { at: by(MOUNTS.powerBox, 0, 0.65, 0.3), zoom: 3, yaw: facing(MOUNTS.powerBox.turn) },
   car: { at: placed("suv") ? new THREE.Vector3(CAR_MOVED ? CAR_X : CAR_X - 0.4, 0.5, CAR_Z + 0.24) : new THREE.Vector3(WALLBOX.x, 0.6, WALLBOX.z), zoom: 2.8, yaw: 0.75 },
-  inverter: { at: new THREE.Vector3(wx(EQUIPMENT.inverter), 0.5, wz(EQUIPMENT.wall)), zoom: 3 },
+  inverter: { at: by(EQUIPMENT, 0, 0.5, 0), zoom: 3 },
   weather: { at: new THREE.Vector3(0, 0.95, 0), zoom: 3.3 },
-  water: { at: new THREE.Vector3(WATER.x, WATER.y, WATER.z), zoom: 2.8 },
+  water: { at: new THREE.Vector3(WATER.x, WATER.y, WATER.z), zoom: 2.8, yaw: facing(MOUNTS.water.turn) },
   septic: { at: new THREE.Vector3(0, 0.2, 0), zoom: 3.6 },
 }
 const FOLLOW = 10

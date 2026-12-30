@@ -13,7 +13,7 @@ export function createBattery(stage: Stage, parts: { inverter: Inverter }) {
   const { concrete, equipment, lightByRoom } = parts.inverter
 
   const battery = new THREE.Group()
-  battery.position.set((EQUIPMENT.battery - EQUIPMENT.inverter) * CM / EQUIPMENT.scale, 0, 0.36)
+  battery.position.set(EQUIPMENT.battery * CM / EQUIPMENT.scale, 0, 0.36)
   equipment.add(battery)
   mesh(box(1.02, 0.1, 0.66), concrete(), battery, 0, 0.05, 0)
   mesh(box(0.8, 1.3, 0.42), graphite(), battery, 0, 0.75, 0)

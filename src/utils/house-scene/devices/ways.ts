@@ -1,6 +1,6 @@
 import { LIBRARY } from "../building/items"
 import { CM, FOOTPRINT, GROUNDS, HOUSE, ITEMS, LAND, PATIO, placed, planAt, wx, wz } from "../building/plan"
-import { CAR_SIZE, CAR_TURN, CAR_X, CAR_Z, DRIVE_START, DRIVEWAY, GATE_RADIUS, gateZ, HOUSE_X, ISLAND_RADIUS, ISLAND_Z, onDriveway, SEDAN_TURN, SEDAN_X, SEDAN_Z, TREES } from "../constants"
+import { CAR_SIZE, CAR_TURN, CAR_X, CAR_Z, DRIVE_START, DRIVEWAY, GATE_RADIUS, gateZ, HOUSE_X, ISLAND_RADIUS, ISLAND_Z, MOVED_BOX, onDriveway, SEDAN_TURN, SEDAN_X, SEDAN_Z, TREES } from "../constants"
 import { doorWide, inGarage } from "../house/garages"
 import { pathTo, wayOut, type Way } from "../house/drive"
 import { onShapes } from "../house/paving"
@@ -13,6 +13,7 @@ const OWN_WAYS = GROUNDS.surfaces.length > 0 || !!HOUSE.outside.turns || !!HOUSE
 export const straight = (key: CarKey) => onDriveway(...CARS[key].at) && !CARS[key].turn
 export const REARRANGED = GROUNDS.surfaces.length > 0 || GROUNDS.garages.length > 0 || !!CAR_TURN || !!SEDAN_TURN
 export const freeRoute = (key: CarKey) => OWN_WAYS && !straight(key)
+export const ROUND_ABOUT = MOVED_BOX || (freeRoute("suv") && REARRANGED)
 
 const HOME = FOOTPRINT.map(([x0, x1, z0, z1]) => [wx(x0), wx(x1), wz(z0), wz(z1)] as const)
 const TERRACE = PATIO.map(([x0, x1, z0, z1]) => [wx(x0), wx(x1), wz(z0), wz(z1)] as const)

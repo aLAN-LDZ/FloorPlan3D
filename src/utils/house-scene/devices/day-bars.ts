@@ -1,4 +1,5 @@
-import { WALL_X } from "../constants"
+import { HOUSE } from "../building/plan"
+import { MOUNTS, WALL_X } from "../constants"
 import { box, mat, mesh, type Stage } from "../stage"
 import type { SceneLabel, SceneState } from "../types"
 
@@ -7,11 +8,17 @@ const STUB = 0.025
 
 type Row = { from: [x: number, z: number]; step: [x: number, z: number]; width: number }
 const BY_WALL: Row = { from: [WALL_X + 1.3, 2.2], step: [0, -0.2], width: 0.13 }
+const spread = (key: "heatPump" | "powerBox", out: number, width: number): Row => {
+  const { put } = MOUNTS[key]
+  const [from, next] = [put(-2.3, out), put(-2.1, out)]
+  return { from: [...from], step: [next[0] - from[0], next[1] - from[1]], width }
+}
+const moved = HOUSE.equipment.mounts
 const ROWS: Record<SceneLabel, Row[]> = {
-  battery: [], inverter: [], heatPump: [BY_WALL],
-  grid: [0, 1].map((i) => ({ from: [WALL_X + 1.25 + i * 0.16, 2.2], step: [0, -0.2], width: 0.11 })),
+  battery: [], inverter: [], heatPump: [moved?.heatPump ? spread("heatPump", 1.3, 0.13) : BY_WALL],
+  grid: [0, 1].map((i) => moved?.powerBox ? spread("powerBox", 1.25 + i * 0.16, 0.11) : ({ from: [WALL_X + 1.25 + i * 0.16, 2.2], step: [0, -0.2], width: 0.11 })),
   pv: [{ from: [-5.6, -3.4], step: [0, 0.18], width: 0.13 }],
-  home: [BY_WALL],
+  home: [moved?.powerBox ? spread("powerBox", 1.3, 0.13) : BY_WALL],
   car: [{ from: [-4.7, 4.95], step: [0.15, 0], width: 0.1 }],
   weather: [], septic: [], water: [],
 }

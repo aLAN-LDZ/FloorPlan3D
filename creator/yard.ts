@@ -31,21 +31,37 @@ function lineOf(at: number, width: number): [Point, Point] | null {
 }
 export const gateLine = ({ at, width }: GateSpec) => lineOf(at, width)
 const wicketAt = (house: House) => { const { toPlan } = plotOf(house); const [from, to] = groundsOf(house).wicket.map((x) => toPlan(x, 0)[0]) as [number, number]; return { at: (from + to) / 2, width: to - from } }
-export function wicketLine() {
-  const { at, width } = wicketAt(result())
+export function wicketLine(): [Point, Point] | null {
+  const house = result()
+  const { aslant, wicket } = groundsOf(house)
+  if (aslant) {
+    const { leaf, along, out, share } = aslant
+    const half = ((wicket[1] - wicket[0]) / 2) * share
+    const { toPlan } = plotOf(house)
+    const end = (k: number) => toPlan(leaf[0] + along[0] * half * k + out[0] * WALL, leaf[1] + along[1] * half * k + out[1] * WALL)
+    return [end(-1), end(1)]
+  }
+  const { at, width } = wicketAt(house)
   return lineOf(at, width)
 }
-export function placeWicket(x: number) {
+export function placeWicket([x, z]: Point) {
   const { outside } = doc.house!
   const old = outside.wicket
-  outside.wicket = Math.round(x)
-  const { at, width } = wicketAt(result())
-  if (lineOf(x, width) && lineOf(at, width)) outside.wicket = Math.round(at)
-  else {
-    if (old === undefined) delete outside.wicket
-    else outside.wicket = old
-    ui.notice = t("yard.wicketHere")
-  }
+  const { land, wx, wz, toPlan } = plotOf(doc.house!)
+  const spot = land && toPlan(...land.sideAt(wx(x), wz(z)).at)
+  outside.wicket = spot ? [Math.round(spot[0]), Math.round(spot[1])] : Math.round(x)
+  const house = result()
+  const { aslant } = groundsOf(house)
+  if (aslant ? aslant.share > 0.6 : stands(spot?.[0] ?? x, house)) return
+  if (old === undefined) delete outside.wicket
+  else outside.wicket = old
+  ui.notice = t(land ? "yard.wicketShort" : "yard.wicketHere")
+}
+function stands(x: number, house: House) {
+  const { at, width } = wicketAt(house)
+  if (!lineOf(x, width) || !lineOf(at, width)) return false
+  doc.house!.outside.wicket = Math.round(at)
+  return true
 }
 export function resetWicket() {
   const before = fence()

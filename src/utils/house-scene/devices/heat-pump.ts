@@ -1,6 +1,6 @@
 import * as THREE from "three"
 import { PATIO_TOP, wy } from "../building/plan"
-import { HEAT_PUMP_Z, WALL_X } from "../constants"
+import { MOUNTS } from "../constants"
 import { fuse } from "../fuse"
 import { box, mat, mesh, type Stage } from "../stage"
 import type { SeasonLook } from "../world/season"
@@ -11,8 +11,10 @@ export function createHeatPump(stage: Stage, parts: { season: SeasonLook }) {
   const { snowCap } = parts.season
 
   const heatPump = new THREE.Group()
-  heatPump.position.set(WALL_X + 0.34, wy(PATIO_TOP), HEAT_PUMP_Z)
-  heatPump.rotation.y = Math.PI / 2
+  const { put, turn } = MOUNTS.heatPump
+  const [x, z] = put(0, 0.34)
+  heatPump.position.set(x, wy(PATIO_TOP), z)
+  heatPump.rotation.y = turn
   world.add(heatPump)
   for (const x of [-0.32, 0.32]) mesh(box(0.08, 0.08, 0.4), mat(0x1f242a), heatPump, x, 0.04, 0)
   mesh(box(0.95, 0.66, 0.4), mat(0x343a42, { roughness: 0.45, metalness: 0.3, clearcoat: 0.3 }), heatPump, 0, 0.41, 0)

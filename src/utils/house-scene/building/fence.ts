@@ -3,7 +3,6 @@ import { fuse } from "../fuse"
 import { box, mat, mesh, type Stage } from "../stage"
 import type { SeasonLook } from "../world/season"
 import { BAR_GAP, GATE_HEIGHT as HEIGHT, GROUND } from "./driveway-gate"
-import { FENCE_IN } from "../house/land"
 import { GROUNDS, HOUSE, LAND } from "./plan"
 
 const POST_EVERY = 1.45
@@ -13,26 +12,17 @@ type Run = readonly [from: THREE.Vector2, to: THREE.Vector2]
 
 function runsOf(): Run[] {
   if (!LAND) return []
-  const { ring, frontAt } = LAND
-  const holes = [...GROUNDS.exits.map(({ from, to }) => [from, to]), [Math.min(GROUNDS.wicket[0], GROUNDS.panel[0] - 0.05), Math.max(GROUNDS.wicket[1], GROUNDS.panel[1] + 0.05)]]
-  const lines = ring.map((a, i) => {
-    const b = ring[(i + 1) % ring.length]!
-    const long = Math.hypot(b[0] - a[0], b[1] - a[1])
-    return { a, b, out: [(b[1] - a[1]) / long, (a[0] - b[0]) / long] as const }
-  })
-  const corners = lines.map(({ a, out }, i) => {
-    const before = lines[(i + lines.length - 1) % lines.length]!.out
-    const share = FENCE_IN / Math.max(1 + out[0] * before[0] + out[1] * before[1], 0.5)
-    return new THREE.Vector2(a[0] - (out[0] + before[0]) * share, a[1] - (out[1] + before[1]) * share)
-  })
-  return lines.flatMap(({ a, b }, i): Run[] => {
-    const [from, to] = [corners[i]!, corners[(i + 1) % corners.length]!]
+  const { sides, frontAt } = LAND
+  const { aslant } = GROUNDS
+  const holes = [...GROUNDS.exits.map(({ from, to }) => [from, to]), ...(aslant ? [] : [[Math.min(GROUNDS.wicket[0], GROUNDS.panel[0] - 0.05), Math.max(GROUNDS.wicket[1], GROUNDS.panel[1] + 0.05)]])]
+  return sides.flatMap(({ a, b, ...inner }, i): Run[] => {
+    const [from, to] = [new THREE.Vector2(...inner.from), new THREE.Vector2(...inner.to)]
     const at = (x: number) => (x - from.x) / (to.x - from.x)
     const cuts = Math.abs(b[0] - a[0]) < 1e-6 ? [] : holes.filter(([x0, x1]) => {
       const x = (x0! + x1!) / 2
       const front = frontAt(x)
       return (x - a[0]) * (x - b[0]) <= 0 && !!front && Math.abs(a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]) - front.z) < 1e-6
-    }).map(([x0, x1]) => [at(x0!), at(x1!)].sort((one, two) => one - two) as [number, number]).sort((one, two) => one[0] - two[0])
+    }).map(([x0, x1]) => [at(x0!), at(x1!)].sort((one, two) => one - two) as [number, number]).concat(aslant?.side === i ? [aslant.hole] : []).sort((one, two) => one[0] - two[0])
     const free: [number, number][] = []
     let start = 0
     for (const [low, high] of cuts) {

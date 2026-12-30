@@ -1,4 +1,6 @@
 import { CM, DOOR_X, GROUNDS, HOUSE, PLOT, WALLS_BOX, wx, wz } from "./building/plan"
+import type { Mount, Mounted } from "./house/format"
+import { MOUNTED, mountOf } from "./house/mounts"
 import { CAR_SIZE, type Placed } from "./house/plot"
 
 export const AMBER = 0xfbbf24
@@ -21,12 +23,24 @@ export const { radius: ISLAND_RADIUS, middle: ISLAND_Z, right: WIDER, left: LEFT
 export { CAR_SIZE }
 
 export const WALL_X = wx(WALLS_BOX[1])
-const { inverter, powerBox, heatPump, wallbox } = HOUSE.equipment
-export const EQUIPMENT = { wall: inverter.wall, inverter: inverter.at, battery: inverter.battery, scale: 0.62 } as const
-export const HEAT_PUMP_Z = wz(heatPump)
-export const WALLBOX = { x: wx(wallbox[0]), z: wz(wallbox[1]) } as const
+export interface Frame { x: number; z: number; turn: number; put: (along: number, out: number) => readonly [x: number, z: number] }
+function frameOf({ at, turn: degrees }: Mount): Frame {
+  const turn = (degrees * Math.PI) / 180
+  const [x, z, sin, cos] = [wx(at[0]), wz(at[1]), Math.round(Math.sin(turn) * 1e9) / 1e9, Math.round(Math.cos(turn) * 1e9) / 1e9]
+  return { x, z, turn, put: (along, out) => [x + along * cos + out * sin, z - along * sin + out * cos] }
+}
+export const MOUNTS = Object.fromEntries(MOUNTED.map((key) => [key, frameOf(mountOf(HOUSE, key))])) as Record<Mounted, Frame>
+export const MOVED_BOX = !!HOUSE.equipment.mounts?.wallbox
+export const facing = (turn: number) => [undefined, undefined, 3, 2][((Math.round((turn * 2) / Math.PI) % 4) + 4) % 4]
+const { inverter } = HOUSE.equipment
+const [BACK, SIDEWAYS] = [inverter.turn ?? 0, (inverter.turn ?? 0) % 180 === 90]
+export const EQUIPMENT = {
+  ...frameOf({ at: SIDEWAYS ? [inverter.wall, inverter.at] : [inverter.at, inverter.wall], turn: BACK }),
+  battery: (inverter.battery - inverter.at) * (BACK === 0 || BACK === 270 ? 1 : -1), scale: 0.62,
+} as const
+export const WALLBOX = MOUNTS.wallbox
 export { CM }
-export const POWER_BOX = { y: 0.93, z: wz(powerBox), width: 0.42, height: 0.54, depth: 0.15, apart: 0.1 } as const
+export const POWER_BOX = { y: 0.93, width: 0.42, height: 0.54, depth: 0.15, apart: 0.1 } as const
 
 export const edgeZ = (x: number) => ISLAND_Z + Math.sqrt((ISLAND_RADIUS - 0.1) ** 2 - x ** 2)
 export const GATE_RADIUS = ISLAND_RADIUS - 0.24

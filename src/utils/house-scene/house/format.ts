@@ -7,6 +7,9 @@
  */
 import type { Item, ItemIcon, Triple } from "./item"
 export type { Triple }
+export type Mounted = "heatPump" | "powerBox" | "wallbox" | "water"
+/** Punkt na ścianie i strona, w którą patrzy urządzenie: 0 = ulica, 90 = w prawo, 180 = ogród, 270 = w lewo. */
+export interface Mount { at: Point; turn: number }
 export type Point = readonly [x: number, z: number]
 export type Rect = readonly [x0: number, x1: number, z0: number, z1: number]
 
@@ -414,8 +417,8 @@ export interface House {
     path?: Rect[]
     /** Czego karta nie dokłada sama, bo rysuje to użytkownik: podjazdu, ścieżki albo obu. Bez wpisu dokłada, tak jak w starszych plikach. */
     drawn?: ("driveway" | "path")[]
-    /** Środek furtki na planie (x). Bez wpisu stoi na końcu ścieżki albo na wprost drzwi. Domofon wisi zawsze obok niej. */
-    wicket?: number
+    /** Środek furtki: samo x, gdy stoi w granicy od ulicy, albo [x, z], gdy w innym boku działki. Bez wpisu stoi na końcu ścieżki albo na wprost drzwi. Domofon wisi zawsze obok niej. */
+    wicket?: number | Point
     /** Z tej liczby losują się drzewa i krzewy, zawsze tak samo. Omijają dom, podjazd, ścieżkę i rzeczy na działce. */
     seed?: number
     /** Oczka w podsufitce daszków. */
@@ -432,7 +435,9 @@ export interface House {
   equipment: {
     /** Pokój z falownikiem i baterią; bez wpisu garaż. */
     room?: string
-    inverter: { wall: number; at: number; battery: number }
+    inverter: { wall: number; at: number; battery: number; /** Do której ściany pokoju stoją plecami: 0 = od ogrodu, 90 = lewa, 180 = od ulicy, 270 = prawa. */ turn?: 0 | 90 | 180 | 270 }
+    /** Urządzenia przypięte do innej ściany niż zwykle. Ważniejsze niż pola niżej. */
+    mounts?: Partial<Record<Mounted, Mount>>
     wallbox: Point
     /** Na prawej ścianie domu: odległość od ogrodu. */
     powerBox: number

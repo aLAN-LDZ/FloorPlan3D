@@ -1,7 +1,7 @@
 import * as THREE from "three"
 import { AREA, FIELDS, FLATS, FOOTPRINT, H, HAS_UPPER, OVERHEAD, PARTS, PANEL, placed, ROOF, ROOFS, SOLAR, WALLS_BOX, wx, wy, wz, type Rect } from "./building/plan"
 import { overOf } from "./house/roofs"
-import { CAR_SIZE, CAR_TURN, CAR_X, CAR_Z, HEAT_PUMP_Z, POWER_BOX, SEDAN_TURN, SEDAN_X, SEDAN_Z, WALL_X } from "./constants"
+import { CAR_SIZE, CAR_TURN, CAR_X, CAR_Z, MOUNTS, POWER_BOX, SEDAN_TURN, SEDAN_X, SEDAN_Z, type Frame } from "./constants"
 import { WATER } from "./devices/water"
 import type { Stage } from "./stage"
 import type { SceneLabel, SceneState } from "./types"
@@ -87,14 +87,20 @@ function standing(x: number, z: number, turn: number) {
   one.rotation.y = turn
   return one
 }
+function hung({ x, z, turn }: Frame, ...ranges: [Range, Range, Range]) {
+  const one = wall(...ranges)
+  one.position.applyAxisAngle(UP, turn).add(new THREE.Vector3(x, 0, z))
+  one.rotation.y = turn
+  return one
+}
 const STATION = wall([-0.5, 0.5], [0, 1.75], [-0.4, 0.4])
 const SEPTIC = wall([-0.45, 0.45], [0, 0.35], [-0.45, 0.45])
 const DEVICES: Device[] = [
-  ["heatPump", wall([WALL_X, WALL_X + 0.65], [0, 1.1], [HEAT_PUMP_Z - 0.55, HEAT_PUMP_Z + 0.55]), (state) => wired(state, "heatPump")],
-  ["grid", wall([WALL_X, WALL_X + 0.3], [0, POWER_BOX.y + 0.4], [POWER_BOX.z - 0.35, POWER_BOX.z + 0.35]), (state) => wired(state, "grid")],
+  ["heatPump", hung(MOUNTS.heatPump, [-0.55, 0.55], [0, 1.1], [0, 0.65]), (state) => wired(state, "heatPump")],
+  ["grid", hung(MOUNTS.powerBox, [-0.35, 0.35], [0, POWER_BOX.y + 0.4], [0, 0.3]), (state) => wired(state, "grid")],
   ...[...(placed("suv") ? [[CAR_X, CAR_Z, CAR_TURN]] : []), ...(placed("sedan") ? [[SEDAN_X, SEDAN_Z, SEDAN_TURN]] : [])].map(([x, z, turn]): Device => ["car", standing(x!, z!, turn!), (state) => wired(state, "car")]),
   ["weather", STATION, (state) => wired(state, "weather")],
-  ["water", wall([WATER.x - 0.2, WATER.x + 0.2], [WATER.y - 0.5, WATER.y + 0.15], [WATER.z - 0.1, WATER.z + 0.1]), (state) => wired(state, "water")],
+  ["water", hung(MOUNTS.water, [-0.2, 0.2], [WATER.y - 0.5, WATER.y + 0.15], [-0.03, 0.17]), (state) => wired(state, "water")],
   ["septic", SEPTIC, (state) => wired(state, "septic")],
 ]
 for (const [, one] of DEVICES) one.updateMatrixWorld()

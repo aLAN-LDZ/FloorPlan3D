@@ -2,7 +2,7 @@ import * as THREE from "three"
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import type { Home } from "../building/home"
-import { H, POWER_ID, roomOf, wx, wy, wz } from "../building/plan"
+import { H, POWER_ID, roomOf, wy } from "../building/plan"
 import { AMBER, EQUIPMENT, GREEN } from "../constants"
 import { fuse } from "../fuse"
 import { box, ghostable, mat, mesh, type Stage } from "../stage"
@@ -18,7 +18,8 @@ export function createInverter(stage: Stage, parts: { home: Home }) {
   const { world, plasterBump, texture, glowSprite } = stage
 
   const equipment = new THREE.Group()
-  equipment.position.set(wx(EQUIPMENT.inverter), wy(roomOf(POWER_ID)?.base ?? H.ground), wz(EQUIPMENT.wall))
+  equipment.position.set(EQUIPMENT.x, wy(roomOf(POWER_ID)?.base ?? H.ground), EQUIPMENT.z)
+  equipment.rotation.y = EQUIPMENT.turn
   equipment.scale.setScalar(EQUIPMENT.scale)
   equipment.userData.cut = equipment.userData.whole = true
   world.add(equipment)
