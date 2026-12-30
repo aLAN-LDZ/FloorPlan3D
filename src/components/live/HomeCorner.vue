@@ -35,8 +35,8 @@ const people = computed(() => props.family.map(({ who, person, name, battery }) 
     </div>
     <ul v-if="people.length" aria-label="Domownicy" class="flex flex-wrap justify-center gap-x-2 gap-y-2 border-t border-white/10 pt-3">
       <li v-for="one in people" :key="one.who">
-        <button type="button" class="pointer-events-auto flex w-14 lg:w-16 cursor-pointer flex-col items-center gap-1" :title="one.label" :aria-label="one.label" @pointerdown.stop @click="emit('person', one.who)">
-          <img :src="one.image" alt="" draggable="false" class="size-14 lg:size-16 max-w-none" :class="!one.home && 'grayscale opacity-70'">
+        <button type="button" class="pointer-events-auto flex w-15 lg:w-19 cursor-pointer flex-col items-center gap-1" :title="one.label" :aria-label="one.label" @pointerdown.stop @click="emit('person', one.who)">
+          <img :src="one.image" alt="" draggable="false" class="size-15 lg:size-19 max-w-none" :class="!one.home && 'grayscale opacity-70'">
           <span v-if="one.battery !== null" class="flex items-center gap-1 text-xs font-medium tabular-nums" :class="one.home ? 'text-gray-100' : 'text-gray-400'">
             <span class="relative h-2 w-4 rounded-[3px] border border-current p-px after:absolute after:-right-[3px] after:top-1/2 after:h-1 after:w-0.5 after:-translate-y-1/2 after:rounded-r-sm after:bg-current">
               <span class="block h-full rounded-[1px]" :class="one.battery <= LOW ? 'bg-red-400' : one.home ? 'bg-emerald-400' : 'bg-gray-400'" :style="{ width: `${Math.max(one.battery, 8)}%` }" />
