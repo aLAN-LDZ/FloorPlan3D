@@ -1,6 +1,5 @@
 import * as THREE from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
-import { WORLD_SCALE } from "../constants"
 import type { Stage } from "../stage"
 import type { HouseView } from "../types"
 import type { Home } from "./home"
@@ -45,7 +44,7 @@ export function createCut(stage: Stage, parts: { home: Home }) {
     now.whole += THREE.MathUtils.clamp((goal === OPEN ? OPEN : WHOLE[view]) - now.whole, -step, step)
     const settled = view === "outside" ? 0 : 1 - Math.min(Math.abs(CUT[view] - now.height) / 60, 1)
     shared.cutSettled = settled > 0.99
-    for (const [one, height] of [[plane, now.height], [wholePlane, now.whole]] as const) one.constant = height >= OPEN ? 100 : wy(height) * WORLD_SCALE + world.position.y
+    for (const [one, height] of [[plane, now.height], [wholePlane, now.whole]] as const) one.constant = height >= OPEN ? 100 : wy(height) * world.scale.y + world.position.y
     for (const { level, cap } of caps) {
       cap.visible = view === level && settled > 0
       cap.position.y = wy(now.height + 0.3)

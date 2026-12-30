@@ -1,0 +1,62 @@
+{
+  "version": 2,
+  "name": "Mieszkanie",
+  "kind": "apartment",
+  "heights": {"terrain":-30,"ceiling":270},
+  "levels": [
+    {
+      "id": "ground",
+      "name": "Mieszkanie",
+      "walls": [
+        {"id":"ogrod","from":[20,20],"to":[1180,20],"thick":40,"outside":"plaster"},
+        {"id":"prawa","from":[1180,20],"to":[1180,780],"thick":40,"outside":"plaster"},
+        {"id":"ulica","from":[20,780],"to":[1180,780],"thick":40,"outside":"plaster"},
+        {"id":"lewa","from":[20,20],"to":[20,780],"thick":40,"outside":"plaster"},
+        {"id":"dzialowa","from":[20,430],"to":[1180,430],"thick":12},
+        {"id":"pokoje","from":[420,430],"to":[420,780],"thick":12},
+        {"id":"hol_prawa","from":[600,430],"to":[600,780],"thick":12},
+        {"id":"lazienka_prawa","from":[820,430],"to":[820,780],"thick":12},
+        {"id":"sypialnia_lewa","from":[800,20],"to":[800,430],"thick":12}
+      ],
+      "openings": [
+        {"id":"wejscie","wall":"ulica","kind":"entry","at":440,"width":100},
+        {"id":"taras","wall":"ogrod","kind":"sliding","at":240,"width":320,"panes":2,"name":"Drzwi na taras"},
+        {"id":"okno_kuchnia","wall":"lewa","kind":"window","at":120,"width":160,"low":100},
+        {"id":"okno_sypialnia","wall":"ogrod","kind":"window","at":880,"width":180,"low":80,"panes":2},
+        {"id":"okno_gabinet","wall":"ulica","kind":"window","at":120,"width":180,"low":90,"panes":2},
+        {"id":"okno_lazienka","wall":"ulica","kind":"window","at":660,"width":60,"low":150},
+        {"id":"do_salonu","wall":"dzialowa","kind":"gap","at":440,"width":120,"high":235},
+        {"id":"do_gabinetu","wall":"pokoje","kind":"door","at":120,"width":86,"hinge":"start","into":"gabinet"},
+        {"id":"do_lazienki","wall":"hol_prawa","kind":"door","at":60,"width":86,"hinge":"end","into":"lazienka"},
+        {"id":"do_sypialni","wall":"sypialnia_lewa","kind":"door","at":290,"width":86,"hinge":"end","into":"sypialnia"},
+        {"id":"do_technicznego","wall":"lazienka_prawa","kind":"door","at":60,"width":86,"hinge":"start","into":"techniczne","look":"graphite"}
+      ],
+      "rooms": [
+        {"id":"salon","name":"Salon","kind":"living","floor":"oak","inside":[[300,794,40,424]],"lamp":{"style":"globes","at":[430,240]}},
+        {"id":"kuchnia","name":"Kuchnia","kind":"kitchen","floor":"tile","inside":[[40,300,40,424]],"lamp":{"style":"spot"}},
+        {"id":"hol","name":"Hol","kind":"hall","floor":"tile","inside":[[426,594,436,760]]},
+        {"id":"gabinet","name":"Gabinet","kind":"office","floor":"oak","inside":[[40,414,436,760]]},
+        {"id":"lazienka","name":"Łazienka","kind":"bathroom","floor":"slab","inside":[[606,814,436,760]]},
+        {"id":"techniczne","name":"Pomieszczenie techniczne","kind":"utility","floor":"concrete","inside":[[826,1160,436,760]]},
+        {"id":"sypialnia","name":"Sypialnia","kind":"bedroom","floor":"oak","inside":[[806,1160,40,424]],"lamp":{"style":"pendant"}}
+      ]
+    }
+  ],
+  "tree": {"room":"salon","at":[365,105]},
+  "outside": {"patio":[],"buttons":{"przed_domem":[510,300,950],"lampki_ogrodowe":[660,105,1440],"taras":[600,280,-40]},"lights":[],"cameras":[]},
+  "items": [
+    {"id":"kitchen","item":"kitchen","room":"kuchnia","at":[40,234],"turn":90},
+    {"id":"dining-set","item":"dining-set","room":"salon","at":[430,235],"turn":0},
+    {"id":"tv","item":"tv","room":"salon","at":[794,170],"turn":270},
+    {"id":"sofa","item":"sofa","room":"salon","at":[560,170],"turn":90},
+    {"id":"desk","item":"desk","room":"gabinet","at":[210,436],"turn":0},
+    {"id":"lounge-chair","item":"lounge-chair","room":"gabinet","at":[210,560],"turn":180},
+    {"id":"toilet","item":"toilet","room":"lazienka","at":[814,600],"turn":270},
+    {"id":"bathtub","item":"bathtub","room":"lazienka","at":[720,760],"turn":180},
+    {"id":"bed-double","item":"bed-double","room":"sypialnia","at":[1000,40],"turn":0},
+    {"id":"wardrobe","item":"wardrobe","room":"sypialnia","at":[1080,424],"turn":180},
+    {"id":"washer-dryer","item":"washer-dryer","room":"techniczne","at":[1060,760],"turn":180}
+  ],
+  "equipment": {"room":"techniczne","inverter":{"wall":436,"at":1076.5,"battery":926.5},"wallbox":[60,800],"powerBox":535,"heatPump":720,"heatPumpRoom":"techniczne","water":[1020,800]},
+  "devices": []
+}

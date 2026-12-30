@@ -4,7 +4,8 @@ import type { DeviceId, KitchenSpec, OpeningSpec, PanelField, PartSpec, Point, R
 import { groundsOf } from "../src/utils/house-scene/house/grounds"
 import { alongOf, freeOf, frontOf, kitchenItem, spotOn, wideOf } from "../src/utils/house-scene/house/kitchen"
 import { fieldIn, laidOf, snapField } from "../src/utils/house-scene/house/panels"
-import { CAR_SIZE, CM, plotOf, type Placed } from "../src/utils/house-scene/house/plot"
+import { crosses } from "../src/utils/house-scene/house/land"
+import { CAR_SIZE, CM, plotOf, plotProblem, type Placed } from "../src/utils/house-scene/house/plot"
 import { LAMP_DROPS } from "../src/utils/house-scene/house/adopt"
 import { buttonIconOf } from "../src/utils/item-icons"
 import { freeItemId } from "../src/utils/house-scene/house/upgrade"
@@ -17,7 +18,9 @@ import { leafOf, panesOf, swingOf, wingsOf } from "../src/utils/house-scene/hous
 import { boundsOf, moveSide, ringsOf } from "../src/utils/house-scene/house/ring"
 import { copiesOf, lookOf, narrowOf, ringOf } from "../src/utils/house-scene/house/parts"
 import { OVERHANG, roofOf } from "../src/utils/house-scene/house/roofs"
-import { commit, commitRoads, devices, doc, fence, fresh, level, library, planUrl, removeThing, result, roadAt, ui } from "./store"
+import { cornersOf, doorWide, inGarage } from "../src/utils/house-scene/house/garages"
+import { addGarage, addGate, addPaving, dropCovered, dropYard, garageFits, drawOwn, gateAt, gateLine, movedRing, moveMover, placeWicket, turnCar, wicketLine } from "./yard"
+import { apartment, commit, commitRoads, devices, doc, fence, fresh, gatesNow, level, ownGates, library, plan, planUrl, removeThing, result, roadAt, ui } from "./store"
 import { frameOf, lowFirst, topView } from "./topview"
 
 const svg = ref<SVGSVGElement | null>(null)
@@ -32,8 +35,8 @@ const turn = ref<Turn>(0)
 const calibration = ref<Point[]>([])
 const emit = defineEmits<{ calibrate: [points: [Point, Point]] }>()
 type Drag = { kind: "layPanels"; from: Point } | { kind: "kitchen"; from: Point; id: string } | { kind: "panels" | "moveKitchen"; id: string; dx: number; dz: number } | { kind: "kitchenEdge"; id: string; side: number } | { kind: "kitchenSpot"; id: string; key: "sink" | "hob" } | { kind: "part"; id: string; dx: number; dz: number } | { kind: "partEdge"; id: string; side: number } | { kind: "roof"; from: Point; id: string } | { kind: "roofEdge"; id: string; side: number } | { kind: "pan"; px: number; pz: number; x: number; z: number; moved: boolean } | { kind: "wall"; id: string; last: number } | { kind: "end"; id: string; end: "from" | "to" }
-  | { kind: "opening"; id: string; grab: number } | { kind: "edge"; id: string; start: boolean; off: number; was: OpeningSpec; all: string; turned: boolean; origin?: Point } | { kind: "item" | "button" | "lamp" | "thing"; id: string; dx: number; dz: number } | { kind: "plan"; dx: number; dz: number } | { kind: "stairs" | "road"; from: Point } | { kind: "moveRoad"; id: string; dx: number; dz: number }
-let drag: Drag | null = null
+  | { kind: "opening"; id: string; grab: number } | { kind: "edge"; id: string; start: boolean; off: number; was: OpeningSpec; all: string; turned: boolean; origin?: Point } | { kind: "item" | "button" | "lamp" | "thing"; id: string; dx: number; dz: number } | { kind: "plan"; dx: number; dz: number } | { kind: "stairs" | "road"; from: Point } | { kind: "moveRoad"; id: string; dx: number; dz: number } | { kind: "wicket"; dx: number } | { kind: "yard"; what: "paving" | "gate" | "garage"; id: string; dx: number; dz: number; from: Point }
+let drag: Drag | { kind: "corner"; index: number; insert: boolean; from: Point } | null = null
 let fenceWas: ReturnType<typeof fence> | null = null
 
 const point = (event: PointerEvent | WheelEvent | DragEvent): Point => {
@@ -77,6 +80,67 @@ function addPart(part: Omit<PartSpec, "id" | "level">) {
   ui.selected = { type: "part", id }
   commit()
 }
+const sketch = ref<Point[]>([])
+const plotRing = computed(() => (doc.house && !apartment.value && ui.level === "ground" ? doc.house.outside.plot?.ring ?? null : null))
+const plotting = computed(() => ui.tool === "plot" && ui.level === "ground")
+const tracing = computed(() => plotting.value && !ui.laying && !ui.scaling && (ui.yard === "plot" || ui.yard === "paving"))
+const shapeRing = computed(() => (ui.yard === "paving" ? doc.house?.outside.paving?.find(({ id }) => id === ui.shape)?.ring ?? null : plotRing.value))
+const landmarks = computed<Point[]>(() => {
+  const { outside, levels } = doc.house!
+  const home = around(levels[0]!.walls.map(rectOf))
+  return [...(levels[0]!.walls.length ? [[home[0], home[2]], [home[1], home[3]]] as Point[] : []), ...(ui.yard === "paving" ? [...outside.plot?.ring ?? [], ...(outside.garages ?? []).flatMap(cornersOf), ...levels[0]!.openings.flatMap((one): Point[] => { const wall = one.kind === "garage" && levels[0]!.walls.find(({ id }) => id === one.wall); if (!wall) return []; const [a, b, , d] = openingRect(one, wall); return [[a, d], [b, d]] })] : []), ...(outside.paving ?? []).filter(({ id }) => id !== ui.shape).flatMap(({ ring }) => ring)]
+})
+const mapped = computed(() => plotting.value && !!plan.value)
+const plotBad = computed(() => !!doc.house && !!plotProblem(doc.house))
+function plotSnap(at: Point, others: readonly Point[]): Point {
+  const next = [grid(at[0]), grid(at[1])] as Point
+  guides.value = {}
+  if (fine.value || mapped.value || ui.yard === "gate") return next
+  for (const k of [0, 1] as const) {
+    const near = [...others, ...landmarks.value].map((one) => one[k]).filter((value) => Math.abs(value - at[k]) < 8 * view.k).sort((a, b) => Math.abs(a - at[k]) - Math.abs(b - at[k]))[0]
+    if (near === undefined) continue
+    next[k] = near
+    guides.value[k ? "z" : "x"] = near
+  }
+  return next
+}
+const nextCorner = computed<Point>(() => {
+  const last = sketch.value.at(-1)
+  const long = Number(typed.value) * 100
+  if (!last || !long) return cursor.value
+  const [dx, dz] = [cursor.value[0] - last[0], cursor.value[1] - last[1]]
+  const far = Math.hypot(dx, dz) || 1
+  return [Math.round(last[0] + (dx / far) * long), Math.round(last[1] + (dz / far) * long)]
+})
+const closing = computed(() => sketch.value.length > 2 && !typed.value && Math.hypot(raw.value[0] - sketch.value[0]![0], raw.value[1] - sketch.value[0]![1]) < 14 * view.k)
+function addCorner() {
+  if (closing.value) return closePlot()
+  const last = sketch.value.at(-1)
+  const at = nextCorner.value
+  if (last && Math.hypot(at[0] - last[0], at[1] - last[1]) < 30) return
+  sketch.value = [...sketch.value, at]
+  typed.value = ""
+}
+function closePlot() {
+  if (sketch.value.length < 3) return
+  if (ui.yard === "paving") {
+    if (addPaving(sketch.value)) [sketch.value, typed.value, guides.value] = [[], "", {}]
+    return
+  }
+  if (crosses(sketch.value)) return void (ui.notice = t("problem.plotCross"))
+  doc.house!.outside.plot = { ring: sketch.value, fence: "panels" }
+  ;[sketch.value, typed.value, guides.value] = [[], "", {}]
+  commit()
+  nextTick(() => fit(true))
+}
+const sides = computed(() => {
+  const ring = sketch.value.length ? [...sketch.value, closing.value ? sketch.value[0]! : nextCorner.value] : shapeRing.value ?? []
+  const count = sketch.value.length ? ring.length - 1 : ring.length
+  return Array.from({ length: count }, (_, i) => {
+    const [a, b] = [ring[i]!, ring[(i + 1) % ring.length]!]
+    return { at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as Point, long: Math.hypot(b[0] - a[0], b[1] - a[1]) / 100 }
+  })
+})
 const parts = computed(() => (doc.house?.parts ?? []).filter((one) => one.level === ui.level).map((one) => ({ one, rects: copiesOf(one) })))
 const otherParts = computed(() => (doc.house?.parts ?? []).filter((one) => one.level !== ui.level).flatMap(copiesOf))
 const draftPost = computed<Rect | null>(() => {
@@ -230,6 +294,12 @@ const typing = (event: KeyboardEvent) => (event.target as HTMLElement).matches?.
 function key(event: KeyboardEvent) {
   if (typing(event) || event.ctrlKey || event.metaKey) return
   fine.value = event.altKey
+  if (tracing.value && sketch.value.length) {
+    if (/^[\d.,]$/.test(event.key) && typed.value.length < 6) return void (typed.value += event.key.replace(",", "."))
+    if (event.key === "Backspace") return void (typed.value ? (typed.value = typed.value.slice(0, -1)) : (sketch.value = sketch.value.slice(0, -1)))
+    if (event.key === "Enter") return typed.value ? addCorner() : closePlot()
+    if (event.key === "Escape") return void ([sketch.value, typed.value, guides.value] = [[], "", {}])
+  }
   if (lining.value && start.value) {
     if (/^\d$/.test(event.key) && typed.value.length < 5) return void (typed.value += event.key)
     if (event.key === "Backspace") return void (typed.value = typed.value.slice(0, -1))
@@ -237,6 +307,7 @@ function key(event: KeyboardEvent) {
   }
   if (event.key === "Escape") {
     if (start.value || calibration.value.length) [start.value, typed.value, calibration.value, path.value] = [null, "", [], []]
+    else if (ui.scaling || ui.laying) ui.scaling ? (ui.scaling = false) : (ui.laying = false)
     else if (ui.device || ui.dragging) [ui.device, ui.dragging, ghost.value] = ["", "", null]
     else if (ui.tool !== "select") ui.tool = "select"
     else ui.selected = null
@@ -252,6 +323,17 @@ function rotate() {
     if (!one) return
     one.turn = (((one.turn ?? 0) + 90) % 360) as Turn
     commit()
+  } else if (ui.selected?.type === "thing" && (ui.selected.id === "suv" || ui.selected.id === "sedan")) {
+    turnCar(ui.selected.id, (doc.house!.outside.turns?.[ui.selected.id] ?? 0) + 90)
+    commit()
+  } else if (ui.selected?.type === "garage") {
+    const { id } = ui.selected
+    const one = doc.house!.outside.garages?.find((garage) => garage.id === id)
+    if (!one) return
+    const turned = { ...one, turn: ((one.turn ?? 0) + 90) % 360 }
+    if (!garageFits(turned, onPlot)) return void (ui.notice = t("yard.garageHere"))
+    one.turn = turned.turn
+    commit()
   } else turn.value = ((turn.value + 90) % 360) as Turn
 }
 function dropPanels(gone: (one: PanelField) => boolean) {
@@ -261,7 +343,16 @@ function dropPanels(gone: (one: PanelField) => boolean) {
 function remove() {
   const [at, now] = [ui.selected, level.value]
   if (!at || !now) return
-  if (at.type === "thing") removeThing(at.id as DeviceId)
+  if (at.type === "corner") {
+    const ring = shapeRing.value
+    if (ring && ring.length > 3) ring.splice(Number(at.id), 1)
+    else ui.notice = t("plot.least")
+    const before = fence()
+    ui.selected = ui.yard === "paving" ? { type: "paving", id: ui.shape } : null
+    return commitRoads(before)
+  } else if (at.type === "paving" || at.type === "gate" || at.type === "garage") {
+    return dropYard(at.type, at.id)
+  } else if (at.type === "thing") removeThing(at.id as DeviceId)
   else if (at.type === "panels") dropPanels((one) => one.id === at.id)
   else if (at.type === "kitchen") {
     doc.house!.kitchen = doc.house!.kitchen?.filter(({ id }) => id !== at.id)
@@ -278,9 +369,14 @@ function remove() {
   else if (at.type === "road") {
     const { outside } = doc.house!
     const before = fence()
-    if (at.id === "driveway") delete outside.driveway
-    else outside.path = outside.path?.filter((_, i) => i !== Number(at.id))
-    if (!outside.path?.length) delete outside.path
+    if (at.id === "driveway") {
+      delete outside.driveway
+      drawOwn("driveway")
+    } else outside.path = outside.path?.filter((_, i) => i !== Number(at.id))
+    if (!outside.path?.length) {
+      delete outside.path
+      if (at.id !== "driveway") drawOwn("path")
+    }
     ui.selected = null
     return commitRoads(before)
   } else if (at.type === "stairs") delete doc.house!.stairs
@@ -309,10 +405,11 @@ function nearZone(x: number, z: number) {
   return zones.sort(([, a], [, b]) => Math.hypot(a[0] - x, a[2] - z) - Math.hypot(b[0] - x, b[2] - z))[0]![0]
 }
 const plot = computed(() => (doc.house && ui.level === "ground" ? plotOf(doc.house) : null))
-const onPlot = (x: number, z: number) => !!plot.value && Math.hypot(x - plot.value.middle[0], z - plot.value.middle[1]) < plot.value.radius - 20
+const balcony = (x: number, z: number) => (doc.house!.parts ?? []).some((one) => one.kind === "deck" && one.level === "ground" && copiesOf(one).some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1))
+const onPlot = (x: number, z: number) => apartment.value ? ui.level === "ground" && balcony(x, z) : !!plot.value && (plot.value.land ? plot.value.land.within(plot.value.wx(x), plot.value.wz(z), 0.12) : Math.hypot(x - plot.value.middle[0], z - plot.value.middle[1]) < plot.value.radius - 20)
 const outlined = computed(() => !!doc.house && (doc.house.levels[0]!.rooms.length > 0 || closed(doc.house.levels[0]!.walls.map(rectOf))))
 type Side = "heatPump" | "powerBox" | "wallbox" | "water" | "inverter" | "battery"
-interface Thing { id: Placed | Side; at: Point; box: Rect; round?: boolean; fill: string; name: string }
+interface Thing { id: Placed | Side; at: Point; box: Rect; turn?: number; round?: boolean; fill: string; name: string }
 const BUILDING = ["plan", "build", "opening", "room", "split", "stairs", "roof", "kitchen"]
 const things = computed<Thing[]>(() => {
   const now = plot.value
@@ -329,7 +426,7 @@ const things = computed<Thing[]>(() => {
     thing("heatPump", [right, equipment.heatPump], [8, 108, -55, 55], "#475569"), thing("powerBox", [right, equipment.powerBox], [0, 30, -40, 40], "#64748b"),
     thing("wallbox", equipment.wallbox, [-20, 20, 0, 24], "#a78bfa"), thing("water", equipment.water, [-20, 20, 0, 24], "#38bdf8"),
     thing("inverter", [equipment.inverter.at, equipment.inverter.wall], [-46, 46, 0, 42], "#f59e0b"), thing("battery", [equipment.inverter.battery, equipment.inverter.wall], [-55, 55, 0, 60], "#34d399"),
-  ].filter(({ id }) => devices.value.includes(id))
+  ].filter(({ id }) => devices.value.includes(id)).map((one) => ({ ...one, turn: whole.outside.turns?.[one.id as "suv"] }))
 })
 function moveThing(id: Thing["id"], [x, z]: Point) {
   const { outside, equipment } = doc.house!
@@ -369,22 +466,26 @@ const hasEntry = computed(() => !!doc.house?.levels[0]!.openings.some(({ kind })
 const road = computed(() => {
   const [now, all] = [plot.value, grounds.value]
   if (!now || !all) return []
-  const strip = (from: number, to: number, start: number): Rect => { const [[x0, z0], [x1, z1]] = [now.toPlan(from, start), now.toPlan(to, now.size.middle + now.size.radius)]; return [x0, x1, z0, z1] }
-  const { drive, from, last, wicket } = all
+  const strip = (from: number, to: number, start: number): Rect => { const [[x0, z0], [x1, z1]] = [now.toPlan(from, start), now.toPlan(to, now.land ? Math.max(...now.land.ring.map(([, z]) => z)) : now.size.middle + now.size.radius)]; return [x0, x1, z0, z1] }
+  const { paved, drive, from, last, trail, wicket } = all
   const { driveway, path } = doc.house!.outside
-  return [...(driveway || hasEntry.value ? [strip(drive[0], drive[1], from)] : []), ...(!path?.length && !hasEntry.value ? [] : [last ? strip(last[0], last[1], last[2]) : strip(wicket[0] - 0.08, wicket[1] + 0.06, 2.86)])]
+  return [...(driveway || (paved && hasEntry.value) ? [strip(drive[0], drive[1], from)] : []), ...(!path?.length && (!trail || !hasEntry.value) ? [] : [last ? strip(last[0], last[1], last[2]) : strip(wicket[0] - 0.08, wicket[1] + 0.06, 2.86)])]
 })
 const ownRoads = computed(() => {
   const { driveway, path = [] } = doc.house!.outside
   return ui.level === "ground" ? [...(driveway ? [{ id: "driveway", rect: road.value[0] ?? driveway }] : []), ...path.map((rect, i) => ({ id: String(i), rect }))] : []
 })
+const pavings = computed(() => (ui.level === "ground" && !apartment.value ? doc.house?.outside.paving ?? [] : []))
+const garages = computed(() => (ui.level === "ground" && !apartment.value ? doc.house?.outside.garages ?? [] : []))
+const gateLines = computed(() => (plot.value && !BUILDING.includes(ui.tool) ? gatesNow() : []).flatMap((one) => { const line = gateLine(one); return line ? [{ one, line }] : [] }))
+const wicketEnds = computed(() => (plot.value && !apartment.value && !BUILDING.includes(ui.tool) && ui.level === "ground" && doc.house!.levels[0]!.rooms.length ? wicketLine() : null))
 const paved = computed(() => (plot.value && doc.house!.levels[0]!.walls.length ? result()!.outside.patio : []))
 const green = computed(() => {
   const now = plot.value
   const all = grounds.value
-  return now && all && doc.house!.levels[0]!.rooms.length ? [...all.trees.map(([x, z]) => ({ at: now.toPlan(x, z), r: 0.85 / CM })), ...all.bushes.map(([x, z, r]) => ({ at: now.toPlan(x, z), r: r / CM }))] : []
+  return now && all && doc.house!.levels[0]!.rooms.length ? [...[...all.trees, ...all.far.trees].filter(([x, z]) => !now.land || now.land.within(x, z)).map(([x, z]) => ({ at: now.toPlan(x, z), r: 0.85 / CM })), ...[...all.bushes, ...all.far.bushes].filter(([x, z]) => !now.land || now.land.within(x, z)).map(([x, z, r]) => ({ at: now.toPlan(x, z), r: r / CM }))] : []
 })
-const underlay = computed(() => doc.extra.plans[ui.level])
+const underlay = computed(() => plan.value ?? doc.extra.plans[ui.level])
 
 const roofs = computed(() => (ui.tool === "roof" ? (doc.house?.roofs ?? []).filter((one) => one.level === ui.level).map((one) => ({ one, seams: one.slopes ? roofOf(one, 0).seams : [], reach: one.slopes ? roofOf(one, 0).reach : one.over })) : []))
 const draftRoof = computed(() => (ui.tool === "roof" && !ui.roof.panels && doc.house && !draftStairs.value && !roofs.value.some(({ one: { over: [x0, x1, z0, z1] } }) => raw.value[0] > x0 && raw.value[0] < x1 && raw.value[1] > z0 && raw.value[1] < z1) ? roofSpotAt(doc.house, ui.level, raw.value) : undefined))
@@ -448,13 +549,59 @@ function holdEdge(id: string, at: Point, end?: "from" | "to"): Drag {
   const turned = !!partnerOf(now, one, start ? "from" : "to")
   return { kind: "edge", id, start, off: along - (start ? one.at : one.at + one.width), was: JSON.parse(JSON.stringify(one)), all: JSON.stringify(now.openings), turned, ...(turned && !end ? { origin: at } : {}) }
 }
+function holdYard(type: string, id: string, at: Point) {
+  fenceWas = fence()
+  if (type === "road") {
+    ui.selected = { type, id }
+    const rect = roadAt(id)!
+    drag = { kind: "moveRoad", id, dx: rect[0] - at[0], dz: rect[2] - at[1] }
+    return true
+  }
+  if (type === "wicket") {
+    const line = wicketLine()
+    if (plotting.value) ui.yard = "wicket"
+    ui.selected = null
+    drag = { kind: "wicket", dx: line ? (line[0][0] + line[1][0]) / 2 - at[0] : 0 }
+    return true
+  }
+  if (type !== "paving" && type !== "gate" && type !== "garage") return false
+  const { outside } = doc.house!
+  const spot = type === "paving" ? outside.paving!.find((one) => one.id === id)!.ring[0]! : type === "garage" ? outside.garages!.find((one) => one.id === id)!.at : [gatesNow().find((one) => one.id === id)!.at, 0] as Point
+  if (type === "paving") ui.shape = id
+  if (plotting.value) ui.yard = type
+  ui.selected = { type, id }
+  drag = { kind: "yard", what: type, id, dx: spot[0] - at[0], dz: spot[1] - at[1], from: at }
+  return true
+}
+function moveYard({ what, id, dx, dz, from }: Extract<Drag, { kind: "yard" }>, at: Point) {
+  if (Math.hypot(at[0] - from[0], at[1] - from[1]) < 4 * view.k) return
+  const { outside } = doc.house!
+  const [x, z] = [grid(at[0] + dx), grid(at[1] + dz)]
+  if (what === "paving") {
+    const one = outside.paving!.find((paving) => paving.id === id)!
+    one.ring = movedRing(one, x - one.ring[0]![0], z - one.ring[0]![1])
+  } else if (what === "gate") {
+    const one = ownGates().find((gate) => gate.id === id)!
+    const to = gateAt(x, one.width)
+    if (to === null) return
+    const [old, line] = [gateLine(one), gateLine({ ...one, at: to })]
+    if (!line || ownGates().some((other) => other !== one && Math.abs(other.at - to) < (other.width + one.width) / 2 + 20)) return
+    moveMover(one, to - one.at, old ? line[0][1] - old[0][1] : 0)
+    one.at = to
+  } else {
+    const one = outside.garages!.find((garage) => garage.id === id)!
+    if (!garageFits({ ...one, at: [x, z] }, onPlot)) return
+    moveMover(one, x - one.at[0], z - one.at[1])
+    one.at = [x, z]
+  }
+}
 function down(event: PointerEvent) {
   if (event.button === 2 || !level.value) return
   ;(document.activeElement as HTMLElement | null)?.blur?.()
   svg.value!.setPointerCapture(event.pointerId)
   const at = point(event)
   raw.value = at
-  cursor.value = snap(at)
+  cursor.value = plotting.value ? plotSnap(at, sketch.value) : snap(at)
   const pan = () => { drag = { kind: "pan", px: event.clientX, pz: event.clientY, x: view.x, z: view.z, moved: false } }
   if (event.button === 1) return pan()
   if (ui.scaling) {
@@ -473,7 +620,33 @@ function down(event: PointerEvent) {
   if (ui.tool === "room") return addRoom()
   if (ui.tool === "split") return draftSplit.value ? split() : pan()
   if (ui.tool === "stairs" && ui.level === "ground") return void (drag = { kind: "stairs", from: cursor.value })
-  if (ui.tool === "road" && ui.level === "ground") return void (drag = { kind: "road", from: cursor.value })
+  if (plotting.value) {
+    if (ui.laying && plan.value) return void (drag = { kind: "plan", dx: plan.value.x - at[0], dz: plan.value.z - at[1] })
+    if (sketch.value.length || (ui.yard === "plot" && !plotRing.value)) return addCorner()
+    if (type === "corner" || type === "side") {
+      ui.selected = type === "corner" ? { type, id } : ui.yard === "paving" ? { type: "paving", id: ui.shape } : null
+      fenceWas = fence()
+      return void (drag = { kind: "corner", index: Number(id), insert: type === "side", from: at })
+    }
+    if (type === "road" && ui.yard === "paving") {
+      ui.selected = null
+      return addCorner()
+    }
+    if (holdYard(type!, id, at)) return
+    const before = fence()
+    const idle = !ui.selected
+    ui.selected = null
+    ui.shape = ""
+    if (ui.yard === "wicket") {
+      placeWicket(at[0])
+      return commitRoads(fenceWas = before)
+    }
+    if (ui.yard === "path") return void (drag = { kind: "road", from: cursor.value })
+    if (ui.yard === "plot" || !idle) return pan()
+    if (ui.yard === "gate") return addGate(at[0])
+    if (ui.yard === "garage") return addGarage([grid(at[0]), grid(at[1])], onPlot)
+    return addCorner()
+  }
   if (type === "kitchenEdge") return void (drag = { kind: "kitchenEdge", id, side: Number(hit?.dataset.side) })
   if (type === "kitchenSpot") return void (drag = { kind: "kitchenSpot", id, key: hit!.dataset.spot as "sink" })
   if (type === "kitchen" && ui.tool === "select") {
@@ -538,11 +711,8 @@ function down(event: PointerEvent) {
     ui.selected = { type: "button", id }
     const lamp = buttons.value.find((button) => button.id === id)!.lamp as Point
     drag = { kind: "lamp", id, dx: lamp[0] - at[0], dz: lamp[1] - at[1] }
-  } else if (type === "road") {
-    ui.selected = { type, id }
-    const rect = roadAt(id)!
-    fenceWas = fence()
-    drag = { kind: "moveRoad", id, dx: rect[0] - at[0], dz: rect[2] - at[1] }
+  } else if (holdYard(type!, id, at)) {
+    return
   } else if (type === "part") {
     ui.selected = { type, id }
     const { over } = doc.house!.parts!.find((part) => part.id === id)!
@@ -568,9 +738,22 @@ function move(event: PointerEvent) {
   const at = point(event)
   raw.value = at
   fine.value = event.altKey
-  cursor.value = snap(at)
+  cursor.value = plotting.value ? plotSnap(at, sketch.value) : snap(at)
   if (ui.dragging) hover(at)
   if (!drag) return
+  if (drag.kind === "corner") {
+    const ring = shapeRing.value
+    if (!ring) return
+    if (drag.insert) {
+      if (Math.hypot(at[0] - drag.from[0], at[1] - drag.from[1]) < 5 * view.k) return
+      drag = { ...drag, index: drag.index + 1, insert: false }
+      ring.splice(drag.index, 0, cursor.value)
+      ui.selected = { type: "corner", id: String(drag.index) }
+    }
+    const { index } = drag
+    ring[index] = plotSnap(at, ring.filter((_, i) => i !== index))
+    return
+  }
   if (drag.kind === "pan") {
     const [dx, dz] = [event.clientX - drag.px, event.clientY - drag.pz]
     if (Math.hypot(dx, dz) > 3) drag.moved = true
@@ -700,6 +883,9 @@ function move(event: PointerEvent) {
     const rect = roadAt(drag.id)!
     const [x, z] = [grid(at[0] + drag.dx), grid(at[1] + drag.dz)]
     Object.assign(rect, [x, x + rect[1] - rect[0], z, z + rect[3] - rect[2]])
+  } else if (drag.kind === "wicket") placeWicket(at[0] + drag.dx)
+  else if (drag.kind === "yard") {
+    moveYard(drag, at)
   } else if (drag.kind === "thing") {
     moveThing(drag.id as Thing["id"], [grid(at[0] + drag.dx), grid(at[1] + drag.dz)])
   } else if (drag.kind === "button") {
@@ -715,7 +901,7 @@ function move(event: PointerEvent) {
     if (!roomAt(level.value, ...next)) return
     one.at = [one.at[0] + next[0] - lamp[0], one.at[1], one.at[2] + next[1] - lamp[1]]
     one.lamp = next
-  } else if (drag.kind === "plan") Object.assign(underlay.value!, { x: at[0] + drag.dx, z: at[1] + drag.dz })
+  } else if (drag.kind === "plan") Object.assign(plan.value!, { x: at[0] + drag.dx, z: at[1] + drag.dz })
   else if (drag.kind === "road" || drag.kind === "stairs") {
     const [[ax, az], [bx, bz]] = [drag.from, cursor.value]
     draftStairs.value = [Math.min(ax, bx), Math.max(ax, bx), Math.min(az, bz), Math.max(az, bz)]
@@ -735,6 +921,21 @@ function up() {
   holding.value = false
   uncover()
   if (!was || was.kind === "pan") return
+  if (was.kind === "corner") {
+    guides.value = {}
+    if (ui.yard === "paving") dropCovered()
+    if (fenceWas) return commitRoads(fenceWas)
+  }
+  if (was.kind === "wicket" && fenceWas) return commitRoads(fenceWas)
+  if (was.kind === "yard" && fenceWas) {
+    if (was.what === "paving") dropCovered()
+    return commitRoads(fenceWas)
+  }
+  if (was.kind === "thing" && (was.id === "suv" || was.id === "sedan")) {
+    const place = doc.house!.outside.places?.[was.id]
+    const home = place && doc.house!.outside.garages?.find((one) => inGarage(one, place))
+    if (home) turnCar(was.id, home.turn ?? 0)
+  }
   if (was.kind === "roof") {
     const over = draftStairs.value
     draftStairs.value = null
@@ -764,8 +965,7 @@ function up() {
     if (!over || over[1] - over[0] < 60 || over[3] - over[2] < 60) return
     const { outside } = doc.house!
     const before = fence()
-    if (ui.road === "driveway") outside.driveway = over
-    else (outside.path ??= []).push(over)
+    ;(outside.path ??= []).push(over)
     return commitRoads(before)
   }
   if (was.kind === "moveRoad" && fenceWas) return commitRoads(fenceWas)
@@ -781,7 +981,7 @@ function up() {
 }
 function wheel(event: WheelEvent) {
   const at = point(event)
-  const k = Math.min(8, Math.max(0.2, view.k * Math.exp(Math.max(-60, Math.min(60, event.deltaY)) * 0.003)))
+  const k = Math.min(24, Math.max(0.2, view.k * Math.exp(Math.max(-60, Math.min(60, event.deltaY)) * 0.003)))
   Object.assign(view, { x: at[0] - ((at[0] - view.x) * k) / view.k, z: at[1] - ((at[1] - view.z) * k) / view.k, k })
 }
 const ghost = ref<ReturnType<typeof placeAt>>(null)
@@ -817,16 +1017,20 @@ function settle() {
 
 function fit(whole = false) {
   const { middle: [mx, mz], radius } = plot.value ?? { middle: [0, 0], radius: 0 }
-  const rects: Rect[] = whole && radius ? [[mx - radius, mx + radius, mz - radius, mz + radius]] : [...doc.house?.levels.flatMap(({ walls }) => walls.map(rectOf)) ?? [], ...(doc.house?.parts ?? []).flatMap(copiesOf)]
-  const plan = underlay.value
-  if (plan && !rects.length) rects.push([plan.x - plan.width / 2, plan.x + plan.width / 2, plan.z - plan.height / 2, plan.z + plan.height / 2])
+  const rects: Rect[] = whole && radius ? [[mx - radius, mx + radius, mz - radius, mz + radius], ...(plotRing.value ?? []).map(([x, z]): Rect => [x, x, z, z])] : [...doc.house?.levels.flatMap(({ walls }) => walls.map(rectOf)) ?? [], ...(doc.house?.parts ?? []).flatMap(copiesOf)]
+  const picture = underlay.value
+  if (picture && (!rects.length || (whole && mapped.value && !plotRing.value))) {
+    const by = (picture.turn * Math.PI) / 180
+    const [w, h] = [Math.abs(picture.width * Math.cos(by)) + Math.abs(picture.height * Math.sin(by)), Math.abs(picture.width * Math.sin(by)) + Math.abs(picture.height * Math.cos(by))]
+    rects.push([picture.x - w / 2, picture.x + w / 2, picture.z - h / 2, picture.z + h / 2])
+  }
   const [x0, x1, z0, z1] = rects.length ? around(rects) : [0, 1200, 0, 1000]
   const [left, right] = size.w > 1000 ? [250, 285] : [size.w * 0.08, size.w * 0.08]
   const k = Math.max((x1 - x0) / (size.w - left - right), (z1 - z0) / (size.h * 0.78))
   Object.assign(view, { k, x: (x0 + x1) / 2 - ((size.w + left - right) * k) / 2, z: (z0 + z1) / 2 - (size.h * k) / 2 })
 }
-watch(() => [ui.tool, ui.level, ui.build.part], () => { [start.value, typed.value, calibration.value, guides.value, path.value] = [null, "", [], {}, []] })
-watch(() => ui.tool, (tool) => { if (tool === "road") nextTick(() => fit(true)) })
+watch(() => [ui.tool, ui.level, ui.build.part, ui.yard], () => { [start.value, typed.value, calibration.value, guides.value, path.value] = [null, "", [], {}, []]; sketch.value = [] })
+watch(() => ui.tool, (tool) => { if (tool === "plot") nextTick(() => fit(true)) })
 let observer: ResizeObserver | undefined
 onMounted(() => {
   let first = true
@@ -921,27 +1125,39 @@ const arrow = computed(() => {
 
 <template>
   <svg
-    ref="svg" class="plan h-full w-full touch-none outline-none" :class="{ drawing: !['select', 'house', 'setup', 'item', 'light', 'device', 'people'].includes(ui.tool) || !!ui.device || !!ui.dragging || ui.scaling }" :viewBox="`${view.x} ${view.z} ${size.w * view.k} ${size.h * view.k}`"
+    ref="svg" class="plan h-full w-full touch-none outline-none" :class="{ drawing: !['select', 'house', 'setup', 'item', 'light', 'device', 'people'].includes(ui.tool) || !!ui.device || !!ui.dragging || ui.scaling, 'cursor-move': plotting && ui.laying && !ui.scaling }" :viewBox="`${view.x} ${view.z} ${size.w * view.k} ${size.h * view.k}`"
     @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @wheel.prevent="wheel" @contextmenu.prevent="start = null" @dragover="over" @dragleave="ghost = null" @drop="drop"
   >
     <defs>
       <pattern id="grid" :width="step" :height="step" patternUnits="userSpaceOnUse"><path :d="`M${step} 0H0V${step}`" fill="none" stroke="#fff" stroke-opacity=".07" :stroke-width="view.k" /></pattern>
     </defs>
     <rect :x="view.x" :y="view.z" :width="size.w * view.k" :height="size.h * view.k" fill="url(#grid)" />
-    <template v-if="plot && (outlined || road.length)">
-      <clipPath id="plot"><circle :cx="plot.middle[0]" :cy="plot.middle[1]" :r="plot.radius" /></clipPath>
-      <circle :cx="plot.middle[0]" :cy="plot.middle[1]" :r="plot.radius" fill="#14532d" fill-opacity=".28" stroke="#4ade80" stroke-opacity=".55" :stroke-width="view.k * 1.5" pointer-events="none" data-plot />
+    <template v-if="plot && !apartment && (outlined || road.length)">
+      <clipPath id="plot"><polygon v-if="plot.land && plotRing" :points="plotRing.join(' ')" /><circle v-else :cx="plot.middle[0]" :cy="plot.middle[1]" :r="plot.radius" /></clipPath>
+      <circle :cx="plot.middle[0]" :cy="plot.middle[1]" :r="plot.radius" fill="#14532d" :fill-opacity="mapped ? 0 : plotRing ? 0.1 : 0.28" stroke="#4ade80" :stroke-opacity="plotRing ? 0.35 : 0.55" :stroke-width="view.k * 1.5" :stroke-dasharray="plotRing ? view.k * 6 : undefined" pointer-events="none" data-plot />
+      <polygon v-if="plotRing" :points="plotRing.join(' ')" :fill="plotBad ? '#7f1d1d' : '#14532d'" :fill-opacity="mapped ? 0.15 : 0.34" :stroke="plotBad ? '#f87171' : '#4ade80'" stroke-linejoin="round" :stroke-width="view.k * 2.5" pointer-events="none" data-plot-ring />
       <g clip-path="url(#plot)" pointer-events="none">
         <rect v-for="(rect, i) in road" :key="`r${i}`" v-bind="box(rect)" fill="#64748b" fill-opacity=".35" />
         <rect v-for="(rect, i) in paved" :key="`p${i}`" v-bind="box(rect)" fill="#94a3b8" fill-opacity=".3" />
-        <circle v-for="(one, i) in green" :key="`g${i}`" :cx="one.at[0]" :cy="one.at[1]" :r="one.r" fill="#22c55e" fill-opacity=".3" />
+        <circle v-for="(one, i) in mapped ? [] : green" :key="`g${i}`" :cx="one.at[0]" :cy="one.at[1]" :r="one.r" fill="#22c55e" fill-opacity=".3" />
       </g>
     </template>
     <image
       v-if="underlay" :href="planUrl(underlay.file)" :x="underlay.x - underlay.width / 2" :y="underlay.z - underlay.height / 2" :width="underlay.width" :height="underlay.height"
       preserveAspectRatio="none" :opacity="ui.scaling ? Math.max(0.85, underlay.opacity) : underlay.opacity" :transform="`rotate(${underlay.turn} ${underlay.x} ${underlay.z})`" pointer-events="none"
     />
-    <rect v-for="{ id, rect } in ownRoads" :key="`q${id}`" v-bind="box(rect)" clip-path="url(#plot)" :data-hit="`road:${id}`" class="cursor-move" fill="#94a3b8" fill-opacity=".45" :stroke="picked('road', id) ? '#fbbf24' : '#e2e8f0'" :stroke-width="view.k * 1.5" />
+    <rect v-for="{ id, rect } in ownRoads" :key="`q${id}`" v-bind="box(rect)" clip-path="url(#plot)" :data-hit="`road:${id}`" class="cursor-move" :class="{ grip: plotting }" fill="#94a3b8" fill-opacity=".45" :stroke="picked('road', id) ? '#fbbf24' : '#e2e8f0'" :stroke-width="view.k * 1.5" />
+    <polygon v-for="one in pavings" :key="`w${one.id}`" :points="one.ring.join(' ')" clip-path="url(#plot)" :data-hit="`paving:${one.id}`" class="cursor-move" :class="{ grip: plotting }" fill="#94a3b8" fill-opacity=".5" stroke-linejoin="round" :stroke="picked('paving', one.id) || (tracing && ui.yard === 'paving' && ui.shape === one.id) ? '#fbbf24' : '#e2e8f0'" :stroke-width="view.k * 1.5" />
+    <g v-for="{ one, line } in gateLines" :key="`j${one.id}`" :data-hit="`gate:${one.id}`" class="cursor-ew-resize" :class="{ grip: plotting }">
+      <title>{{ t("yard.gate") }}</title>
+      <line :x1="line[0][0]" :y1="line[0][1]" :x2="line[1][0]" :y2="line[1][1]" stroke="#0b1220" stroke-linecap="round" :stroke-width="view.k * 10" />
+      <line :x1="line[0][0]" :y1="line[0][1]" :x2="line[1][0]" :y2="line[1][1]" :stroke="picked('gate', one.id) ? '#fbbf24' : '#38bdf8'" stroke-linecap="round" :stroke-width="view.k * 6" />
+    </g>
+    <g v-if="wicketEnds" data-hit="wicket:" class="cursor-ew-resize" :class="{ grip: plotting }">
+      <title>{{ t("yard.wicket") }}</title>
+      <line :x1="wicketEnds[0][0]" :y1="wicketEnds[0][1]" :x2="wicketEnds[1][0]" :y2="wicketEnds[1][1]" stroke="#0b1220" stroke-linecap="round" :stroke-width="view.k * 10" />
+      <line :x1="wicketEnds[0][0]" :y1="wicketEnds[0][1]" :x2="wicketEnds[1][0]" :y2="wicketEnds[1][1]" :stroke="ui.yard === 'wicket' && plotting ? '#fbbf24' : '#c084fc'" stroke-linecap="round" :stroke-width="view.k * 6" />
+    </g>
     <rect v-for="(rect, i) in other" :key="`o${i}`" v-bind="box(rect)" fill="#94a3b8" opacity=".18" pointer-events="none" />
 
     <g v-for="room in level?.rooms" :key="room.id" :data-hit="`room:${room.id}`">
@@ -965,11 +1181,18 @@ const arrow = computed(() => {
         <circle v-for="{ key, at } in spots" :key="key" :cx="at[0]" :cy="at[1]" :r="view.k * 7" :fill="key === 'sink' ? '#38bdf8' : '#f97316'" stroke="#fff" :stroke-width="view.k * 1.5" :data-hit="`kitchenSpot:${one.id}`" :data-spot="key" class="grip cursor-grab"><title>{{ t(`kitchen.${key}`) }}</title></circle>
       </template>
     </g>
-    <g v-for="one in things" :key="`h${one.id}`" :transform="`translate(${one.at[0]} ${one.at[1]})`" :data-hit="`thing:${one.id}`" class="cursor-move">
+    <g v-for="one in garages" :key="`z${one.id}`" :transform="spot(one)" :data-hit="`garage:${one.id}`" class="cursor-move" :class="{ grip: plotting }">
+      <title>{{ t("yard.garage") }}</title>
+      <rect :x="-one.size[0] / 2" :y="-one.size[1] / 2" :width="one.size[0]" :height="one.size[1]" fill="#353b45" fill-opacity=".85" :stroke="picked('garage', one.id) ? '#fbbf24' : '#e2e8f0'" :stroke-width="view.k * 2" />
+      <line v-if="one.roof === 'gable'" x1="0" x2="0" :y1="-one.size[1] / 2" :y2="one.size[1] / 2" stroke="#94a3b8" :stroke-width="view.k" :stroke-dasharray="view.k * 5" />
+      <line :x1="-doorWide(one) / 2" :x2="doorWide(one) / 2" :y1="one.size[1] / 2" :y2="one.size[1] / 2" stroke="#38bdf8" :stroke-width="view.k * 6" />
+    </g>
+    <g v-for="one in things" :key="`h${one.id}`" :transform="spot(one)" :data-hit="`thing:${one.id}`" class="cursor-move">
       <title>{{ one.name }}</title>
       <circle v-if="one.round" :r="one.box[1]" :fill="one.fill" fill-opacity=".75" :stroke="picked('thing', one.id) ? '#fbbf24' : '#e2e8f0'" :stroke-width="view.k * 1.5" />
       <rect v-else v-bind="box(one.box)" :rx="one.box[3] > 100 ? 30 : 4" :fill="one.fill" fill-opacity=".8" :stroke="picked('thing', one.id) ? '#fbbf24' : '#e2e8f0'" :stroke-width="view.k * 1.5" />
-      <text v-if="one.box[3] > 40 && one.box[3] < 400" :x="(one.box[0] + one.box[1]) / 2" :y="one.box[3] + 16 * view.k" text-anchor="middle" :font-size="11 * view.k" class="name" pointer-events="none">{{ one.name }}</text>
+      <path v-if="one.id === 'suv' || one.id === 'sedan'" :d="`M${one.box[0] + 25} ${one.box[3] - 70}L0 ${one.box[3] - 25}L${one.box[1] - 25} ${one.box[3] - 70}`" fill="none" stroke="#fff" stroke-opacity=".8" :stroke-width="view.k * 1.5" pointer-events="none" />
+      <text v-if="one.box[3] > 40 && one.box[3] < 400" :x="(one.box[0] + one.box[1]) / 2" :y="one.box[3] + 16 * view.k" text-anchor="middle" :transform="one.turn ? `rotate(${one.turn})` : undefined" :font-size="11 * view.k" class="name" pointer-events="none">{{ one.name }}</text>
     </g>
     <g v-for="{ one, item } in placed" :key="`i${one.id}`" :transform="spot(one)" :data-hit="`item:${one.id}`" class="cursor-move">
       <g v-html="topView(item)" />
@@ -1020,8 +1243,18 @@ const arrow = computed(() => {
       </template>
     </template>
 
+    <polygon v-if="mapped && plotRing" :points="plotRing.join(' ')" fill="none" :stroke="plotBad ? '#dc2626' : '#16a34a'" stroke-linejoin="round" :stroke-width="view.k * 3" pointer-events="none" />
+    <g v-if="tracing && shapeRing && !sketch.length">
+      <circle v-for="({ at }, i) in sides" :key="`m${i}`" :cx="at[0]" :cy="at[1]" :r="view.k * 7" fill="#14532d" stroke="#4ade80" :stroke-width="view.k * 1.5" :data-hit="`side:${i}`" class="grip cursor-copy"><title>{{ t("plot.addCorner") }}</title></circle>
+      <circle v-for="(one, i) in shapeRing" :key="`k${i}`" :cx="one[0]" :cy="one[1]" :r="view.k * 10" :fill="picked('corner', String(i)) ? '#fbbf24' : '#fff'" stroke="#16a34a" :stroke-width="view.k * 2.5" :data-hit="`corner:${i}`" class="grip cursor-grab" />
+    </g>
     <g pointer-events="none">
-      <template v-if="lining || ui.tool === 'stairs'">
+      <template v-if="tracing">
+        <polyline v-if="sketch.length" :points="[...sketch, closing ? sketch[0]! : nextCorner].join(' ')" fill="#4ade80" fill-opacity=".15" stroke="#fbbf24" stroke-linejoin="round" :stroke-width="view.k * 2.5" data-plot-sketch />
+        <circle v-for="(one, i) in sketch" :key="`v${i}`" :cx="one[0]" :cy="one[1]" :r="view.k * (closing && !i ? 11 : 6)" fill="#fff" stroke="#d97706" :stroke-width="view.k * 2" />
+        <text v-for="({ at, long }, i) in sides" :key="`n${i}`" :x="at[0]" :y="at[1] - view.k * 14" text-anchor="middle" :font-size="view.k * 14" class="name">{{ sketch.length && i === sides.length - 1 && typed ? typed : long.toFixed(1) }} m</text>
+      </template>
+      <template v-if="tracing || lining || ui.tool === 'stairs'">
         <line v-if="guides.x !== undefined" :x1="guides.x" :x2="guides.x" :y1="view.z" :y2="view.z + size.h * view.k" stroke="#f472b6" :stroke-width="view.k * 0.8" :stroke-dasharray="view.k * 5" />
         <line v-if="guides.z !== undefined" :y1="guides.z" :y2="guides.z" :x1="view.x" :x2="view.x + size.w * view.k" stroke="#f472b6" :stroke-width="view.k * 0.8" :stroke-dasharray="view.k * 5" />
         <circle :cx="cursor[0]" :cy="cursor[1]" :r="view.k * 4" fill="#fbbf24" />
@@ -1045,8 +1278,8 @@ const arrow = computed(() => {
         <circle v-for="(one, i) in calibration" :key="`c${i}`" :cx="one[0]" :cy="one[1]" :r="view.k * 5" fill="#f43f5e" />
         <line v-if="calibration[0]" :x1="calibration[0][0]" :y1="calibration[0][1]" :x2="raw[0]" :y2="raw[1]" stroke="#f43f5e" :stroke-width="view.k * 2" />
       </template>
-      <text :x="view.x + (size.w * view.k) / 2" :y="view.z + 26 * view.k" text-anchor="middle" :font-size="12 * view.k" fill="#94a3b8">↑ {{ t("canvas.garden") }}</text>
-      <text :x="view.x + (size.w * view.k) / 2" :y="view.z + (size.h - 58) * view.k" text-anchor="middle" :font-size="12 * view.k" fill="#94a3b8">↓ {{ t("canvas.street") }}</text>
+      <text v-if="!apartment" :x="view.x + (size.w * view.k) / 2" :y="view.z + 26 * view.k" text-anchor="middle" :font-size="12 * view.k" fill="#94a3b8">↑ {{ t("canvas.garden") }}</text>
+      <text v-if="!apartment" :x="view.x + (size.w * view.k) / 2" :y="view.z + (size.h - 58) * view.k" text-anchor="middle" :font-size="12 * view.k" fill="#94a3b8">↓ {{ t("canvas.street") }}</text>
     </g>
   </svg>
 </template>

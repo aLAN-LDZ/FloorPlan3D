@@ -10,6 +10,7 @@ const props = defineProps<{
   devices: RoomDevice[]
   rooms: { id: string; name: string; icon: string }[]
   plan: boolean
+  switchable: boolean
   marked: { id: string; at: number } | null
 }>()
 const emit = defineEmits<{ leave: []; mode: []; turn: [by: 1 | -1]; tilt: []; open: [id: string]; toggle: [devices: RoomDevice[]]; act: [command: RoomCommand, guess?: Partial<RoomDevice>]; more: [id: string]; item: [device: RoomDevice] }>()
@@ -54,10 +55,10 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey))
         />
       </div>
       <UButton
-        class="ml-auto" :icon="plan ? 'i-lucide-box' : 'i-lucide-map'" color="neutral" variant="ghost" size="sm"
+        v-if="switchable" class="ml-auto" :icon="plan ? 'i-lucide-box' : 'i-lucide-map'" color="neutral" variant="ghost" size="sm"
         :aria-label="plan ? 'Wejdź do środka' : 'Pokaż na planie'" :title="plan ? 'Wejdź do środka' : 'Pokaż na planie'" @click="emit('mode')"
       />
-      <UButton icon="i-lucide-x" color="neutral" variant="ghost" size="sm" aria-label="Zamknij" @click="emit('leave')" />
+      <UButton icon="i-lucide-x" :class="!switchable && 'ml-auto'" color="neutral" variant="ghost" size="sm" aria-label="Zamknij" @click="emit('leave')" />
     </nav>
     <div class="space-y-6">
       <div>

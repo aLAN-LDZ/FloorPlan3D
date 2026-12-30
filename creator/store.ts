@@ -1,44 +1,52 @@
 import type { DeviceKind } from "./entities"
 import { computed, reactive, ref, shallowRef } from "vue"
-import type { ButtonSpec, DeviceId, House, KitchenSpec, LevelSpec, OpeningSpec, PanelField, PartSpec, PlacedItem, Rect, RoofArea, RoomSpec, WallSpec } from "../src/utils/house-scene/house/format"
+import type { ButtonSpec, DeviceId, GateSpec, House, KitchenSpec, LevelSpec, OpeningSpec, PanelField, PartSpec, PlacedItem, Rect, RoofArea, RoomSpec, WallSpec } from "../src/utils/house-scene/house/format"
 import type { Item } from "../src/utils/house-scene/house/item"
 import { ask, host } from "./host"
 import { listPeople } from "./people"
 import { isOldHousehold } from "../src/utils/house-scene/house/people"
 import { t } from "./i18n"
 import { pack } from "../src/utils/house-scene/house/pack"
-import { VERSION, isNewer, upgrade } from "../src/utils/house-scene/house/upgrade"
+import { VERSION, isAhead, isNewer, upgrade } from "../src/utils/house-scene/house/upgrade"
 import { complete, devicesOf, type Kept, problemsOf } from "./complete"
 import { settleCorners, type LevelId } from "./model"
 import { groundsOf } from "../src/utils/house-scene/house/grounds"
-import { plotOf } from "../src/utils/house-scene/house/plot"
+import { OUTDOOR, plotOf } from "../src/utils/house-scene/house/plot"
 import { adopt, type OldSettings } from "../src/utils/house-scene/house/adopt"
 
 export interface Underlay { file: string; x: number; z: number; width: number; height: number; turn: number; opacity: number }
-export interface Extra { auto: boolean; plans: Partial<Record<LevelId, Underlay>>; kept?: Kept[]; items?: Record<string, Item> }
+export interface Extra { auto: boolean; plans: Partial<Record<LevelId | "plot", Underlay>>; kept?: Kept[]; items?: Record<string, Item> }
 export type Claude = { kind: "furnish" | "item" } | { kind: "own"; id: string } | null
-export type Tool = "select" | "build" | "opening" | "room" | "split" | "stairs" | "road" | "roof" | "kitchen" | "item" | "light" | "device" | "people" | "plan" | "house" | "setup"
+export type Tool = "select" | "build" | "opening" | "room" | "split" | "stairs" | "plot" | "roof" | "kitchen" | "item" | "light" | "device" | "people" | "plan" | "house" | "setup"
+export type Yard = "plot" | "paving" | "gate" | "path" | "wicket" | "garage"
 export type Build = "wall" | PartSpec["kind"]
-export type Selected = { type: "panels" | "kitchen" | "part" | "roof" | "road" | "wall" | "opening" | "room" | "item" | "button" | "thing"; id: string } | { type: "stairs" } | null
+export type Selected = { type: "panels" | "kitchen" | "part" | "roof" | "road" | "corner" | "paving" | "gate" | "garage" | "wall" | "opening" | "room" | "item" | "button" | "thing"; id: string } | { type: "stairs" } | null
 
 export const COLORS = ["#2b2f35", "#5b6068", "#8c9096", "#4a3428", "#8f3f2c", "#b5653a", "#3d5243", "#c9c4b8"]
 export const doc = reactive({ house: null as House | null, extra: { auto: true, plans: {} } as Extra })
-export const ui = reactive({ level: "ground" as LevelId, tool: "select" as Tool, kind: "window" as OpeningSpec["kind"], selected: null as Selected, scaling: false, notice: "", dragging: "", device: "" as DeviceKind | "", split: "x" as "x" | "z", claude: null as Claude, person: "", facing: "", kitchen: { kind: "counter" as KitchenSpec["kind"], look: undefined as KitchenSpec["look"], top: undefined as KitchenSpec["top"] }, roof: { panels: false, slopes: 2 as RoofArea["slopes"], color: COLORS[0]! }, build: { part: "wall" as Build, thick: { wall: 44, girder: 44, beam: 10, post: 10 } }, road: "driveway" as "driveway" | "path" })
+export const ui = reactive({ level: "ground" as LevelId, tool: "select" as Tool, kind: "window" as OpeningSpec["kind"], selected: null as Selected, scaling: false, laying: false, notice: "", dragging: "", device: "" as DeviceKind | "", split: "x" as "x" | "z", claude: null as Claude, person: "", facing: "", kitchen: { kind: "counter" as KitchenSpec["kind"], look: undefined as KitchenSpec["look"], top: undefined as KitchenSpec["top"] }, roof: { panels: false, slopes: 2 as RoofArea["slopes"], color: COLORS[0]! }, build: { part: "wall" as Build, thick: { wall: 44, girder: 44, beam: 10, post: 10 } }, yard: "plot" as Yard, shape: "" })
 export const library = shallowRef<Record<string, Item>>({})
 export const examples = shallowRef<Record<string, House>>({})
 export const fresh = new Set<string>()
 export const status = ref<"saved" | "saving" | "error">("saved")
 export const failure = ref("")
 
-export const devices = computed(() => (doc.house ? devicesOf(doc.house, doc.extra.auto, doc.extra.kept) : []))
+export const apartment = computed(() => doc.house?.kind === "apartment")
+export const devices = computed(() => (doc.house ? devicesOf(doc.house, doc.extra.auto, doc.extra.kept).filter((id) => !apartment.value || !OUTDOOR.includes(id)) : []))
 export const roadAt = (id: string) => (id === "driveway" ? doc.house?.outside.driveway : doc.house?.outside.path?.[Number(id)]) as Rect | undefined
 export const level = computed(() => doc.house?.levels.find(({ id }) => id === ui.level) as LevelSpec | undefined)
+export const planKey = computed(() => (ui.tool === "plot" ? "plot" : ui.level))
+export const plan = computed(() => doc.extra.plans[planKey.value])
 export const pick = computed(() => {
   const [at, now] = [ui.selected, level.value]
   if (!at || !now || !doc.house) return null
   if (at.type === "item") { const one = doc.house.items?.find(({ id }) => id === at.id); return one ? { type: at.type, one: one as PlacedItem } : null }
   if (at.type === "thing") return devices.value.includes(at.id as DeviceId) ? { type: at.type, one: { id: at.id as DeviceId } } : null
   if (at.type === "button") { const one = doc.house.buttons?.find(({ id }) => id === at.id); return one ? { type: at.type, one: one as ButtonSpec } : null }
+  if (at.type === "paving") { const one = doc.house.outside.paving?.find(({ id }) => id === at.id); return one ? { type: at.type, one } : null }
+  if (at.type === "gate") { const one = gatesNow().find(({ id }) => id === at.id); return one ? { type: at.type, one } : null }
+  if (at.type === "garage") { const one = doc.house.outside.garages?.find(({ id }) => id === at.id); return one ? { type: at.type, one } : null }
+  if (at.type === "corner") return null
   if (at.type === "road") { const rect = roadAt(at.id); return rect ? { type: at.type, one: { id: at.id, rect } } : null }
   if (at.type === "roof") { const one = doc.house.roofs?.find(({ id }) => id === at.id); return one ? { type: at.type, one: one as RoofArea } : null }
   if (at.type === "panels") { const one = doc.house.panels?.find(({ id }) => id === at.id); return one ? { type: at.type, one: one as PanelField } : null }
@@ -50,6 +58,16 @@ export const pick = computed(() => {
   const one = now.rooms.find(({ id }) => id === at.id)
   return one ? { type: at.type, one: one as RoomSpec } : null
 })
+export function gatesNow(): GateSpec[] {
+  const house = doc.house
+  if (!house || apartment.value) return []
+  if (house.outside.gates) return house.outside.gates
+  if (!house.levels[0]?.rooms.length) return []
+  const all = result()
+  const { toPlan } = plotOf(all)
+  return groundsOf(all).gates.map(({ from, to }, i) => { const [a, b] = [toPlan(from, 0)[0], toPlan(to, 0)[0]]; return { id: `gate-${i + 1}`, at: Math.round((a + b) / 2), width: Math.round(b - a - 17.5) } })
+}
+export const ownGates = () => (doc.house!.outside.gates ??= gatesNow())
 export const result = () => (doc.house && doc.extra.auto ? complete(doc.house, doc.extra.kept) : JSON.parse(JSON.stringify(doc.house)) as House)
 export const packed = () => pack(result(), (id) => library.value[id])
 export const problems = computed(() => (doc.house ? problemsOf(doc.house) : []))
@@ -93,10 +111,11 @@ export const redo = () => go(future, past)
 type Fence = Record<NonNullable<ButtonSpec["does"]>, readonly [number, number]>
 export function fence(): Fence {
   const now = result()
-  const { drive, exit, intercom } = groundsOf(now)
-  const { toPlan, size } = plotOf(now)
-  const at = (x: number) => toPlan(x, size.middle + Math.sqrt((size.radius - 0.24) ** 2 - x ** 2))
-  return { gate: at((drive[0] + drive[1]) / 2), wicket: at(exit), doorbell: at(intercom) }
+  const { drive, farExit, gates, intercom } = groundsOf(now)
+  const { land, toPlan, size } = plotOf(now)
+  const at = (x: number) => (Math.abs(x) < size.radius - 0.5 ? toPlan(x, size.middle + Math.sqrt((size.radius - 0.24) ** 2 - x ** 2)) : toPlan(x, (land?.frontAt(x)?.z ?? size.middle) - 0.24))
+  const [first] = gates
+  return { gate: at(first ? (first.from + first.to) / 2 : (drive[0] + drive[1]) / 2), wicket: at(farExit), doorbell: at(intercom) }
 }
 export function commitRoads(before: Fence) {
   const after = fence()
@@ -162,6 +181,7 @@ export function open(found: House, extra: Extra) {
   future.value = []
   revision.value++
 }
+let app = ""
 export async function load() {
   const answer = await ask("house")
   if (!answer.ok) throw new Error(await answer.text())
@@ -170,10 +190,13 @@ export async function load() {
   stamp = all.stamp
   library.value = all.library
   examples.value = Object.fromEntries(Object.entries(all.examples).flatMap(([id, one]) => { const house = upgrade(one); return house ? [[id, house]] : [] }))
+  app = all.app ?? ""
   if (!all.house) return
+  if (isAhead(all.house, app)) throw new Error(t("problem.ahead", { saved: all.house.app, mine: app }))
   const house = upgrade(all.house)
   if (!house) throw new Error(t(isNewer(all.house) ? "problem.newer" : "problem.broken"))
-  open(house, { auto: false, plans: {}, ...all.extra })
+  const outdated = !!all.app && (all.house.app !== all.app || all.house.version !== VERSION)
+  open({ ...house, app: all.app }, { auto: false, plans: {}, ...all.extra })
   const unlisted = doc.extra.auto && !house.devices
   if (unlisted) {
     doc.house!.devices = [...devices.value]
@@ -184,7 +207,7 @@ export async function load() {
     listPeople(doc.house!)
     now = snap()
   }
-  if (house.entities || !Object.keys(old).length) return void ((unlisted || unnamed) && changed())
+  if (house.entities || !Object.keys(old).length) return void ((unlisted || unnamed || outdated) && changed())
   const kept = await ask("backup", { method: "POST" })
   if (!kept.ok) throw new Error(await kept.text())
   stamp = (await kept.json()).stamp
@@ -195,6 +218,12 @@ addEventListener("focus", async () => {
   const answer = await ask("stamp").catch(() => null)
   if (answer?.ok && (await answer.json()).stamp !== stamp && status.value === "saved") await load().catch(() => {})
 })
+export function know(kind: NonNullable<House["kind"]>, garage?: House["garage"]) {
+  Object.assign(doc.house!, { kind, garage })
+  now = snap()
+  revision.value++
+  changed()
+}
 export async function begin(house: House, auto: boolean) {
   const answer = await ask("backup", { method: "POST" })
   if (!answer.ok) throw new Error(await answer.text())
@@ -209,6 +238,8 @@ export function download() {
 }
 export async function openFile(file: File) {
   const found: unknown = await file.text().then(JSON.parse).catch(() => null)
+  const saved = (found as House | null)?.app
+  if (isAhead(found, app)) throw new Error(t("problem.ahead", { saved: saved!, mine: app }))
   const house = upgrade(found)
   if (!house) throw new Error(t(isNewer(found) ? "problem.newer" : "start.badFile"))
   return house
@@ -216,7 +247,7 @@ export async function openFile(file: File) {
 export const blank = (): House => ({
   version: VERSION, name: "", heights: { terrain: -30, ceiling: 270, garage: -15 },
   levels: [{ id: "ground", name: "Parter", walls: [], openings: [], rooms: [] }],
-  items: [], devices: [], outside: { seed: Math.floor(Math.random() * 1e6), patio: [], buttons: { przed_domem: [0, 300, 0], lampki_ogrodowe: [0, 100, 0], taras: [0, 300, 0] } },
+  items: [], devices: [], outside: { seed: Math.floor(Math.random() * 1e6), patio: [], drawn: ["driveway", "path"], buttons: { przed_domem: [0, 300, 0], lampki_ogrodowe: [0, 100, 0], taras: [0, 300, 0] } },
   equipment: { inverter: { wall: 0, at: 0, battery: 0 }, wallbox: [0, 0], powerBox: 0, heatPump: 0, heatPumpRoom: "", water: [0, 0] },
 })
 export function addOwn(items: Record<string, Item>) {
@@ -244,5 +275,6 @@ export function removeThing(id: DeviceId) {
   const house = doc.house!
   house.devices = devices.value.filter((one) => one !== id)
   if (house.outside.places) delete house.outside.places[id as "suv"]
+  if (house.outside.turns) delete house.outside.turns[id as "suv"]
   doc.extra.kept = doc.extra.kept?.filter((one) => one !== id || (one === "inverter" && devices.value.includes("battery")))
 }

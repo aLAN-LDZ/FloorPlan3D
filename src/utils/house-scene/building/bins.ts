@@ -1,17 +1,18 @@
 import * as THREE from "three"
 import { WASTE, WASTE_KINDS } from "~/utils/waste"
-import { GATE_POSTS, GATE_RADIUS, WICKET, gateZ } from "../constants"
+import { GATE_RADIUS, ISLAND_RADIUS, WICKET, gateZ } from "../constants"
 import { fuse } from "../fuse"
+import { GROUNDS, LAND } from "./plan"
 import { box, mat, mesh, type Stage } from "../stage"
 
 const [WIDE, HIGH, DEEP] = [0.25, 0.46, 0.27]
 const GAP = 0.32
 const BESIDE = WICKET[1] + 0.36
-const FIRST = GATE_POSTS[1] > WICKET[1] && GATE_POSTS[0] < BESIDE + 5 * GAP ? GATE_POSTS[1] + 0.3 : BESIDE
+const FIRST = Math.min(GROUNDS.exits.flatMap(({ from, to, disc }) => [{ from, to }, ...(disc ? [disc] : [])]).concat({ from: GROUNDS.wicket[0], to: GROUNDS.wicket[1] }).filter(({ to }) => to > WICKET[1]).sort((a, b) => a.from - b.from).reduce((at, { from, to }) => (from < at + 5 * GAP && to > at - 0.3 ? to + 0.3 : at), BESIDE), ISLAND_RADIUS - 1.2 - 4 * GAP)
 const SECONDS = 0.6
 
 export type Bins = ReturnType<typeof createBins>
-export function createBins({ world, shared, options }: Stage) {
+export function createBins({ spread, world, shared, options }: Stage) {
   const rubber = mat(0x111214, { roughness: 0.8 })
   const all = WASTE_KINDS.map((kind) => {
     const bin = new THREE.Group()
@@ -46,8 +47,10 @@ export function createBins({ world, shared, options }: Stage) {
       one.bin.visible = one.size > 0.01
       if (place >= 0) {
         const x = FIRST + place * GAP
-        one.bin.position.set(x, 0, gateZ(x))
-        one.bin.rotation.y = Math.asin(x / GATE_RADIUS)
+        const value = spread.uniform.value
+        const flat = Math.asin(x / GATE_RADIUS)
+        one.bin.position.set(x, 0, value ? spread.rimZ(x) - 0.14 : gateZ(x))
+        one.bin.rotation.y = value ? THREE.MathUtils.lerp(flat, LAND?.frontAt(x)?.angle ?? flat, value) : flat
       }
       if (one.bin.visible) one.bin.scale.setScalar(one.size + Math.sin(one.size * Math.PI) * 0.15)
     }

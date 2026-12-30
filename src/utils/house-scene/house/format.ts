@@ -16,6 +16,7 @@ export type FloorKind = "oak" | "chevron" | "tile" | "slab" | "concrete"
 /** Przeznaczenie pokoju: wybiera ikonę, zwykłą lampę i to, co karta w nim pokazuje. */
 export type RoomKind = "hall" | "stairs" | "living" | "dining" | "kitchen" | "pantry" | "bathroom" | "bedroom" | "kid" | "office" | "wardrobe" | "utility" | "garage"
 
+export type FenceKind = "panels" | "wood" | "hedge"
 /** Ściana wzdłuż osi, podana linią przez środek. Na końcach sama wydłuża się o pół grubości, więc narożniki się domykają. */
 export interface WallSpec { id: string; from: Point; to: Point; thick: number; outside?: Skin }
 
@@ -210,6 +211,12 @@ export interface StairsSpec {
   skirting?: { x: number; outline: (readonly [z: number, h: number])[] }
 }
 
+/** `at` = środek, `size` = szerokość ściany z bramą i głębokość, `turn` = dokąd patrzy brama: 0 ulica, 90 prawo, 180 ogród, 270 lewo, a pomiędzy skosem. `door` = szerokość bramy. `button` = przycisk, którego encja nią rusza. */
+export interface GarageSpec { id: string; at: Point; size: Point; turn?: number; door?: number; roof?: "flat" | "gable"; /** Kolor dachu. */ color?: string; /** Kolor ścian. */ wall?: string; button?: string }
+export interface PavingSpec { id: string; ring: Point[] }
+/** `at` = środek bramy na planie (x). `button` = przycisk, którego encja nią rusza; bez wpisu pierwsza brama słucha `driveway_gate`. */
+export interface GateSpec { id: string; at: number; width: number; button?: string }
+
 /** Przedmiot z biblioteki postawiony w domu albo na działce (wtedy `room` jest pusty). `id` jest stałe, bo przypina się do niego encje. `at` = środek tylnej krawędzi (przy ścianie), a dla stojących swobodnie środek. `turn` = dokąd patrzy przód: 0 ulica, 90 prawo, 180 ogród, 270 lewo. */
 export interface PlacedItem {
   id: string
@@ -270,6 +277,9 @@ export interface HouseEntities {
   /** Czujniki stacji pogodowej, ważniejsze niż wiatr z `weather`. Kierunek = skąd wieje: stopnie albo N, NNE… */
   wind_speed?: string
   wind_bearing?: string
+  /** Wilgotność i ciśnienie ze stacji, ważniejsze niż te z `weather`. */
+  outdoor_humidity?: string
+  outdoor_pressure?: string
   /** Według pokoi: termometr, termostat (`climate`) albo oba. `na_dworze`: według niego topnieje śnieg, a bez niego według `weather`. */
   temperatures?: Record<string, Ids>
   /** Urządzenia i czujniki w panelu pokoju. */
@@ -296,6 +306,8 @@ export interface HouseEntities {
   /** Co jeszcze widać na karcie: licznik klatek i panel „Warunki”. */
   show_fps?: boolean
   show_conditions?: boolean
+  /** Kliknięty pokój ogląda się od środka. Bez tego kamera pokazuje go z góry. */
+  rooms_3d?: boolean
   /** Wydarzenia na dziś i jutro oraz wywóz śmieci, gdy w nazwie jest frakcja. */
   calendars?: Ids
   waste_bio?: string
@@ -338,7 +350,13 @@ export interface PersonSpec {
 export interface House {
   /** Starsze pliki przerabia `upgrade.ts`. */
   version: 2
+  /** Wersja FloorPlan3D, która ostatnio zapisała dom. Wpisuje ją integracja. Nowsza najpierw kopiuje plik obok, np. do `house-0.1.0_2026-12-29_23-30-05.json`, a dopiero potem go zmienia. */
+  app?: string
   name: string
+  /** Bez wpisu dom. Mieszkanie nie ma działki, garażu ani widoku z zewnątrz. */
+  kind?: "house" | "apartment"
+  /** Garaż wybrany przy zakładaniu domu: w bryle, wolnostojący, oba albo żaden. Bez wpisu wynika z narysowanych bram. */
+  garage?: "none" | "built" | "free" | "both"
   /** Numer na ścianie i jego środek. */
   number?: { text: string; at: readonly [x: number, h: number] }
   /** Domownicy. Bez wpisu dwoje dorosłych i dziecko; pusta lista = nikogo. */
@@ -377,13 +395,27 @@ export interface House {
   /** Choinka na święta. */
   tree?: { room: string; at: Point }
   outside: {
+    /** Własny kształt działki: narożniki po kolei, w dowolnym kierunku. Dom musi się w nim zmieścić, a ulica jest na dole. Bez wpisu karta pokazuje samo koło wokół domu. */
+    plot?: { ring: Point[]; /** Ogrodzenie wzdłuż granicy, z przerwą na bramę i furtkę. */ fence?: FenceKind }
     /** Taras i podest przy wejściu. */
     patio: Rect[]
     step?: Rect
     /** Podjazd: od `z0` zawsze aż do ulicy, tam stoi brama. Bez wpisu jest po lewej stronie, tam gdzie zawsze. */
     driveway?: Rect
+    /** Kostka w dowolnym kształcie: narożniki po kolei. Kawałek, który dochodzi do ulicy, sam ma tam bramę, a leżący przed garażem zastępuje podjazd, który ustawia się sam. */
+    paving?: PavingSpec[]
+    /** Bramy w granicy od ulicy. Bez wpisu stoją tam, gdzie do ulicy dochodzi podjazd albo kostka, a pusta lista to brak bram. */
+    gates?: GateSpec[]
+    /** Garaże wolnostojące: osobne budynki na działce. */
+    garages?: GarageSpec[]
+    /** O ile stopni obrócone są auta: 0 = przodem do ulicy, 90 = w prawo, 180 = do ogrodu. */
+    turns?: Partial<Record<"suv" | "sedan", number>>
     /** Ścieżka z prostokątów, które się stykają. Najbliższy ulicy dochodzi do niej i ma furtkę. Bez wpisu biegnie prosto od drzwi. */
     path?: Rect[]
+    /** Czego karta nie dokłada sama, bo rysuje to użytkownik: podjazdu, ścieżki albo obu. Bez wpisu dokłada, tak jak w starszych plikach. */
+    drawn?: ("driveway" | "path")[]
+    /** Środek furtki na planie (x). Bez wpisu stoi na końcu ścieżki albo na wprost drzwi. Domofon wisi zawsze obok niej. */
+    wicket?: number
     /** Z tej liczby losują się drzewa i krzewy, zawsze tak samo. Omijają dom, podjazd, ścieżkę i rzeczy na działce. */
     seed?: number
     /** Oczka w podsufitce daszków. */

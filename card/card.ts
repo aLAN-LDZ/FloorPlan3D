@@ -1,13 +1,16 @@
 import { createBell } from "./bell"
+import { reloadOnce } from "./fresh"
 import { cameraEntities, cameraEntity, listCameras } from "./cameras"
 import { createPlayer } from "./player"
 import { createData, ENTITY_KEYS, SKY_KEYS } from "./data"
-import { DEMO_CONFIG, demoHass } from "./demo"
+import { outdoorId } from "./snow"
+import { APARTMENT_DEMO, DEMO_CONFIG, demoHass } from "./demo"
 import { createRing, createWicket, doorbellEntities, RING_DOMAINS, WICKET_CONTROL_DOMAINS, WICKET_DOMAINS } from "./doorbell"
 import { createHousehold, householdEntities } from "./household"
 import { createRooms, doorEntities, gateEntities, presenceEntities, roomEntities } from "./rooms"
 import { settingsOf } from "./settings"
 import { adopt, type OldSettings } from "../src/utils/house-scene/house/adopt"
+import { groundsOf } from "../src/utils/house-scene/house/grounds"
 import { createPast } from "./past"
 import { createTraffic } from "./traffic"
 import { createScreen } from "./screen"
@@ -20,6 +23,7 @@ declare const __BUILD__: string
 const CARD = "floorplan3d-card"
 const SETTLE_MS = 15_000
 let stale = false
+let installed: string | undefined
 const shown = new Set<{ refresh: () => void }>()
 const EVERY_MS = 5000
 const HOUSE = `${APP}index.html?v=${__BUILD__}`
@@ -92,9 +96,9 @@ class FloorPlan3dCard extends HTMLElement {
       this.#seenCalendar = calendar
       this.#frame.houseHost?.calendarChanged?.()
     }
-    const states = ENTITY_KEYS.map((key) => hass.states[this.#config[key] ?? ""])
+    const states = [...ENTITY_KEYS.map((key) => this.#config[key]), outdoorId(this.#config)].map((id) => hass.states[id ?? ""])
     if (states.every((one, i) => one === this.#seen[i])) return
-    states.forEach((one, i) => { if (one !== this.#seen[i]) this.#news[(SKY_KEYS as readonly string[]).includes(ENTITY_KEYS[i]!) ? "sky" : "house"] = true })
+    states.forEach((one, i) => { if (one !== this.#seen[i]) this.#news[(SKY_KEYS as readonly string[]).includes(ENTITY_KEYS[i] ?? "weather") ? "sky" : "house"] = true })
     this.#seen = states
     this.#tell()
   }
@@ -123,7 +127,11 @@ class FloorPlan3dCard extends HTMLElement {
     shown.add(this)
     this.refresh()
   }
-  refresh() { if (stale && !this.#editing) location.reload() }
+  refresh() {
+    if (!stale || this.#editing) return
+    if (installed) reloadOnce(installed)
+    else location.reload()
+  }
   #build() {
     if (!this.#hass) return
     if (problem) {
@@ -137,17 +145,19 @@ class FloorPlan3dCard extends HTMLElement {
     const { type: _, height: __, ...used } = this.#config
     const demo = !/"[a-z_]+\.[a-z0-9_]+"/.test(JSON.stringify({ ...used, rooms: roomEntities(this.#config), items: [], people: [], tablet_battery: "", tablet_charging: "" }))
     const pretended = demo ? demoHass(this.#hass, () => this.#frame?.houseHost?.roomsChanged?.()) : null
+    const base = house.kind === "apartment" ? APARTMENT_DEMO : DEMO_CONFIG
     if (demo && !draft) {
-      this.#house = adopt({ ...house, entities: undefined, buttons: [] }, { ...DEMO_CONFIG, festive: this.#config.festive }, pretended!.states)
-      this.#config = settingsOf(this.#house, { ...DEMO_CONFIG, ...this.#own })
-    } else if (demo) this.#config = { ...settingsOf({ ...house, entities: DEMO_CONFIG }, { ...DEMO_CONFIG, ...this.#own }), festive: this.#config.festive }
+      const shown = base === APARTMENT_DEMO || groundsOf(house).paved ? base : { ...base, driveway_gate: undefined }
+      this.#house = adopt({ ...house, entities: undefined, buttons: [] }, { ...shown, festive: this.#config.festive }, pretended!.states)
+      this.#config = settingsOf(this.#house, { ...shown, ...this.#own })
+    } else if (demo) this.#config = { ...settingsOf({ ...house, entities: base }, { ...base, ...this.#own }), festive: this.#config.festive }
     const config = this.#config
     const demoPage = !!(window as { floorplan3dTesting?: boolean }).floorplan3dTesting
     const hass = () => pretended ?? this.#hass!
     const [data, rooms, wicket] = [createData(hass, config, demo), createRooms(hass, config, !!draft), createWicket(hass, config)]
     const frame: HTMLIFrameElement & { houseHost?: HouseHost } = document.createElement("iframe")
     frame.title = "FloorPlan3D"
-    frame.houseHost = { house: this.#house, draft, config: { festive: config.festive, testing: !!draft || demoPage || !!house.entities?.show_conditions, fps: demoPage || !!house.entities?.show_fps, demo, bell: { volume: this.#config.doorbell_volume, from: this.#config.doorbell_quiet_from, to: this.#config.doorbell_quiet_to } }, get: data.get, rooms: rooms.list, menus: () => rooms.menu(), buttons: () => rooms.buttons(), doors: rooms.doors, drivewayGate: rooms.drivewayGate, presence: rooms.presence, household: createHousehold(hass, config), cameras: () => listCameras(hass(), config), showCamera: (id, box) => this.#player.show(demo ? undefined : cameraEntity(config, id), box), bell: this.#bell, wicket: wicket.view, calendar: createCalendar(hass, config), travel: createPast(hass, config), traffic: createTraffic(hass, config), tablet: () => readTablet(hass(), config), showPerson: (who) => this.#showMore(config.household?.[who]), showMore: (id) => { if (roomEntities(config).includes(id)) this.#showMore(id) }, act: (command) => (command.do === "wicket" ? wicket.open() : rooms.act(command)), active: () => this.#screen.awake() }
+    frame.houseHost = { house: this.#house, draft, config: { festive: config.festive, testing: !!draft || demoPage || !!house.entities?.show_conditions, fps: demoPage || !!house.entities?.show_fps, rooms3d: !!house.entities?.rooms_3d, demo, bell: { volume: this.#config.doorbell_volume, from: this.#config.doorbell_quiet_from, to: this.#config.doorbell_quiet_to } }, get: data.get, rooms: rooms.list, menus: () => rooms.menu(), buttons: () => rooms.buttons(), doors: rooms.doors, drivewayGate: rooms.drivewayGate, gates: rooms.gates, presence: rooms.presence, household: createHousehold(hass, config), cameras: () => listCameras(hass(), config), showCamera: (id, box) => this.#player.show(demo ? undefined : cameraEntity(config, id), box), bell: this.#bell, wicket: wicket.view, calendar: createCalendar(hass, config), travel: createPast(hass, config), traffic: createTraffic(hass, config), tablet: () => readTablet(hass(), config), showPerson: (who) => this.#showMore(config.household?.[who]), showMore: (id) => { if (roomEntities(config).includes(id)) this.#showMore(id) }, act: (command) => (command.do === "wicket" ? wicket.open() : rooms.act(command)), active: () => this.#screen.awake() }
     frame.src = HOUSE
     frame.style.cssText = "display:block;width:100%;border:0;background:#030712"
     this.style.cssText = "display:block;position:relative;isolation:isolate"
@@ -189,8 +199,9 @@ class FloorPlan3dCard extends HTMLElement {
   }
 }
 let settle: ReturnType<typeof setTimeout> | undefined
-watchHouse(() => {
+watchHouse((files) => {
   stale = true
+  installed = files
   clearTimeout(settle)
   settle = setTimeout(() => shown.forEach((one) => one.refresh()), SETTLE_MS)
 })

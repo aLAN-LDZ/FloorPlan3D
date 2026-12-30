@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto"
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { basename, extname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Plugin } from "vite"
 import { FRONTEND } from "../tools/house-plugin"
+import { keepCopy } from "./backups"
+import { isAhead } from "../src/utils/house-scene/house/upgrade"
 
 const APP_FILES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".wav": "audio/wav" }
 
@@ -29,13 +32,13 @@ function write(path: string, value: unknown) {
   writeFileSync(`${path}.tmp`, `${pretty(value)}\n`)
   renameSync(`${path}.tmp`, path)
 }
-const stamp = () => (existsSync(at("house.json")) ? createHash("sha1").update(readFileSync(at("house.json"))).digest("hex") : "")
-function backup() {
-  if (!existsSync(at("house.json"))) return
-  const folder = at("backup", new Date().toISOString().slice(0, 19).replaceAll(":", "-"))
-  mkdirSync(folder, { recursive: true })
-  for (const name of ["house.json", "creator.json"]) if (existsSync(at(name))) copyFileSync(at(name), join(folder, name))
+function tags() {
+  try {
+    return execFileSync("git", ["tag"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter((one) => /^\d+\.\d+\.\d+(-beta\.\d+)?$/.test(one))
+  } catch { return [] }
 }
+const version: string = tags().reduce((last, one) => (isAhead({ app: one }, last) ? one : last), json(resolve(root, "custom_components/floorplan3d/manifest.json")).version)
+const stamp = () => (existsSync(at("house.json")) ? createHash("sha1").update(readFileSync(at("house.json"))).digest("hex") : "")
 function items() {
   const all: Record<string, unknown> = existsSync(at("house.json")) ? { ...json(at("house.json")).library } : {}
   for (const shelf of [join(root, "library"), at("library")]) {
@@ -57,13 +60,12 @@ const read = (request: IncomingMessage, limit: number) => new Promise<Buffer>((r
 })
 
 export function creatorServer(): Plugin {
-  let saved = false
   async function answer(request: IncomingMessage, response: ServerResponse) {
     const send = (value: unknown) => { response.setHeader("content-type", "application/json"); response.end(JSON.stringify(value)) }
     const [path, method] = [request.url!.split("?")[0]!, request.method]
     if (method === "GET" && path === "/api/house") {
       const examples = Object.fromEntries(readdirSync(join(root, "examples")).filter((one) => one.endsWith(".json")).map((one) => [basename(one, ".json"), json(join(root, "examples", one))]))
-      return send({ stamp: stamp(), house: existsSync(at("house.json")) ? json(at("house.json")) : null, extra: existsSync(at("creator.json")) ? json(at("creator.json")) : null, library: items(), examples })
+      return send({ app: version, stamp: stamp(), house: existsSync(at("house.json")) ? json(at("house.json")) : null, extra: existsSync(at("creator.json")) ? json(at("creator.json")) : null, library: items(), examples })
     }
     if (method === "GET" && path === "/api/stamp") return send({ stamp: stamp() })
     if (method === "GET" && path.startsWith("/api/plan/")) {
@@ -78,16 +80,16 @@ export function creatorServer(): Plugin {
     if (path === "/api/house" && method === "PUT") {
       const { house, extra, stamp: known } = JSON.parse((await read(request, 20e6)).toString())
       if (!Number.isInteger(house?.version) || !Array.isArray(house.levels)) throw new Error("To nie jest dom / Not a house")
-      const before = existsSync(at("house.json")) ? json(at("house.json")).version : house.version
-      if (before > house.version) throw new Error("Dom zapisała nowsza wersja, odśwież stronę / The house was saved by a newer version, reload the page")
+      const old = existsSync(at("house.json")) ? json(at("house.json")) : null
+      if (old?.version > house.version) throw new Error("Dom zapisała nowsza wersja, odśwież stronę / The house was saved by a newer version, reload the page")
+      for (const one of [old, house]) if (isAhead(one, version)) throw new Error(`Dom zapisała wersja ${one.app}, a uruchomiona jest starsza: ${version}. Zaktualizuj FloorPlan3D / The house was saved by version ${one.app}, but an older one is running: ${version}. Update FloorPlan3D`)
       if (stamp() !== (known ?? "")) { response.statusCode = 409; return response.end("Plik domu zmienił się poza tym oknem, odśwież stronę / The house file changed outside this window, reload the page") }
-      if (!saved || before !== house.version) backup()
-      saved = true
-      write(at("house.json"), house)
+      keepCopy(mine, version, { format: house.version })
+      write(at("house.json"), { ...house, app: version })
       write(at("creator.json"), extra)
       return send({ stamp: stamp() })
     }
-    if (path === "/api/backup" && method === "POST") { backup(); saved = true; return send({ stamp: stamp() }) }
+    if (path === "/api/backup" && method === "POST") { keepCopy(mine, version, { force: true }); return send({ stamp: stamp() }) }
     if (path === "/api/plan" && method === "POST") {
       const end = IMAGES[request.headers["content-type"] ?? ""]
       if (!end) throw new Error("JPG, PNG, WebP")

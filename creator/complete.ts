@@ -1,5 +1,9 @@
 import { copiesOf } from "../src/utils/house-scene/house/parts"
 import type { DeviceId, House, Rect, RoomSpec } from "../src/utils/house-scene/house/format"
+import { groundsOf } from "../src/utils/house-scene/house/grounds"
+import { cornersOf, inGarage } from "../src/utils/house-scene/house/garages"
+import { crosses } from "../src/utils/house-scene/house/land"
+import { frontOfGarage, plotOf, plotProblem } from "../src/utils/house-scene/house/plot"
 import { stands } from "../src/utils/house-scene/house/outline"
 import { closed, areaOf, around, axisOf, openingRect, overlap, rectOf } from "./model"
 
@@ -38,7 +42,7 @@ export function complete(source: House, moved: Kept[] = []): House {
   }
   const [cx, wide] = [(box[0] + box[1]) / 2, box[1] - box[0]]
   const garage = spot("garage")
-  if (!house.outside.driveway && garage?.axis === "x") {
+  if (!house.outside.driveway && !house.outside.drawn?.includes("driveway") && garage?.axis === "x" && !frontOfGarage(house)) {
     const [x0, x1, , z] = garage.rect
     const more = Math.max(380 - (x1 - x0), 70)
     const toRight = doorX < x0
@@ -50,10 +54,10 @@ export function complete(source: House, moved: Kept[] = []): House {
   house.outside = {
     ...house.outside, patio, step: [doorX - 60, doorX + 60, front + 300, front + 350], lights,
     buttons: { przed_domem: [doorX, 300, front + 150], lampki_ogrodowe: [doorX + 150, 105, front + 640], taras: [cx, 280, box[2] - 40] },
-    cameras: house.outside.cameras ?? [
+    cameras: house.outside.cameras ?? (house.kind === "apartment" ? [] : [
       { id: "wjazd", name: "Wjazd", label: "Wjazd", at: [box[0] + 30, ceiling - 20, box[3] + 12], look: [box[0] + 200, box[3] + 900], button: [box[0] - 15, ceiling - 20, box[3] + 45] },
       { id: "ogrod", name: "Ogród", label: "Ogród 360°", at: [box[1] - 40, ceiling - 20, box[2] - 12], button: [box[1] - 40, ceiling, box[2] - 45] },
-    ],
+    ]),
   }
   if (house.number) house.number.at = numberAt(house)
 
@@ -117,7 +121,8 @@ export function problemsOf(house: House): { key: string; name?: string }[] {
   const box = around(ground.walls.map(rectOf))
   const doors = ground.openings.filter((one, i, all) => one.kind === "garage" || (one.kind === "entry" && all.findIndex(({ kind }) => kind === "entry") === i))
   if (!doors.some(({ kind }) => kind === "entry")) out.push({ key: "problem.noEntry" })
-  for (const one of doors) {
+  if (house.kind !== "apartment" && (house.garage === "built" || house.garage === "both") && !doors.some(({ kind }) => kind === "garage")) out.push({ key: "problem.noGarage" })
+  for (const one of house.kind === "apartment" ? [] : doors) {
     const wall = ground.walls.find(({ id }) => id === one.wall)!
     if (axisOf(wall) !== "x" || ground.rooms.some(({ inside }) => inside.some((rect) => rect[2] > wall.from[1] && overlap(rect, [...openingRect(one, wall).slice(0, 2), wall.from[1], box[3]] as unknown as Rect)))) out.push({ key: one.kind === "entry" ? "problem.entrySide" : "problem.garageSide" })
   }
@@ -126,5 +131,18 @@ export function problemsOf(house: House): { key: string; name?: string }[] {
     if (level.openings.some((other) => other !== one && other.id > one.id && other.wall === one.wall && overlap(openingRect(one, wall), openingRect(other, wall)))) out.push({ key: "problem.openingsOverlap" })
   }
   if (upper && stands(upper) && !house.stairs) out.push({ key: "problem.noStairs" })
+  if (house.kind !== "apartment" && (house.garage === "free" || house.garage === "both") && !house.outside.garages?.length) out.push({ key: "problem.noFreeGarage" })
+  const home = house.levels[0]!.walls.map(rectOf).map(([x0, x1, z0, z1]) => ({ at: [(x0 + x1) / 2, (z0 + z1) / 2] as const, half: [(x1 - x0) / 2, (z1 - z0) / 2] as const }))
+  if (house.outside.garages?.some((one) => cornersOf(one).some(([x, z]) => ground.rooms.some(({ inside }) => inside.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1))) || home.some(({ at, half }) => [[-1, -1], [-1, 1], [1, -1], [1, 1]].some(([a, b]) => inGarage(one, [at[0] + a! * half[0], at[1] + b! * half[1]]))))) out.push({ key: "problem.garageHouse" })
+  if (house.outside.paving?.some(({ ring }) => crosses(ring))) out.push({ key: "problem.pavingCross" })
+  const bad = plotProblem(house)
+  if (bad) out.push({ key: { few: "problem.plotFew", cross: "problem.plotCross", house: "problem.plotHouse" }[bad] })
+  const { land, wx, wz } = plotOf(house)
+  if (land) {
+    const { gates, farExit } = groundsOf(house)
+    if (!land.frontAt(farExit) || gates.some(({ from, to }) => !land.frontAt(from) || !land.frontAt(to))) out.push({ key: "problem.plotGate" })
+    const spots = [...(house.items ?? []).filter(({ room }) => !room).map(({ at }) => at), ...Object.values(house.outside.places ?? {}), ...(house.outside.garages ?? []).flatMap(cornersOf)]
+    if (spots.some(([x, z]) => !land.within(wx(x), wz(z)))) out.push({ key: "problem.plotThings" })
+  }
   return out
 }

@@ -22,6 +22,8 @@ export const DEMO_CONFIG: ScreenConfig & OldSettings = {
     lazienka_gora: ["light.demo_lazienka_gora"], hol_gora: ["light.demo_hol_gora"],
   },
 }
+const { car_power, car_plugged, heat_pump_power, septic_level, garage_door, driveway_gate, cameras, doorbell_camera, wicket, wicket_control, pv_power, battery_power, battery_soc, ...FLAT } = DEMO_CONFIG
+export const APARTMENT_DEMO: ScreenConfig & OldSettings = { ...FLAT, lights: { lazienka: "switch.demo_lazienka" } }
 export function demoPicture(name: string, round = false) {
   const [w, h] = round ? [900, 900] : [1280, 720]
   const view = round

@@ -6,10 +6,11 @@ import { copiesOf, piecesOf, terracesOf } from "../house/parts"
 import { overOf, roofOf, underOf } from "../house/roofs"
 import { kitchenOf } from "../house/kitchen"
 import { laidOf, PANEL } from "../house/panels"
-import { CM, DOOR_X, originOf, plotOf } from "../house/plot"
+import { CM, DOOR_X, originOf, OUTDOOR, plotOf } from "../house/plot"
 import type { ButtonSpec, DeviceId, FlatSpec, FloorKind, House, OpeningSpec, Point, Rect, RoomKind, RoomSpec, Skin, SolarSpec, WallSpec, YardZone } from "../house/format"
 
 export const HOUSE = data as unknown as House
+export const APARTMENT = HOUSE.kind === "apartment"
 export type { FloorKind, Rect, RoomKind, Skin, YardZone }
 export type Range = readonly [from: number, to: number]
 export type Level = "ground" | "upper"
@@ -196,9 +197,10 @@ export const SOLAR: SolarSpec[] = HOUSE.solar ?? []
 export const FIELDS = laidOf({ ...HOUSE, roofs: drawnRoofs }, AREA.upper)
 export const PANELLED = SOLAR.length + FIELDS.length > 0
 const LISTED = HOUSE.devices
-export const placed = (id: DeviceId) => !LISTED || LISTED.includes(id)
-export const panelsShow = (wired: unknown) => PANELLED && (!!LISTED || !!wired)
-export const shows = (id: DeviceId, wired: unknown) => (LISTED ? LISTED.includes(id) : !!wired)
+const fits = (id: DeviceId) => !APARTMENT || !OUTDOOR.includes(id)
+export const placed = (id: DeviceId) => fits(id) && (!LISTED || LISTED.includes(id))
+export const panelsShow = (wired: unknown) => PANELLED && !APARTMENT && (!!LISTED || !!wired)
+export const shows = (id: DeviceId, wired: unknown) => fits(id) && (LISTED ? LISTED.includes(id) : !!wired)
 export const PARTS = piecesOf(HOUSE, AREA.upper)
 export const DETAILS = [...(HOUSE.details ?? []), ...PARTS]
 export const FOOTPRINT: Rect[] = (levelOf("ground")?.rooms ?? []).flatMap(({ inside }) => inside.map(([x0, x1, z0, z1]): Rect => [Math.max(x0 - 44, WALLS_BOX[0]), Math.min(x1 + 44, WALLS_BOX[1]), Math.max(z0 - 44, WALLS_BOX[2]), Math.min(z1 + 44, WALLS_BOX[3])]))
@@ -213,6 +215,7 @@ export const ENTRY_LEAF = ENTRY ? leafOf(ENTRY) : 0
 export const PLOT = plotOf(HOUSE)
 export const GROUNDS = groundsOf(HOUSE)
 export const { wx, wz } = PLOT
+export const LAND = PLOT.land
 const originZ = originOf(HOUSE)[1]
 export const wy = (high: number) => (high - H.terrain) * CM
 export const planAt = (x: number, z: number) => [(x - wx(0)) / CM, (z - wz(0)) / CM] as const

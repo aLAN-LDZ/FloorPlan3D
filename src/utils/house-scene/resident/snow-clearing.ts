@@ -1,10 +1,12 @@
 import * as THREE from "three"
-import { GROUNDS } from "../building/plan"
-import { DRIVE_START, DRIVEWAY, HOUSE_X, edgeZ } from "../constants"
+import { GARAGE_DOOR, GROUNDS, HOUSE, planAt, roomOf, wx } from "../building/plan"
+import { DRIVE_START, DRIVEWAY, HOUSE_X, LANED, edgeZ } from "../constants"
 import { box, mat, mesh, type Stage } from "../stage"
 import type { Chore } from "../types"
 import type { Plants } from "../world/plants"
 import type { SeasonLook } from "../world/season"
+import { besideStrip } from "../house/paving"
+import { layPaving, triangulate } from "../world/paving"
 import { shaftPoint, turnTo, type Outing, type Spot } from "./moves"
 import type { Person } from "./person"
 import type { YardMemory } from "./yard"
@@ -25,16 +27,19 @@ export const DRIVE_X = GROUNDS.own.drive ? [0.14, 0.378, 0.616, 0.854].map((shar
 export const DRIVE_END = GROUNDS.own.drive ? DRIVE_X.map((x) => edgeZ(x) - 0.83) : [5.25, 5.6, 5.85, 6.05]
 const DRIVE_FROM = DRIVE_START + 0.02
 const DRIVE_FREE = DRIVE_START + 2.76
-export const PLOWABLE = !GROUNDS.own.drive || (WIDE > 2.7 && Math.min(...DRIVE_END) > DRIVE_FREE + 1.4)
-export const SHOVELABLE = !GROUNDS.last && GROUNDS.exit === HOUSE_X
+const ASIDE = 0.18
+const [DOOR_FROM, DOOR_TO] = GARAGE_DOOR?.axis === "x" ? [wx(GARAGE_DOOR.from) + ASIDE, wx(GARAGE_DOOR.to) - ASIDE] : [-Infinity, Infinity]
+export const PARKED: Spot = GROUNDS.own.drive ? [THREE.MathUtils.clamp(DRIVEWAY[0] + 0.39, DOOR_FROM, DOOR_TO), DRIVE_START - 1.09] : [-4.18, -0.35]
+const [PARKED_X, PARKED_Z] = planAt(...PARKED)
+export const STORED = HOUSE.garage !== "none" && HOUSE.garage !== "free" && !!GARAGE_DOOR?.between.some((id) => roomOf(id)?.inside.some(([x0, x1, z0, z1]) => PARKED_X > x0 && PARKED_X < x1 && PARKED_Z > z0 && PARKED_Z < z1))
+export const PLOWABLE = STORED && LANED && (!GROUNDS.own.drive || (WIDE > 2.7 && Math.min(...DRIVE_END) > DRIVE_FREE + 1.4))
+export const SHOVELABLE = GROUNDS.trail && GROUNDS.exit === HOUSE_X
 
 export const covered = ({ left, depth }: SnowCover) => depth > 0.95 && Math.max(...left) > 0.3
 
 export const TOSS_SECONDS = 2.7
 
 const BLOWER_REACH = 0.55
-export const PARKED: Spot = GROUNDS.own.drive ? [DRIVEWAY[0] + 0.39, DRIVE_START - 1.09] : [-4.18, -0.35]
-
 const BANK_X = DRIVEWAY[0] - 0.38
 
 const SHOVEL_POSES = {
@@ -52,12 +57,13 @@ const RELEASE = 1.48
 export type SnowClearing = ReturnType<typeof createSnowClearing>
 export function createSnowClearing(stage: Stage, parts: { yard: YardMemory; season: SeasonLook; plants: Plants; person: Person }) {
   const { world, options } = stage
+  const { rimZ, shown } = stage.spread
   const { doneAt } = parts.yard
   const { snowMaterial, snowy } = parts.season
   const { barkMaterial } = parts.plants
   const { person, torso, legs, arms, reachFor } = parts.person
 
-  const plowing = { bankSize: snowy && doneAt.plow ? 1 : 0, blowing: 0 }
+  const plowing = { bankSize: snowy && PLOWABLE && doneAt.plow ? 1 : 0, blowing: 0 }
   const swing = new THREE.Group()
   person.add(swing)
   const shovel = new THREE.Group()
@@ -127,7 +133,11 @@ export function createSnowClearing(stage: Stage, parts: { yard: YardMemory; seas
   const pathSnow = snowCover("shovel", [HOUSE_X - 0.5, HOUSE_X + 0.5], PATH_FROM, [true, false])
   const driveSnow = snowCover("plow", DRIVEWAY, DRIVE_FREE, DRIVE_X.map((_, i) => i % 2 === 0))
   const carSnow = createStrip(...DRIVEWAY, { left: true, right: true })
-  const covers = SHOVELABLE ? [pathSnow, driveSnow] : [driveSnow]
+  const covers = [...(SHOVELABLE ? [pathSnow] : []), ...(LANED ? [driveSnow] : [])]
+  const SELF_MELTING = 6 * 3_600_000
+  const lyingSince = options.yard?.snowedAt
+  const lying = snowy ? LANED ? 1 : lyingSince ? 1 - THREE.MathUtils.smoothstep(Date.now() - lyingSince, SELF_MELTING / 2, SELF_MELTING * 2) : 1 : 0
+  const pavingSnow = snowy && GROUNDS.surfaces.length ? layPaving(stage, GROUNDS.surfaces.flatMap((one) => (GROUNDS.lane ? besideStrip(one, [...DRIVEWAY, DRIVE_FROM], triangulate) : [one])), snowMaterial, 0.05, SNOW_HEIGHT) : null
   for (const cover of covers) {
     const clearedAt = doneAt[cover.chore]
     if (!snowy || !clearedAt) continue
@@ -168,20 +178,25 @@ export function createSnowClearing(stage: Stage, parts: { yard: YardMemory; seas
     for (const { lanes, left, depth, from } of covers) {
       lanes.forEach(({ strip, outward }, i) => {
         const share = left[i]!
-        const cut = (x: number) => THREE.MathUtils.lerp(from, edgeZ(x), outward ? 1 - share : share)
-        if (outward) strip.lay(cut, edgeZ, depth)
+        const cut = (x: number) => THREE.MathUtils.lerp(from, rimZ(x), outward ? 1 - share : share)
+        if (outward) strip.lay(cut, rimZ, depth)
         else strip.lay(() => from, cut, depth)
       })
     }
     const driveLeft = driveSnow.left.reduce((sum, one) => sum + one, 0) / driveSnow.left.length
-    carSnow.lay(() => DRIVE_FROM, () => DRIVE_FREE + 2 * SLOPE * driveSnow.depth, driveSnow.depth * driveLeft)
+    if (pavingSnow) {
+      const left = LANED ? driveSnow.depth * driveLeft : lying
+      pavingSnow.visible = left > 0.02
+      pavingSnow.scale.y = Math.max(left, 0.001)
+    }
+    if (LANED) carSnow.lay(() => DRIVE_FROM, () => DRIVE_FREE + 2 * SLOPE * driveSnow.depth, driveSnow.depth * driveLeft)
     driveBank.forEach((pile, i) => {
-      const size = plowing.bankSize * (1 - (i % 2) * 0.2)
+      const size = plowing.bankSize * (1 - (i % 2) * 0.2) * shown(pile.position.x, pile.position.z)
       pile.visible = size > 0.01
       if (pile.visible) pile.scale.set(0.24 * size, 0.2 * size, 0.42 * size)
     })
     piles.forEach((pile, i) => {
-      const size = pileSize[i]!
+      const size = pileSize[i]! * shown(pile.position.x, pile.position.z)
       pile.visible = size > 0.01
       if (pile.visible) pile.scale.set(0.16 * size, 0.12 * size, 0.29 * size)
     })

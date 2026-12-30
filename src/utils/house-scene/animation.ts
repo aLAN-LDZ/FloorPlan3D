@@ -2,14 +2,15 @@ import * as THREE from "three"
 import type { Festive } from "./building/festive-lights"
 import type { Cut } from "./building/cut"
 import type { DrivewayGate } from "./building/driveway-gate"
+import type { Garages } from "./building/garages"
 import type { Bins } from "./building/bins"
 import type { Wicket } from "./building/wicket"
 import type { Rooms } from "./building/rooms"
 import { CHIMNEY, type Home } from "./building/home"
 import type { Lamps } from "./building/lamps"
 import { GLASS_DAY, GLASS_NIGHT, WINDOW_SKY, WINDOW_WARM, type Windows } from "./building/windows"
-import { ENTRY, PASSAGE, POWER_ID, groundAt } from "./building/plan"
-import { BASE_YAW, HOUSE_X, IDLE_W, ISLAND_Z, WORLD_SCALE } from "./constants"
+import { APARTMENT, ENTRY, PASSAGE, POWER_ID, groundAt } from "./building/plan"
+import { BASE_YAW, HOUSE_X, IDLE_W } from "./constants"
 import type { Controls } from "./controls"
 import type { Battery } from "./devices/battery"
 import type { PowerBox } from "./devices/power-box"
@@ -64,14 +65,14 @@ export function createAnimation(
   stage: Stage,
   parts: {
     lawn: Lawn; plants: Plants; windows: Windows; leaves: Leaves; home: Home; cut: Cut; rooms: Rooms; car: Car;
-    heatPump: HeatPump; defrost: Defrost; septic: Septic; water: Water; weatherStation: WeatherStation; drivewayGate: DrivewayGate; wicket: Wicket; bins: Bins; lamps: Lamps; festive: Festive; person: Person; household: HouseholdMoves; campfire: Campfire; birds: Birds;
+    heatPump: HeatPump; defrost: Defrost; septic: Septic; water: Water; weatherStation: WeatherStation; drivewayGate: DrivewayGate; garages: Garages; wicket: Wicket; bins: Bins; lamps: Lamps; festive: Festive; person: Person; household: HouseholdMoves; campfire: Campfire; birds: Birds;
     chores: Chores; mist: Mist; inverter: Inverter; gateway: Gateway; battery: Battery; powerBox: PowerBox; cables: Cables;
     dayBars: DayBars; sun: Sun; rainfall: Rainfall; moon: Moon; horizon: Horizon; fireworks: Fireworks; timeline: Timeline; heaven: Heaven;
     controls: Controls
     residents: readonly THREE.Object3D[]
   },
 ) {
-  const { shared, options, sunLight, moonLight, fill, scene, ambient, world } = stage
+  const { shared, options, sunLight, moonLight, fitShadows, fill, scene, ambient, world, spread } = stage
   const { wind: grassClock, thinGrass } = parts.lawn
   const { wind, blow } = createWind()
   const { trees } = parts.plants
@@ -86,7 +87,8 @@ export function createAnimation(
   const { showWater } = parts.water
   const { warnSeptic } = parts.septic
   const { station, blowStation } = parts.weatherStation
-  const { moveDrivewayGate, gateParts, gateAt } = parts.drivewayGate
+  const { moveGarages, doorsLook, doorParts } = parts.garages
+  const { moveDrivewayGate, gateParts, gatesLook } = parts.drivewayGate
   const { moveWicket, leaf, wicketAt } = parts.wicket
   const { moveBins, binsLook } = parts.bins
   const { lightYard } = parts.lamps
@@ -112,9 +114,9 @@ export function createAnimation(
   const { fire, boom } = parts.fireworks
   const { progress } = parts.timeline
   const { heaven } = parts
-  const { view, inside } = parts.controls
+  const { view, inside, aimCamera: resizeHalos } = parts.controls
 
-  const { keepShadows, disposeShadows } = createShadows(stage, [...parts.residents, door, passage, garageDoor, ...gateParts, leaf])
+  const { keepShadows, disposeShadows } = createShadows(stage, [...parts.residents, door, passage, garageDoor, ...gateParts, ...doorParts, leaf])
   const garage = { open: 0, fresh: true }
   let lastTime = 0
   let before: typeof shared.state.past
@@ -122,6 +124,12 @@ export function createAnimation(
   function apply(time: number) {
     const p = progress
     const dt = Math.min(Math.max(time - lastTime, 0), 0.1)
+    const moving = spread.move(dt)
+    const spreading = spread.look(view.zoom) || moving
+    if (spreading) {
+      resizeHalos()
+      fitShadows()
+    }
     blow(shared.state, dt)
     lastTime = time
     const { past } = shared.state
@@ -132,7 +140,7 @@ export function createAnimation(
     const { clamp, lerp, smoothstep } = THREE.MathUtils
     const cover = smoothstep(p.clouds, 0.35, 1)
     const skyIn = smoothstep(shared.intro, 0.74, 0.96)
-    const arriving = household.anyoneHome()
+    const arriving = !APARTMENT && household.anyoneHome()
     const open = arriving ? smoothstep(p.lit, 0.4, 0.54) - smoothstep(p.lit, 0.86, 1) : 0
     lightInterior(p.sun, shared.indoors)
     lightRooms(dt)
@@ -143,8 +151,8 @@ export function createAnimation(
 
     const walked = clamp(p.lit / 0.72, 0, 1)
     person.visible = arriving && p.lit > 0 && walked < 1
-    let doorway = household.moveHousehold(dt, leap)
-    if (past && !leap) for (let i = 1; i < PAST_PACE.people; i++) doorway = household.moveHousehold(dt)
+    let doorway = APARTMENT ? 0 : household.moveHousehold(dt, leap)
+    if (!APARTMENT && past && !leap) for (let i = 1; i < PAST_PACE.people; i++) doorway = household.moveHousehold(dt)
     if (person.visible) {
       const z = lerp(4.3, 0.2, walked)
       wear(resident.who = household.adultsInside()[0] ?? WORKERS[0]!.id)
@@ -153,7 +161,7 @@ export function createAnimation(
       person.scale.setScalar(clamp(walked * 12, 0.01, 1))
       walkPose((4.3 - z) * 8.5, 1)
     }
-    const ajar = Math.max(open, doorway, chores(dt))
+    const ajar = APARTMENT ? 0 : Math.max(open, doorway, chores(dt))
     const doorsMoving = moveDoors(dt)
     roomLight.openDoors(lightThrough)
     door.rotation.y = -Math.max(ajar, doorOpen(ENTRY?.id ?? "")) * 1.75
@@ -216,7 +224,8 @@ export function createAnimation(
       garage.fresh = false
     }
     moveGarageDoor(Math.max(gate ? garage.open : 0, smoothstep(resident.garageOpen, 0, 1)))
-    moveDrivewayGate(time, gateDt, household.driving(), leap)
+    moveDrivewayGate(time, gateDt, household.drivingBy, leap)
+    moveGarages(gateDt, household.usingGarage, leap)
     moveWicket(past ? dt * PAST_PACE.people : dt, household.arrivingOnFoot(), leap)
     moveBins(dt)
     setScale(wallbox, pop(p.car))
@@ -324,9 +333,11 @@ export function createAnimation(
       tree.rotation.z = -wind.x * lean
     })
     world.position.y = Math.sin(shared.sway * 0.8) * 0.07 * shared.swing
-    world.rotation.y = BASE_YAW + shared.yaw + Math.sin(shared.sway * 0.25) * 0.22 * shared.swing / view.zoom * outdoors
-    world.position.x = -Math.sin(world.rotation.y) * ISLAND_Z * WORLD_SCALE
-    world.position.z = -Math.cos(world.rotation.y) * ISLAND_Z * WORLD_SCALE
+    world.rotation.y = BASE_YAW + shared.yaw + Math.sin(shared.sway * 0.25) * 0.22 * shared.swing / Math.max(view.zoom, 1) * outdoors
+    const [middleX, middleZ] = spread.centre()
+    const [turnSin, turnCos, size] = [Math.sin(world.rotation.y), Math.cos(world.rotation.y), world.scale.x]
+    world.position.x = -(turnSin * middleZ + turnCos * middleX) * size
+    world.position.z = -(turnCos * middleZ - turnSin * middleX) * size
     const cutting = moveCut(dt)
     showPresence(time, dt)
     showHeat(dt)
@@ -345,9 +356,9 @@ export function createAnimation(
     thinGrass(shared.indoors)
     castInside(shared.state.view !== undefined && shared.state.view !== "outside" || cutting || shared.indoors > 0)
     keepShadows(dt, {
-      force: shared.intro < 1 || cutting || doorsMoving,
-      busy: shared.doing !== null || person.visible || household.members.some(({ rig }) => rig.person.visible),
-      moving: door.rotation.y + passage.rotation.y * 10 + garageAt() * 100 + gateAt() * 1000 + wicketAt() * 10_000,
+      force: shared.intro < 1 || cutting || doorsMoving || spreading,
+      busy: !APARTMENT && (shared.doing !== null || person.visible || household.members.some(({ rig }) => rig.person.visible)),
+      moving: door.rotation.y + passage.rotation.y * 10 + garageAt() * 100 + gatesLook() * 1000 + doorsLook() * 100_000 + wicketAt() * 10_000,
       still: Object.entries(p).reduce((sum, [key, one], i) => (SKY_ONLY.has(key) ? sum : sum + one * (i + 1)), (shared.state.car ? 0.5 : 0) + gone.sedan * 100 + gone.suv * 1000 + binsLook()),
     })
   }

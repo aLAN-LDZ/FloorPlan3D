@@ -3,6 +3,7 @@ import { MeshSurfaceSampler } from "three/addons/math/MeshSurfaceSampler.js"
 import type { Festive } from "./building/festive-lights"
 import type { Cut } from "./building/cut"
 import type { Home } from "./building/home"
+import { APARTMENT } from "./building/plan"
 import { INTRO_SECONDS, ISLAND_RADIUS, ISLAND_Z, LOGO_SHARE } from "./constants"
 import { MOON_SIZE, type Moon } from "./sky/moon-and-stars"
 import type { Stage } from "./stage"
@@ -71,7 +72,7 @@ export function createIntro(stage: Stage, parts: { lawn: Lawn; home: Home; cut: 
 
     return (position: THREE.Vector3, color: THREE.Color) => {
       const roll = Math.random()
-      if (roll < 0.5) {
+      if (APARTMENT || roll < 0.5) {
         const pick = Math.random() * total
         const surface = surfaces.find((one) => pick <= one.until)!
         surface.sampler.sample(position)
@@ -91,7 +92,7 @@ export function createIntro(stage: Stage, parts: { lawn: Lawn; home: Home; cut: 
     }
   }
 
-  async function buildMorph() {
+  async function buildMorph(zoom: number) {
     const image = new Image()
     image.src = "/logo.png"
     await image.decode()
@@ -108,8 +109,8 @@ export function createIntro(stage: Stage, parts: { lawn: Lawn; home: Home; cut: 
     const toColor: number[] = []
     const drift: number[] = []
     const delay: number[] = []
-    const moonSeen = moon.visible && !shared.state.sun
-    const side = LOGO_SHARE * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * LOGO_DISTANCE
+    const moonSeen = !APARTMENT && moon.visible && !shared.state.sun
+    const side = LOGO_SHARE * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * LOGO_DISTANCE / zoom
     const sample = targetSampler()
     const point = new THREE.Vector3()
     const color = new THREE.Color()
@@ -206,5 +207,5 @@ export function createIntro(stage: Stage, parts: { lawn: Lawn; home: Home; cut: 
     if (shared.intro === 1) removeMorph()
   }
 
-  return { stepIntro, morphUniforms, LOGO_GRID, buildMorph, particles }
+  return { clip, stepIntro, morphUniforms, LOGO_GRID, buildMorph, particles }
 }

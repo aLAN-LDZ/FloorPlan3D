@@ -25,7 +25,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     await hass.http.async_register_static_paths(
         [StaticPathConfig(base, str(FRONTEND), True)]
     )
-    hass.data[DOMAIN] = HouseStore(hass, Path(hass.config.path(DOMAIN)), FRONTEND)
+    hass.data[DOMAIN] = HouseStore(
+        hass, Path(hass.config.path(DOMAIN)), FRONTEND, str(version)
+    )
+    await hass.data[DOMAIN].async_keep_old()
     hass.data[f"{DOMAIN}_base"] = base
     async_register(hass)
     return True

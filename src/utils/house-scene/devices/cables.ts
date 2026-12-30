@@ -4,6 +4,7 @@ import { EQUIPMENT, FLOW, IDLE_W, POWER_BOX, WALLBOX, WALL_X } from "../constant
 import { mat, mesh, type Stage } from "../stage"
 import { WATER_PATH } from "./water"
 import type { Car } from "./car"
+import { besidePort, freeRoute, REARRANGED, walkTo } from "./ways"
 
 type Point = [x: number, y: number, z: number]
 
@@ -96,7 +97,11 @@ export function createCables(stage: Stage, parts: { car: Car }) {
   const homeCable = toGround(1, FLOW.home, false)
   const gridCable = toGround(-1, FLOW.grid, true)
   const { plug } = parts.car
-  const plugCable = cable(new THREE.CatmullRomCurve3([
+  const lying = (): THREE.Vector3[] => {
+    const [from, to] = [[WALLBOX.x - 0.02, WALLBOX.z + 0.45], besidePort([plug.x, plug.z], 0.2)] as const
+    return [...walkTo(to, from).map(([x, z]) => new THREE.Vector3(x, 0.09, z)), plug.clone()]
+  }
+  const plugCable = cable(new THREE.CatmullRomCurve3(freeRoute("suv") && REARRANGED ? [new THREE.Vector3(WALLBOX.x, 0.76, WALLBOX.z + 0.09), new THREE.Vector3(WALLBOX.x - 0.03, 0.16, WALLBOX.z + 0.31), ...lying()] : [
     new THREE.Vector3(WALLBOX.x, 0.76, WALLBOX.z + 0.09), new THREE.Vector3(WALLBOX.x - 0.03, 0.16, WALLBOX.z + 0.31), new THREE.Vector3(WALLBOX.x - 0.02, 0.08, 1.7),
     new THREE.Vector3(plug.x + 0.2, 0.12, plug.z - 0.15), plug.clone().setX(plug.x + 0.02),
   ]), FLOW.car, 0.022)

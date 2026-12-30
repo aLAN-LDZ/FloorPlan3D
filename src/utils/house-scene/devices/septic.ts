@@ -1,20 +1,18 @@
 import * as THREE from "three"
 import { CM, placed } from "../building/plan"
-import { SEPTIC_X, SEPTIC_Z } from "../constants"
 import { fuse } from "../fuse"
 import { mat, mesh, type Stage } from "../stage"
 import type { SeasonLook } from "../world/season"
 
-export const SEPTIC = { x: SEPTIC_X, z: SEPTIC_Z, radius: 62 * CM, height: 30 * CM } as const
+export const SEPTIC = { radius: 62 * CM, height: 30 * CM } as const
 const LID = 33 * CM
 
 export type Septic = ReturnType<typeof createSeptic>
-export function createSeptic({ world, shared, options, texture, plasterBump }: Stage, { season }: { season: SeasonLook }) {
+export function createSeptic({ spread, shared, options, texture, plasterBump }: Stage, { season }: { season: SeasonLook }) {
   const septic = new THREE.Group()
   septic.visible = placed("septic")
-  septic.position.set(SEPTIC.x, 0, SEPTIC.z)
   septic.rotation.y = 0.5
-  world.add(septic)
+  spread.outpost("septic", septic)
   const { radius, height } = SEPTIC
 
   const concrete = mat(0xa3a29d, { roughness: 0.95, bumpMap: plasterBump, bumpScale: 3 })

@@ -3,3 +3,4 @@ node_modules/
 __pycache__/
 custom_components/floorplan3d/frontend/
 my-house/
+film/

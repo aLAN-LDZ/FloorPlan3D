@@ -3,7 +3,9 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js"
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js"
 import { WORLD_SCALE } from "./constants"
 import type { Chore, SceneOptions, SceneState } from "./types"
+import { createSpread } from "./world/spread"
 
+const SHADOWED = 7
 const GHOST_OPACITY = 0.16
 
 type MatOptions = THREE.MeshPhysicalMaterialParameters
@@ -100,6 +102,7 @@ export function createStage(canvas: HTMLCanvasElement, frame: HTMLElement, initi
   const world = new THREE.Group()
   world.scale.setScalar(WORLD_SCALE)
   scene.add(world)
+  const spread = createSpread(world, () => !!shared.state.wide && shared.intro === 1, options.reducedMotion, !!options.quick)
 
   const textures: THREE.Texture[] = []
   function texture(size: number, repeat: [number, number], draw: (g: CanvasRenderingContext2D, s: number) => void, color = true) {
@@ -192,16 +195,24 @@ export function createStage(canvas: HTMLCanvasElement, frame: HTMLElement, initi
     light.shadow.radius = 4
     light.shadow.bias = -0.0005
     light.shadow.normalBias = 0.03
-    Object.assign(light.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 30 })
+    Object.assign(light.shadow.camera, { left: -SHADOWED, right: SHADOWED, top: SHADOWED, bottom: -SHADOWED, near: 1, far: 30 })
     light.shadow.needsUpdate = true
     scene.add(light)
     return light
   }
   const sunLight = skyLight(0xffe2ad)
   const moonLight = skyLight(0x8fb0ff)
+  function fitShadows() {
+    const more = THREE.MathUtils.clamp(spread.reach() * 1.1 - SHADOWED, 0, 14) * spread.uniform.value
+    const half = SHADOWED + more
+    for (const { shadow } of [sunLight, moonLight]) {
+      Object.assign(shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1 - more, far: 30 + more })
+      shadow.camera.updateProjectionMatrix()
+    }
+  }
 
-  return {
+  return { spread,
     options, texture, world, plasterBump, woodMap, textures, seamBump, cellMap, glowTexture, glowSprite, shared, initial, scene,
-    camera, skyCamera, sunLight, moonLight, fill, ambient, frame, renderer, canvas, environment,
+    camera, skyCamera, sunLight, moonLight, fitShadows, fill, ambient, frame, renderer, canvas, environment,
   }
 }

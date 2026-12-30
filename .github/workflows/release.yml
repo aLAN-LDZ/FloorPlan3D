@@ -33,9 +33,12 @@ jobs:
       - run: npm ci
       - run: npm run build
       - id: version
-        run: echo "version=$(git tag | node tools/version.mjs)" >> "$GITHUB_OUTPUT"
-      - run: python3 -m zipfile -c floorplan3d.zip custom_components/floorplan3d/*
-      - run: gh release create "$VERSION" floorplan3d.zip --target "$GITHUB_SHA" --title "FloorPlan3D $VERSION" --generate-notes
+        run: echo "version=$(git tag | node tools/version.mjs $KIND)" >> "$GITHUB_OUTPUT"
         env:
+          KIND: ${{ github.ref != 'refs/heads/main' && 'beta' || '' }}
+      - run: python3 -m zipfile -c floorplan3d.zip custom_components/floorplan3d/*
+      - run: gh release create "$VERSION" floorplan3d.zip --target "$GITHUB_SHA" --title "FloorPlan3D $VERSION" --generate-notes $FLAGS
+        env:
+          FLAGS: ${{ github.ref != 'refs/heads/main' && '--prerelease --latest=false' || '' }}
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}

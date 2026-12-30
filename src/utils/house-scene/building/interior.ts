@@ -131,7 +131,7 @@ export function createInterior(stage: Stage, home: THREE.Object3D) {
   interior.add(trifles)
   const yard = new THREE.Group()
   stage.world.add(yard)
-  const { mirrors, fires, screens, glows, sections, touchables } = placeItems({ yard, parent: interior, trifles, surface, finishes })
+  const { mirrors, fires, screens, glows, sections, touchables } = placeItems({ patchAt: stage.spread.patchAt, yard, parent: interior, trifles, surface, finishes })
   for (const level of ["ground", "upper"] as const) solids.sections[level].push(...sections[level])
 
   function lightInterior(daylight: number, indoors = 0) {

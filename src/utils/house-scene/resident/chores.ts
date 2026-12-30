@@ -1,8 +1,10 @@
 import * as THREE from "three"
 import type { Home } from "../building/home"
-import { GROUNDS, HOUSE, groundAt } from "../building/plan"
-import { BUSHES, CAR_SIZE, CAR_X, CAR_Z, DRIVE_START, HOUSE_X, SEDAN_X, SEDAN_Z, WALLBOX, WIDER } from "../constants"
+import { GROUNDS, HOUSE, LAND, groundAt } from "../building/plan"
+import { BUSHES, CAR_SIZE, DRIVE_START, HOUSE_X, WALLBOX, WIDER } from "../constants"
 import type { Car } from "../devices/car"
+import { besidePort, CARS, freeRoute, localTo, REARRANGED, walkTo } from "../devices/ways"
+import { clearOf } from "../house/paving"
 import type { Stage } from "../stage"
 import type { Timeline } from "../timeline"
 import type { Chore } from "../types"
@@ -16,7 +18,7 @@ import { WORKERS, type HouseholdMoves } from "./household"
 import type { Mowing } from "./mowing"
 import type { Person } from "./person"
 import { LEAF_PILE, SWEEPS, type Raking } from "./raking"
-import { DRIVE_END, DRIVE_X, LANES, PARKED, PLOWABLE, SHOVELABLE, TOSS_SECONDS, covered, type SnowClearing } from "./snow-clearing"
+import { DRIVE_END, DRIVE_X, LANES, PARKED, PLOWABLE, SHOVELABLE, STORED, TOSS_SECONDS, covered, type SnowClearing } from "./snow-clearing"
 import { DRESS_STEP, HEAVE_SECONDS, PACK_SECONDS, SNOWMAN, type Snowman } from "./snowman"
 import type { Sparkler } from "./sparkler"
 import type { Umbrella } from "./umbrella"
@@ -88,6 +90,13 @@ export function createChores(
     fireHeat: 0,
     garageOpen: 0,
   }
+  function toPlug(): Stop[] {
+    const [box, port]: [Spot, Spot] = [[WALLBOX.x, WALLBOX.z + 0.45], besidePort([plug.x, plug.z], 0.33)]
+    return [
+      ...there(DOOR, ...walkTo(box).slice(0, -1)), { at: box, doing: "grab", seconds: GRAB_SECONDS },
+      ...there(...walkTo(port, box).slice(1, -1)), { at: port, doing: "plug", seconds: PLUG_SECONDS }, ...there(...walkTo(port).reverse().slice(1), DOOR),
+    ]
+  }
   const outings: Record<Chore, Outing> = {
     water: planOuting([
       ...there(DOOR, [HOUSE_X, 3.1]), { at: [-0.95, 3.4], doing: "water", seconds: WATER_SECONDS }, ...there([HOUSE_X, 3.1], DOOR),
@@ -141,14 +150,16 @@ export function createChores(
     sparkler: planOuting([
       ...there(DOOR, [HOUSE_X, 3.25]), { at: [0.35, 3.45], doing: "cheer", seconds: CHEER_SECONDS }, ...there([HOUSE_X, 3.25], DOOR),
     ], null),
-    plug: planOuting([
+    plug: planOuting(freeRoute("suv") && REARRANGED ? toPlug() : [
       ...there(DOOR, [HOUSE_X, 2.45], OWN_DRIVE ? [WALLBOX.x, 2.45] : [-1.45, 2.45]), { at: OWN_DRIVE ? [WALLBOX.x, WALLBOX.z + 0.45] : [-1.5, 1.2], doing: "grab", seconds: GRAB_SECONDS },
       { at: [plug.x + 0.33, plug.z + 0.02], doing: "plug", seconds: PLUG_SECONDS }, ...there(OWN_DRIVE ? [WALLBOX.x, 2.45] : [-1.45, 2.45], [HOUSE_X, 2.45], DOOR),
     ], null),
   }
-  const parked = [[CAR_X, CAR_Z], [SEDAN_X, SEDAN_Z]] as const
-  const free = (route: Outing) => Array.from({ length: Math.ceil(route.length / 0.15) }, (_, i) => along(route, i * 0.15)).every(([x, z]) => parked.every(([px, pz]) => Math.abs(x - px) > CAR_SIZE[0] / 2 + 0.1 || Math.abs(z - pz) > CAR_SIZE[1] / 2 + 0.1))
-  const possible = Object.fromEntries((Object.keys(outings) as Chore[]).map((chore) => [chore, !(OWN_DRIVE || HOUSE.outside.path) || ["plug", "plow", "mow"].includes(chore) || free(outings[chore])])) as Record<Chore, boolean>
+  const free = (route: Outing) => Array.from({ length: Math.ceil(route.length / 0.15) }, (_, i) => along(route, i * 0.15)).every(([x, z]) => (Object.keys(CARS) as (keyof typeof CARS)[]).every((key) => { const [a, b] = localTo(key, x, z); return Math.abs(a) > CAR_SIZE[0] / 2 + 0.1 || Math.abs(b) > CAR_SIZE[1] / 2 + 0.1 }))
+  const walkable = (route: Outing) => !GROUNDS.garages.length || Array.from({ length: Math.ceil(route.length / 0.2) }, (_, i) => along(route, i * 0.2)).every(([x, z]) => clearOf(GROUNDS.garages, x, z, 0.05))
+  const possible = Object.fromEntries((Object.keys(outings) as Chore[]).map((chore) => [chore, (["plow", "plug"].includes(chore) || walkable(outings[chore])) && (!(OWN_DRIVE || HOUSE.outside.path) || ["plug", "plow", "mow"].includes(chore) || free(outings[chore]))])) as Record<Chore, boolean>
+
+  const onLand = Object.fromEntries((Object.keys(outings) as Chore[]).map((chore) => [chore, !LAND || Array.from({ length: Math.ceil(outings[chore].length / 0.3) }, (_, i) => along(outings[chore], i * 0.3)).every(([x, z]) => LAND!.within(x, z, 0.35))])) as Record<Chore, boolean>
 
   let lastChore: Chore | null = null
 
@@ -183,10 +194,10 @@ export function createChores(
     laySnow()
     clippings.forEach((one) => { one.visible = false })
     regrown.value = Math.min(ageOf("mow"), 1)
-    mower.visible = season === "summer"
+    mower.visible = STORED && season === "summer"
     mower.position.set(PARKED[0], 0.05, PARKED[1])
     mower.rotation.y = 0
-    blower.visible = winter
+    blower.visible = STORED && winter
     blower.position.set(PARKED[0], 0.05, PARKED[1])
     blower.rotation.y = 0
     plume.forEach((flake) => { flake.visible = false })
@@ -204,21 +215,21 @@ export function createChores(
       plow: day && snowy && PLOWABLE,
       snowman: day && snowy,
       rake: day && !!lyingLeaves,
-      mow: day && season === "summer" && !shared.state.waste?.length,
+      mow: STORED && day && season === "summer" && !shared.state.waste?.length,
       rain: day && ((p.rain > 0.3 && p.thunder < 0.1) || shared.doing === "rain"),
       fire: !!campfire && p.sun < 0.05,
       plug: p.car > 0.98 && household.parked("suv"),
       sparkler: !!shared.state.fireworks && p.sun < 0.05,
     }
     const inside = household.adultsInside()
-    const suits = (chore: Chore) => !shared.state.past && home && allowed[chore] && possible[chore] && (shared.doing ? inside.includes(resident.who) : inside.length > 0 && !household.active())
+    const suits = (chore: Chore) => !shared.state.past && home && allowed[chore] && possible[chore] && (onLand[chore] || !stage.spread.wide()) && (shared.doing ? inside.includes(resident.who) : inside.length > 0 && !household.active())
     const expired = (chore: keyof typeof LASTS) => !!doneAt[chore] && !lasts(chore)
     if (shared.doing && !suits(shared.doing)) {
       shared.doing = null
       person.visible = dog.visible = false
       if (home) kid.person.visible = false
     }
-    if (resident.wanted && !household.anyoneHome()) resident.wanted = null
+    if (resident.wanted && (!household.anyoneHome() || (!STORED && ["plow", "mow"].includes(resident.wanted)))) resident.wanted = null
     resident.connecting = resident.wanted === "plug" || shared.doing === "plug"
     if (!shared.doing) {
       dog.visible = false

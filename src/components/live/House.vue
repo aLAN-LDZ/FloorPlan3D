@@ -7,7 +7,7 @@ import { useHeat } from "~/composables/useHeat"
 import { useRooms } from "~/composables/useRooms"
 import type { ButtonView } from "../../../card/types"
 import type { Triple } from "~/utils/house-scene/house/format"
-import { BUTTON, HAS_UPPER, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, TECH_ID, YARD, type RoomKind } from "~/utils/house-scene/building/plan"
+import { APARTMENT, BUTTON, HAS_UPPER, LAND, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, TECH_ID, YARD, type RoomKind } from "~/utils/house-scene/building/plan"
 import type { Chore, Covered, HouseView, RoomDevice, SceneCamera, SceneLabel, SceneState, SceneWeather, SceneWind, Yard } from "~/utils/house-scene"
 import type { WaterNow } from "../../../card/water"
 import { litres, SEPTIC_FULL, septicTone, useDeviceDetails, watts } from "~/composables/useDeviceDetails"
@@ -26,6 +26,7 @@ import ItemPanel from "./ItemPanel.vue"
 import RoomPanel from "./RoomPanel.vue"
 import TimeBar from "./TimeBar.vue"
 
+defineProps<{ trouble?: string }>()
 const emit = defineEmits<{
   failed: []
 }>()
@@ -103,14 +104,17 @@ const flowing = computed(() => ({
 const panelSnow = computed(() => preview.value.panelSnow ?? !!info.value?.panelSnow)
 
 const startView = host?.draft?.start?.view ?? "outside"
-const view = ref<HouseView>(startView === "upper" && !HAS_UPPER ? "outside" : startView)
+const chosenView = ref<HouseView>(startView === "upper" && !HAS_UPPER ? "outside" : startView)
+const view = computed<HouseView>({ get: () => (APARTMENT ? "ground" : chosenView.value), set: (one) => { chosenView.value = one } })
+const boardTilt = ref<0 | 1 | 2>(0)
+watch(view, () => { boardTilt.value = 0 })
 const VIEWS: { key: HouseView; label: string; icon: string }[] = [
   { key: "outside", label: "Na zewnątrz", icon: "i-lucide-house" },
   { key: "ground", label: LEVEL_NAMES.ground, icon: "i-lucide-sofa" },
   ...(HAS_UPPER ? [{ key: "upper" as const, label: LEVEL_NAMES.upper, icon: "i-lucide-bed-double" }] : []),
 ]
 
-const { rooms, doors, drivewayGate, presence, household: reported, cameras, wicket, menus, buttons, act, toggle, failed } = useRooms(() => moment.value)
+const { rooms, doors, drivewayGate, gates, presence, household: reported, cameras, wicket, menus, buttons, act, toggle, failed } = useRooms(() => moment.value)
 const startRoom = host?.draft?.start?.room
 const room = ref<string | null>(startRoom && ROOMS.some(({ id }) => id === startRoom) ? startRoom : null)
 
@@ -292,15 +296,12 @@ function moveGate() {
   setTimeout(() => { gateAsked.value = false }, GATE_PAUSE_MS)
   act({ ids: [gateButton.value.id], do: "gate" })
 }
-const MODE_KEY = "floorplan3d.rooms"
-const plan = ref(true)
-try { plan.value = localStorage.getItem(MODE_KEY) !== "3d" } catch {}
+const plan = ref(!config.rooms3d)
 function toggleMode() {
   plan.value = !plan.value
   marked.value = null
-  try { localStorage.setItem(MODE_KEY, plan.value ? "plan" : "3d") } catch {}
 }
-if (host?.draft?.start?.plan !== undefined) plan.value = host.draft.start.plan
+if (config.rooms3d && host?.draft?.start?.plan !== undefined) plan.value = host.draft.start.plan
 const look = ref<{ turn: number; tilt: 0 | 1 | 2 }>(host?.draft?.start?.look ?? { turn: 0, tilt: 0 })
 const startCamera = ref(host?.draft?.start?.camera)
 const turnLook = (by: 1 | -1) => { look.value = { ...look.value, turn: look.value.turn + by } }
@@ -384,15 +385,22 @@ const sky = computed(() => previewSky(chosen.value, time.value, info.value?.coor
 const sun = computed(() => isDaytime(sky.value.sun))
 const realWeather = computed<SceneWeather | null>(() => air.value?.weather?.scene ?? null)
 
+const WIDE_KEY = "floorplan3d.plot"
+const wideWanted = ref(false)
+try { wideWanted.value = !!LAND && localStorage.getItem(WIDE_KEY) === "whole" } catch {}
+
 const state = computed<SceneState | null>(() => info.value && ({
   view: view.value,
   room: plan.value ? null : room.value,
   item: item.value?.id ?? null,
   plan: plan.value ? room.value : null,
   planLook: look.value,
+  tilt: boardTilt.value,
+  wide: wideWanted.value && view.value === "outside" && !room.value && !opened.value,
   rooms: rooms.value,
   doors: doors.value,
   drivewayGate: drivewayGate.value,
+  gates: gates.value,
   wicketOpen: moment.value ? moment.value.wicketOpen : wicket.value?.open,
   past: moment.value ? (playing.value ? "play" : "jump") : undefined,
   waste: waste.value.kinds,
@@ -479,6 +487,12 @@ function toggleLabels() {
   labelsWanted.value = !labelsShown.value
   quiet.value = false
   try { localStorage.setItem(LABELS_KEY, labelsWanted.value ? "shown" : "hidden") } catch {}
+}
+
+function toggleWide() {
+  wideWanted.value = !wideWanted.value
+  house.value?.focus(null)
+  try { localStorage.setItem(WIDE_KEY, wideWanted.value ? "whole" : "disc") } catch {}
 }
 
 const MOTION_KEY = "floorplan3d.motion"
@@ -626,7 +640,7 @@ async function replace() {
   if (now) {
     view.value = now.view === "upper" && !HAS_UPPER ? "outside" : now.view
     room.value = ROOMS.some(({ id }) => id === now.room) ? now.room : null
-    plan.value = now.plan ?? plan.value
+    if (config.rooms3d) plan.value = now.plan ?? plan.value
     await nextTick()
     look.value = now.look ?? look.value
     measureRoom()
@@ -751,13 +765,16 @@ onBeforeUnmount(() => {
       v-for="one in heatTags" :key="`ruch ${one.id}`" :data-room="one.id" :title="`${one.name}: wykryć: ${one.visits.slice(0, -1)}`"
       class="invisible absolute left-0 top-0 flex h-8 items-center whitespace-nowrap rounded-full bg-gray-950/75 px-3 text-sm font-semibold text-white tabular-nums ring-1 ring-white/25 transition-[opacity,visibility] duration-300"
     >{{ one.visits }}</span>
-    <HomeCorner v-if="!opened && !room && !resting" :now="time" :past="!!moment" :told="told?.text" :household="household" :family="reported?.family ?? []" :waste="waste" :plans="moment ? [] : plans" @person="moment || host?.showPerson($event)" />
-    <p v-if="weatherText && !opened && !room && !camera" class="absolute top-5 right-5 text-sm text-gray-300">
-      <button type="button" class="pointer-events-auto cursor-pointer hover:text-white" @pointerdown.stop @click="openDetails('weather')">
-        {{ weatherText.temperature }}°C, {{ weatherText.description }}
-      </button>
-    </p>
+    <HomeCorner v-if="!opened && !room && !resting" :now="time" :past="!!moment" :told="told?.text" :weather="weatherText || null" :trouble="trouble" @weather="openDetails('weather')" :household="household" :family="reported?.family ?? []" :waste="waste" :plans="moment ? [] : plans" @person="moment || host?.showPerson($event)" />
     <template #tools>
+      <UButton
+        v-if="!opened && !room" data-tilt icon="i-lucide-video" color="neutral" variant="ghost" class="rounded-xl"
+        :aria-label="view === 'outside' ? 'Zmień kąt: zwykły, z góry, niżej' : 'Zmień kąt: zwykły, niżej, najniżej'" title="Zmień kąt" @click="boardTilt = ((boardTilt + 1) % 3) as 0 | 1 | 2"
+      />
+      <UButton
+        v-if="LAND && !opened && !room && view === 'outside'" data-plot icon="i-lucide-land-plot" :color="wideWanted ? 'primary' : 'neutral'" variant="ghost" class="rounded-xl"
+        :aria-label="wideWanted ? 'Pokaż tylko okolicę domu' : 'Pokaż całą działkę'" :title="wideWanted ? 'Okolica domu' : 'Cała działka'" :aria-pressed="wideWanted" @click="toggleWide()"
+      />
       <UButton
         v-if="!opened && view === 'outside'" data-eye :icon="labelsShown ? 'i-lucide-eye' : 'i-lucide-eye-off'" color="neutral" variant="ghost" class="rounded-xl"
         :aria-label="labelsShown ? 'Ukryj liczby przy urządzeniach' : 'Pokaż liczby przy urządzeniach'" :aria-pressed="!labelsShown" @click="toggleLabels()"
@@ -765,10 +782,6 @@ onBeforeUnmount(() => {
       <UButton
         v-if="!opened && view === 'outside'" icon="i-lucide-rotate-3d" :color="moving ? 'primary' : 'neutral'" variant="ghost" class="rounded-xl"
         :aria-label="moving ? 'Zatrzymaj ruch planszy' : 'Włącz ruch planszy'" :aria-pressed="moving" @click="toggleMotion()"
-      />
-      <UButton
-        v-if="!opened" :disabled="!!moment" :icon="plan ? 'i-lucide-map' : 'i-lucide-box'" color="neutral" variant="ghost" class="rounded-xl"
-        :aria-label="plan ? 'Pokoje na planie. Przełącz na wchodzenie do środka' : 'Pokoje od środka. Przełącz na plan'" :title="plan ? 'Pokoje: plan' : 'Pokoje: 3D'" @click="toggleMode()"
       />
       <UButton
         v-if="!opened" icon="i-lucide-history" :color="past ? 'primary' : 'neutral'" variant="ghost" class="rounded-xl" :loading="travelLoading"
@@ -793,8 +806,8 @@ onBeforeUnmount(() => {
   <Transition enter-active-class="transition duration-500" leave-active-class="transition duration-300" enter-from-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8" leave-to-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8">
     <RoomPanel
       v-if="entered && !opened && !camera && !item" :id="entered.id" ref="roomPanel" :name="entered.name" :rooms="nearby" :devices="(!moment && menus[entered.id]) || (rooms[entered.id] ?? [])"
-      :about="`${entered.level === 'ground' ? 'Parter' : 'Piętro'}, ${entered.area.toLocaleString('pl')} m²`"
-      :plan="plan" :marked="marked" @mode="toggleMode()" @turn="turnLook" @tilt="tiltLook()"
+      :about="`${APARTMENT ? '' : entered.level === 'ground' ? 'Parter, ' : 'Piętro, '}${entered.area.toLocaleString('pl')} m²`"
+      :plan="plan" :switchable="!!config.rooms3d" :marked="marked" @mode="toggleMode()" @turn="turnLook" @tilt="tiltLook()"
       @leave="room = null" @open="room = $event" @toggle="toggle" @act="act" @more="host?.showMore($event)" @item="showItem($event.id, entered!.id)"
     />
   </Transition>
@@ -845,7 +858,7 @@ onBeforeUnmount(() => {
     >
       <HeatBar v-if="heat" :span="heatSpan" :loading="heatLoading" @pick="warmUp" @leave="coolDown" />
     </Transition>
-    <div role="group" aria-label="Widok domu" class="pointer-events-auto glass flex gap-1 rounded-3xl p-2">
+    <div v-if="!APARTMENT" role="group" aria-label="Widok domu" class="pointer-events-auto glass flex gap-1 rounded-3xl p-2">
       <UButton
         v-for="one in VIEWS" :key="one.key" class="rounded-2xl px-3 py-2 whitespace-nowrap sm:px-4" :icon="one.icon" :color="view === one.key ? 'primary' : 'neutral'" :variant="view === one.key ? 'solid' : 'ghost'"
         :aria-pressed="view === one.key" @click="view = one.key"

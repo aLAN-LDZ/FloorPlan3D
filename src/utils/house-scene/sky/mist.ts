@@ -1,5 +1,6 @@
 import * as THREE from "three"
-import { FLATS, H, ROOF, WALLS_BOX, wx, wy, wz } from "../building/plan"
+import type { Land } from "../house/land"
+import { FLATS, H, LAND, ROOF, WALLS_BOX, wx, wy, wz } from "../building/plan"
 import { HOUSE_X, ISLAND_RADIUS, ISLAND_Z } from "../constants"
 import { fadeOut, mesh, type Stage } from "../stage"
 
@@ -15,6 +16,23 @@ const solid = ([x0, x1, z0, z1]: readonly [number, number, number, number], top:
 const flat = FLATS.find(({ parapet }) => parapet)
 const GARAGE = solid(flat?.over ?? WALLS_BOX, flat?.top ?? H.ceiling)
 const HOUSE = solid(ROOF?.over ?? WALLS_BOX, ROOF?.eaves ?? H.ceiling)
+
+function edgeMap(land: Land, stage: Stage) {
+  const SIZE = 96
+  const { centre: [x, z], radius } = land
+  const from = [x - radius - 5, z - radius - 5] as const
+  const side = radius * 2 + 10
+  const data = new Uint8Array(SIZE * SIZE * 4)
+  for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
+    const away = land.away(from[0] + ((i + 0.5) / SIZE) * side, from[1] + ((j + 0.5) / SIZE) * side)
+    data[(j * SIZE + i) * 4] = THREE.MathUtils.clamp((away / 8 + 0.5) * 255, 0, 255)
+  }
+  const map = new THREE.DataTexture(data, SIZE, SIZE)
+  map.magFilter = map.minFilter = THREE.LinearFilter
+  map.needsUpdate = true
+  stage.textures.push(map)
+  return { uEdge: { value: map }, uBox: { value: new THREE.Vector4(...from, side, side) }, uIsle: { value: new THREE.Vector2(ISLAND_Z, ISLAND_RADIUS) }, uSpread: stage.spread.uniform }
+}
 
 export type Mist = ReturnType<typeof createMist>
 export function createMist(stage: Stage) {
@@ -61,13 +79,14 @@ export function createMist(stage: Stage) {
       }
     }
   }, false)
+  const edge = LAND ? edgeMap(LAND, stage) : {}
   const FOG_TOP = 1.4
   const STEPS = 12
   const carpetMaterial = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, toneMapped: false,
     uniforms: {
       uMap: { value: cloudy }, uHouse: house, uToIsland: toIsland,
-      uColor: { value: new THREE.Color() }, uAmount: { value: 0 }, uClock: { value: 0 }, uDrift: { value: new THREE.Vector2() },
+      uColor: { value: new THREE.Color() }, uAmount: { value: 0 }, uClock: { value: 0 }, uDrift: { value: new THREE.Vector2() }, ...edge,
     },
     vertexShader: `
 uniform mat4 uToIsland;
@@ -85,6 +104,7 @@ uniform vec3 uColor;
 uniform float uAmount;
 uniform float uClock;
 uniform vec2 uDrift;
+${LAND ? "uniform sampler2D uEdge;\nuniform vec4 uBox;\nuniform vec2 uIsle;\nuniform float uSpread;" : ""}
 varying vec3 vIsland;
 varying vec3 vRay;
 float awayFrom(vec3 at, vec3 middle, vec3 half_) { return length(max(abs(at - middle) - half_, 0.0)); }
@@ -103,7 +123,7 @@ void main() {
     float small = texture2D(uMap, spot * 2.3 - uDrift * 2.0 + vec2(uClock * 0.002, uClock * -0.002) + height * 0.16).r;
     float wisps = big * 0.65 + small * 0.35;
     float density = smoothstep(0.1 + height * 0.3, 0.5 + height * 0.3, wisps) * (1.0 - smoothstep(0.45, 1.0, height));
-    density *= 1.0 - smoothstep(${(ISLAND_RADIUS - 2).toFixed(1)}, ${(ISLAND_RADIUS + 0.6).toFixed(1)}, length(at.xz - vec2(0.0, ${ISLAND_Z.toFixed(1)})) + (0.5 - wisps) * 1.6);
+    ${LAND ? "float beyond = mix(length(at.xz - vec2(0.0, uIsle.x)) - uIsle.y, (texture2D(uEdge, (at.xz - uBox.xy) / uBox.zw).r - 0.5) * 8.0, uSpread);\n    density *= 1.0 - smoothstep(-2.0, 0.6, beyond + (0.5 - wisps) * 1.6);" : `density *= 1.0 - smoothstep(${(ISLAND_RADIUS - 2).toFixed(1)}, ${(ISLAND_RADIUS + 0.6).toFixed(1)}, length(at.xz - vec2(0.0, ${ISLAND_Z.toFixed(1)})) + (0.5 - wisps) * 1.6);`}
     density *= smoothstep(0.0, 0.35, walls);
     float veil = 1.0 - exp(-density * stride * uAmount * 1.5);
     light += clear * veil * uColor * mix(vec3(0.5, 0.57, 0.68), vec3(1.0), smoothstep(0.2, 0.7, wisps * 0.6 + height * 0.5));
@@ -118,6 +138,14 @@ void main() {
   const carpet = mesh(new THREE.PlaneGeometry(ISLAND_RADIUS * 2.3, ISLAND_RADIUS * 2.3).rotateX(-Math.PI / 2).translate(0, FOG_TOP, ISLAND_Z), carpetMaterial, world)
   carpet.castShadow = carpet.receiveShadow = false
   carpet.visible = false
+  if (LAND) {
+    const { centre: [x, z], radius } = LAND
+    const usual = carpet.geometry
+    const whole = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+    const [left, right, back, front] = [Math.min(-ISLAND_RADIUS, x - radius) - 1.5, Math.max(ISLAND_RADIUS, x + radius) + 1.5, Math.min(ISLAND_Z - ISLAND_RADIUS, z - radius) - 1.5, Math.max(ISLAND_Z + ISLAND_RADIUS, z + radius) + 1.5]
+    whole.scale(right - left, 1, front - back).translate((left + right) / 2, FOG_TOP, (back + front) / 2)
+    stage.spread.onMove((value) => { carpet.geometry = value ? whole : usual })
+  }
 
   function spreadFog({ clock, driftX, driftZ }: { clock: number; driftX: number; driftZ: number }, amount: number, day: number) {
     carpet.visible = amount > 0.01

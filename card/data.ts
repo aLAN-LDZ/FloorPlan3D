@@ -1,11 +1,11 @@
 import { createWater } from "./water"
-import { createSnow } from "./snow"
+import { createSnow, outdoorId } from "./snow"
 import type { EnergyDay } from "../src/composables/useEnergy"
 import type { CardConfig, DataKind, Hass, HassState } from "./types"
 
 const POWERS = ["pv_power", "load_power", "grid_power", "battery_power", "battery_soc", "car_power", "heat_pump_power"] as const
 type Power = (typeof POWERS)[number]
-export const SKY_KEYS = ["weather", "wind_speed", "wind_bearing"] as const
+export const SKY_KEYS = ["weather", "wind_speed", "wind_bearing", "outdoor_humidity", "outdoor_pressure"] as const
 export const ENTITY_KEYS = [...POWERS, "car_plugged", "heat_pump_defrost", "septic_level", "water_meter", ...SKY_KEYS] as const
 
 const HISTORY_MS = 5 * 60_000
@@ -41,6 +41,7 @@ const SKY: Record<string, { text: string; clouds: number; rain?: number; snow?: 
 }
 const sky = (condition: string) => SKY[condition] ?? SKY.exceptional!
 const PER_SECOND: Record<string, number> = { "m/s": 1, "km/h": 1 / 3.6, mph: 0.44704, "ft/s": 0.3048, kn: 0.51444, kt: 0.51444 }
+const HECTOPASCALS: Record<string, number> = { hPa: 1, mbar: 1, kPa: 10, Pa: 0.01, inHg: 33.8639, mmHg: 1.33322, psi: 68.9476 }
 const WINDS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
 
 interface Forecast { datetime: string; condition?: string; temperature?: number; templow?: number; precipitation_probability?: number }
@@ -174,11 +175,17 @@ export function createData(hass: () => Hass, config: CardConfig, demo = false) {
     }
   }
 
+  const station = () => {
+    const measured = (one: HassState | undefined) => (usable(one) ? parsed(one!.state) : null)
+    const pressure = entity("outdoor_pressure")
+    const height = measured(pressure)
+    return { temperature: measured(hass().states[outdoorId(config) ?? ""]), humidity: measured(entity("outdoor_humidity")), pressure: height === null ? null : height * (HECTOPASCALS[pressure!.attributes.unit_of_measurement ?? ""] ?? 1) }
+  }
   const look = (condition: string, attributes: Record<string, any>) => {
     const { text, clouds, rain = 0, snow = 0, fog = 0, thunder = false } = sky(condition)
     const cover = attributes.cloud_coverage == null ? clouds : attributes.cloud_coverage / 100
     return {
-      temperature: Math.round(attributes.temperature ?? 0), description: text,
+      temperature: Math.round(station().temperature ?? attributes.temperature ?? 0), description: text,
       scene: {
         clouds: rain || snow || fog ? Math.max(cover, 0.8) : cover, rain, snow, fog, thunder,
         wind: metersPerSecond(attributes.wind_speed, attributes.wind_speed_unit) ?? 0,
@@ -235,12 +242,14 @@ export function createData(hass: () => Hass, config: CardConfig, demo = false) {
     }
     const a = weather!.attributes
     const { speed, from } = wind()
+    const own = station()
+    const temp = own.temperature ?? a.temperature ?? 0
     const pop = (one: Forecast) => (one.precipitation_probability ?? 0) / 100
     const { scene: { clouds }, description } = look(weather!.state, a)
     return {
       connected: true,
       current: {
-        temp: a.temperature ?? 0, feels_like: a.apparent_temperature ?? a.temperature ?? 0, humidity: a.humidity ?? 0, pressure: a.pressure ?? 0,
+        temp, feels_like: temp + ((a.apparent_temperature ?? a.temperature ?? temp) - (a.temperature ?? temp)), humidity: own.humidity ?? a.humidity ?? 0, pressure: own.pressure ?? a.pressure ?? 0,
         clouds: clouds * 100, wind_speed: speed ?? 0, wind_deg: from, description,
         icon: icon(weather!.state, Date.now()), sunrise: rise / 1000, sunset: set / 1000,
       },

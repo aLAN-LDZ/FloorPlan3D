@@ -11,23 +11,24 @@ const FADE_SECONDS = 0.35
 
 export type Lamps = ReturnType<typeof createLamps>
 export function createLamps(stage: Stage, parts: { season: SeasonLook; windows: Windows }) {
-  const { world, glowTexture, glowSprite, shared, options } = stage
+  const { world, glowTexture, glowSprite, shared, options, spread } = stage
   const { snowy, snowMaterial } = parts.season
   const { yardLamps } = parts.windows
 
   const lampGlows: { zone: YardZone; material: THREE.MeshBasicMaterial | THREE.SpriteMaterial; strength: number }[] = []
   const poolGeometry = new THREE.PlaneGeometry(1.7, 1.7)
   poolGeometry.rotateX(-Math.PI / 2)
-  const pool = (zone: YardZone, x: number, y: number, z: number, strength: number) => {
+  const pool = (zone: YardZone, x: number, y: number, z: number, strength: number, parent: THREE.Object3D = world) => {
     const material = new THREE.MeshBasicMaterial({ map: glowTexture, color: POOL, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })
-    const one = mesh(poolGeometry, material, world, x, y, z)
+    const one = mesh(poolGeometry, material, parent, x, y, z)
     one.castShadow = one.receiveShadow = false
     lampGlows.push({ zone, material, strength })
   }
   for (const { zone, x, z } of SOFFIT_LAMPS) if (zone === "taras") pool(zone, wx(x), wy(PATIO_TOP) + 0.012, wz(z), 0.45)
-  const posts = new THREE.Group()
-  world.add(posts)
+  const usual = new THREE.Group()
+  world.add(usual)
   for (const [x, z] of GROUNDS.lamps) {
+    const posts = spread.patchAt(x, z, usual)
     const metal = mat(0x20262e, { metalness: 0.6, roughness: 0.35 })
     mesh(new THREE.CylinderGeometry(0.06, 0.068, 0.03, 20), metal, posts, x, 0.015, z)
     mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.32, 14), metal, posts, x, 0.18, z)
@@ -42,11 +43,11 @@ export function createLamps(stage: Stage, parts: { season: SeasonLook; windows: 
     mesh(new THREE.ConeGeometry(0.075, 0.05, 24), metal, posts, x, 0.495, z)
     mesh(new THREE.SphereGeometry(0.012, 10, 8), metal, posts, x, 0.525, z)
     if (snowy) mesh(new THREE.SphereGeometry(0.066, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), snowMaterial, posts, x, 0.49, z).scale.y = 0.6
-    pool("lampki_ogrodowe", x, 0.125, z, 0.6)
-    lampGlows.push({ zone: "lampki_ogrodowe", material: glowSprite(GLOW, 0.75, world, x, 0.42, z).material, strength: 0.6 })
+    pool("lampki_ogrodowe", x, 0.125, z, 0.6, spread.patchAt(x, z))
+    lampGlows.push({ zone: "lampki_ogrodowe", material: glowSprite(GLOW, 0.75, spread.patchAt(x, z), x, 0.42, z).material, strength: 0.6 })
   }
 
-  fuse(posts)
+  fuse(usual)
 
   const zones = Object.fromEntries(YARD.map(({ id }) => [id, { level: 0, color: null as THREE.Color | null }])) as Record<YardZone, { level: number; color: THREE.Color | null }>
   function lightYard(built: number, sun: number, dt: number) {

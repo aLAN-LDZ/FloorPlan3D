@@ -4,6 +4,8 @@ import { createFestive } from "./building/festive-lights"
 import { createCut } from "./building/cut"
 import { createDrivewayGate } from "./building/driveway-gate"
 import { createBins } from "./building/bins"
+import { createFence } from "./building/fence"
+import { createGarages } from "./building/garages"
 import { createWicket } from "./building/wicket"
 import { createHome } from "./building/home"
 import { createRooms } from "./building/rooms"
@@ -53,6 +55,9 @@ import { createSeasonLook } from "./world/season"
 import { CAR_MOVED, INTRO_SECONDS, LOGO_SHARE } from "./constants"
 import { createSharpness } from "./sharpness"
 import { createStage } from "./stage"
+import { createGlass } from "./glass"
+import { createApartment } from "./apartment"
+import { APARTMENT } from "./building/plan"
 import { lookKey } from "./rest"
 import type { HouseScene, SceneOptions, SceneState } from "./types"
 
@@ -69,19 +74,22 @@ export function createHouseScene(
   options: SceneOptions,
 ): HouseScene {
   const stage = createStage(canvas, frame, initial, options)
-  const { shared, renderer, scene, camera } = stage
+  const { shared, renderer, scene, camera, world } = stage
 
   const season = createSeasonLook(stage)
   const yard = createYardMemory(stage)
   const heaven = createHeaven(stage)
   const timeline = createTimeline(stage, { heaven })
+  const bare = new Set(world.children)
   const lawn = createLawn(stage, { yard, season })
   const plants = createPlants(stage, { season, lawn })
+  const garden = world.children.filter((one) => !bare.has(one))
   const windows = createWindows(stage)
   const leaves = createLeaves(stage, { season, plants })
   const home = createHome(stage, { season, windows })
   const cut = createCut(stage, { home })
   const rooms = createRooms(stage, { home, cut, windows })
+  const indoor = new Set(world.children)
   const car = createCar(stage)
   const heatPump = createHeatPump(stage, { season })
   const weatherStation = createWeatherStation(stage, { season })
@@ -89,13 +97,15 @@ export function createHouseScene(
   const water = createWater(stage)
   const drivewayGate = createDrivewayGate(stage)
   const wicket = createWicket(stage, { walkers: () => residents })
+  createFence(stage, { season })
+  const garages = createGarages(stage, { season })
   const bins = createBins(stage)
   const lamps = createLamps(stage, { season, windows })
   const festive = createFestive(stage, { plants, home })
 
   const before = new Set(stage.world.children)
   const person = createPerson(stage, WORKERS)
-  const household = createHousehold(stage, { car, drivewayGate, wicket })
+  const household = createHousehold(stage, { car, drivewayGate, garages, wicket })
   const dog = createDog(stage, { season, person })
   const campfire = createCampfire(stage, { season, plants, person })
   const snowClearing = createSnowClearing(stage, { yard, season, plants, person })
@@ -121,21 +131,32 @@ export function createHouseScene(
   const cables = createCables(stage, { car })
   const dayBars = createDayBars(stage)
 
-  const sun = createSun(stage)
   const rainfall = createRainfall(stage, { lawn })
+  const under = scene.children.length
+  const sun = createSun(stage)
   const moon = createMoon(stage)
   const horizon = createHorizon(stage)
   const fireworks = createFireworks(stage, { sun })
+  const heavens = new THREE.Group()
+  heavens.matrixAutoUpdate = false
+  heavens.add(...scene.children.slice(under))
+  const puffs = new THREE.Group()
+  puffs.matrixAutoUpdate = false
+  puffs.add(...sun.clouds.map(({ cloud }) => cloud))
+  scene.add(heavens, puffs)
 
   const controls = createControls(stage, { festive, rooms }, renderStill)
   const animation = createAnimation(stage, {
-    lawn, plants, windows, leaves, home, cut, rooms, car, heatPump, defrost, septic, water, weatherStation, drivewayGate, wicket, bins, lamps, festive, person, household, campfire, birds, chores,
+    lawn, plants, windows, leaves, home, cut, rooms, car, heatPump, defrost, septic, water, weatherStation, drivewayGate, garages, wicket, bins, lamps, festive, person, household, campfire, birds, chores,
     mist, inverter, gateway, battery, powerBox, cables, dayBars, sun, rainfall, moon, horizon, fireworks, timeline, heaven,
     controls, residents,
   })
   const intro = createIntro(stage, { lawn, home, cut, festive, moon })
   const labels = createLabels(stage, { controls })
 
+  const apartment = APARTMENT ? createApartment(stage, { season: season.season, hide: [...garden, ...world.children.filter((one) => !indoor.has(one))] }) : null
+  for (const one of apartment?.solid ?? []) intro.clip(one, false)
+  const renderBehindGlass = APARTMENT ? createGlass(stage) : null
   let started = false
   let resting = false
   let busyUntil = 0
@@ -149,7 +170,16 @@ export function createHouseScene(
 
   function draw(dt = 1) {
     controls.placeCamera()
-    renderer.render(scene, camera)
+    heavens.visible = !APARTMENT || shared.indoors > 0.5
+    puffs.visible = heavens.visible
+    heavens.matrix.copy(controls.sky)
+    puffs.matrix.copy(controls.nearSky)
+    heavens.matrixWorldNeedsUpdate = puffs.matrixWorldNeedsUpdate = true
+    if (renderBehindGlass) {
+      controls.placeBackdrop()
+      renderBehindGlass((1 - 0.22 * timeline.progress.snow) * (1 - 0.22 * THREE.MathUtils.smoothstep(timeline.progress.clouds, 0.4, 1)), THREE.MathUtils.smoothstep(shared.intro, 0.5, 0.95), controls.backdrop, timeline.progress, shared.elapsed)
+    }
+    else renderer.render(scene, camera)
     rooms.placeButtons()
     labels.placeLabels(Math.min(1, dt * 5))
   }
@@ -188,6 +218,7 @@ export function createHouseScene(
     controls.easeView(dt)
     if (!resting) keepSmooth(gap)
     animation.apply(shared.elapsed)
+    apartment?.move(shared.elapsed, timeline.progress)
   }
   function renderStill() {
     heaven.move(Infinity)
@@ -196,6 +227,7 @@ export function createHouseScene(
     controls.easeView(10)
     mist.chimneySmoke.age = shared.state.lit ? 1 / SMOKE_RATE : 0
     animation.apply(0)
+    apartment?.move(shared.elapsed, timeline.progress)
     draw()
   }
 
@@ -226,13 +258,14 @@ export function createHouseScene(
   let builtTimer: ReturnType<typeof setTimeout> | undefined
   let onScreen = false
   let running = false
-  const calm = () => resting && shared.intro === 1 && !shared.state.fireworks && !household.active() && !drivewayGate.gateRiding() && !wicket.wicketMoving() && performance.now() > busyUntil
+  const calm = () => resting && shared.intro === 1 && !shared.state.fireworks && (APARTMENT || !household.active()) && !drivewayGate.gateRiding() && !garages.opening() && !stage.spread.busy() && !wicket.wicketMoving() && performance.now() > busyUntil
   const frozen = () => calm() && speed === 0
   function refresh() {
     if (running || !onScreen || shared.disposed) return
     heaven.move(Infinity)
     Object.assign(timeline.progress, timeline.targets())
     animation.apply(shared.elapsed)
+    apartment?.move(shared.elapsed, timeline.progress)
     draw()
   }
   function enliven(seconds: number) {
@@ -267,7 +300,13 @@ export function createHouseScene(
   async function prepare() {
     if (options.reducedMotion) return
     animation.apply(0)
-    if (shared.intro < 1) await intro.buildMorph().catch((e) => console.warn("Nie udało się przygotować animacji logo", e))
+    apartment?.move(shared.elapsed, timeline.progress)
+    if (APARTMENT) {
+      controls.easeView(10)
+      controls.placeCamera()
+      camera.updateMatrixWorld()
+    }
+    if (shared.intro < 1) await intro.buildMorph((camera.view?.fullHeight ?? 1) / controls.layout.height).catch((e) => console.warn("Nie udało się przygotować animacji logo", e))
     if (shared.disposed) return
     await renderer.compileAsync(scene, camera)
     if (shared.disposed) return
@@ -289,7 +328,7 @@ export function createHouseScene(
       runLoop()
     },
     update(next) {
-      const justPlugged = !CAR_MOVED && !next.past && !shared.state.past && !!next.carPlugged && !shared.state.carPlugged && timeline.progress.car > 0.98
+      const justPlugged = !APARTMENT && !CAR_MOVED && !next.past && !shared.state.past && !!next.carPlugged && !shared.state.carPlugged && timeline.progress.car > 0.98
       if (justPlugged && !options.reducedMotion && shared.intro === 1 && timeline.progress.lit > 0.99 && !shared.doing && household.anyoneHome()) chores.resident.wanted = "plug"
       const before = shared.state
       shared.state = next
@@ -297,7 +336,7 @@ export function createHouseScene(
       moon.drawMoon(next.moonPhase ?? 0.5)
       if (options.reducedMotion) renderStill()
     },
-    busy: () => household.active(),
+    busy: () => !APARTMENT && household.active(),
     zoomBy: (factor) => controls.zoomAt(factor),
     focus: controls.focus,
     camera: controls.placed,

@@ -42,7 +42,7 @@ export function createPresence({ world, shared, options }: Stage) {
     const { view, room, presence } = shared.state
     const step = options.reducedMotion ? 1 : dt / FADE_SECONDS
     for (const { id, level, group, uniforms } of rooms) {
-      const seen = presence?.[id]?.on && view === level && shared.cutSettled && !room && shared.indoors < 0.3
+      const seen = shared.intro === 1 && presence?.[id]?.on && view === level && shared.cutSettled && !room && shared.indoors < 0.3
       const near = (now: number, goal: number) => now + THREE.MathUtils.clamp(goal - now, -step, step)
       uniforms.uGlow!.value = near(uniforms.uGlow!.value, seen ? 1 : 0)
       uniforms.uRings!.value = near(uniforms.uRings!.value, seen ? 1 : 0)

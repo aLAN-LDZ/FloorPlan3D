@@ -51,10 +51,13 @@ export interface SceneState {
   room?: string | null
   item?: string | null
   plan?: string | null
+  tilt?: 0 | 1 | 2
+  wide?: boolean
   planLook?: { turn: number; tilt: 0 | 1 | 2 }
   covered?: Covered | null
   rooms?: Record<string, RoomDevice[]>
   drivewayGate?: RoomDevice
+  gates?: Record<string, RoomDevice>
   wicketOpen?: boolean
   past?: "jump" | "play"
   waste?: readonly WasteKind[]

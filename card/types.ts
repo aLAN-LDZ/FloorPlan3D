@@ -69,7 +69,7 @@ export interface HouseHost {
   draft?: Draft
   /** Dom z pliku `house.json`: domek w ramce sam niczego nie pobiera. */
   house: House
-  config: { festive?: boolean; testing?: boolean; fps?: boolean; demo?: boolean; bell?: { volume?: number; from?: string; to?: string } }
+  config: { festive?: boolean; testing?: boolean; fps?: boolean; rooms3d?: boolean; demo?: boolean; bell?: { volume?: number; from?: string; to?: string } }
   get: (what: DataKind) => Promise<unknown>
   /** Ustawia domek: karta woła to, gdy zmieni się któraś z encji. */
   changed?: () => void
@@ -82,6 +82,8 @@ export interface HouseHost {
   /** Drzwi z czujnikiem: czy są otwarte. Gdy czujnik nie odpowiada, też są otwarte. */
   doors: () => Record<string, boolean>
   drivewayGate: () => RoomDevice | undefined
+  /** Pozostałe bramy i garaże wolnostojące, według przycisków, które nimi ruszają. */
+  gates: () => Record<string, RoomDevice>
   presence: () => Record<string, Presence>
   /** `family`: osoby z imieniem albo podpiętą encją; te widać na karcie. */
   household: () => Household & { family: FamilyMember[] }
@@ -119,7 +121,7 @@ export interface HouseHost {
 }
 
 /** To, czego z Home Assistanta potrzebuje panel z kreatorem. */
-export interface PanelHass extends Hass { language?: string; fetchWithAuth: (path: string, init?: object) => Promise<Response> }
+export interface PanelHass extends Hass { language?: string; panels?: Record<string, { config?: { _panel_custom?: { module_url?: string } } | null } | undefined>; fetchWithAuth: (path: string, init?: object) => Promise<Response> }
 /** Co strona Home Assistanta daje kreatorowi w ramce. */
 export interface CreatorHost {
   language: string

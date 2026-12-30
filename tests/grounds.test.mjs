@@ -46,3 +46,21 @@ test("furtka nie wchodzi w bramę", () => {
     assert.ok(wicket[1] < gate[0] || wicket[0] > gate[1], String(x))
   }
 })
+test("dom bez garażu nie ma podjazdu, dopóki nie ma czego nim wozić", () => {
+  const bare = (more = {}) => {
+    const one = { ...house(), devices: [], ...more }
+    one.levels[0].openings = one.levels[0].openings.filter(({ kind }) => kind !== "garage")
+    return one
+  }
+  assert.equal(groundsOf({ ...house(), devices: [] }).paved, true)
+  assert.equal(groundsOf(bare()).paved, false)
+  assert.equal(groundsOf(bare({ devices: ["suv"] })).paved, true)
+  assert.equal(groundsOf(bare({ entities: { driveway_gate: "cover.brama" } })).paved, true)
+  const own = bare()
+  own.outside.driveway = planned(own, 2, 5, 0.74, 5)
+  assert.equal(groundsOf(own).paved, true)
+  const path = bare()
+  path.outside.path = [planned(path, -3.5, -2.5, 3, 5)]
+  const { wicket, panel } = groundsOf(path)
+  assert.ok(Math.abs((wicket[0] + wicket[1]) / 2 + 3) < 0.01 && panel[1] > panel[0])
+})

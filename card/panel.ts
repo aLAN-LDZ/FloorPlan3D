@@ -1,4 +1,5 @@
 import type { OldSettings } from "../src/utils/house-scene/house/adopt"
+import { isOutdated, reloadOnce } from "./fresh"
 import { createPlayer } from "./player"
 import type { CreatorHost, PanelHass, ScreenConfig } from "./types"
 
@@ -34,9 +35,14 @@ class FloorPlan3dPanel extends HTMLElement {
     this.#hass = hass
     this.#player.update()
     this.#frame?.creatorHost?.changed?.()
+    if (this.isConnected && this.#renewed()) return
     if (first && this.isConnected) this.#build()
   }
-  connectedCallback() { if (this.#hass) this.#build() }
+  connectedCallback() { if (this.#hass && !this.#renewed()) this.#build() }
+  #renewed() {
+    const installed = this.#hass?.panels?.floorplan3d?.config?._panel_custom?.module_url
+    return !this.#draft && !!installed && isOutdated(installed, HERE) && reloadOnce(installed)
+  }
   disconnectedCallback() {
     const body = this.#draft
     this.#draft = null

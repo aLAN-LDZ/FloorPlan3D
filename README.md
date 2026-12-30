@@ -38,7 +38,7 @@ FloorPlan3D instaluje się z **Marketplace**, czyli wbudowanego w Home Assistant
 
 ## 2. Narysuj dom
 
-Otwórz **FloorPlan3D** z menu bocznego. To kreator, widzą go tylko administratorzy. Na start wybierz pustą kartkę albo dom przykładowy. Ulica jest zawsze na dole planu, a ogród na górze.
+Otwórz **FloorPlan3D** z menu bocznego. To kreator, widzą go tylko administratorzy. Na start wybierz dom albo mieszkanie, przy domu garaż, a potem pustą kartkę albo przykład. Ulica jest zawsze na dole planu, a ogród na górze.
 
 Najłatwiej rysuje się po rzucie domu. Przygotuj go jako obrazek PNG, JPG albo WebP. Możesz też rysować bez niego.
 
@@ -51,14 +51,21 @@ Najłatwiej rysuje się po rzucie domu. Przygotuj go jako obrazek PNG, JPG albo 
 3. **Okna i drzwi.** Wybierz rodzaj i kliknij ścianę. Potem możesz je przeciągnąć, a złapane za bok rozciągnąć na inną szerokość. Okno przeciągnięte za róg domu robi się narożne, z samym słupkiem na załamaniu. Łuk przy drzwiach pokazuje, w którą stronę się otwierają. Zawias i kierunek zmienisz po kliknięciu drzwi, a wewnętrzne mogą być też przesuwne: po ścianie albo chowane w ścianę. Drzwi tarasowe mogą się przesuwać albo otwierać jak balkonowe, z jednym lub dwoma skrzydłami. Drzwi wejściowych może być kilka. Pierwsze są główne i razem z bramą garażową muszą być w ścianie od ulicy, a pozostałe, na przykład tylne, mogą być w dowolnej.
 4. **Pokój.** Kliknij w środku zamkniętych ścian. Otwarty salon z kuchnią rozdzielisz narzędziem **Podziel pokój**, pionowo albo poziomo, a linia kończy się na ścianach.
 5. **Piętro i schody.** Kliknij „Dodaj piętro” u góry i narysuj jego obrys. Może zajmować tylko część domu, a jeśli jest takie samo jak parter, wybierz **Skopiuj obrys parteru**. W 3D piętro pojawi się, gdy obrys się zamknie. Schody przeciągnij na parterze.
-6. **Podjazd i ścieżka.** Przeciągnij prostokąt podjazdu, a ścieżkę do furtki złóż z jednego albo kilku. Bez rysowania podjazd stanie przed garażem, a ścieżka pobiegnie prosto od drzwi. Drzewa i krzewy losują się same w wolnych miejscach.
+6. **Działka.** Tu jest wszystko, co leży wokół domu:
+   - **Granice.** Klikaj narożniki po kolei, także na skos, a długość boku możesz wpisać z klawiatury. Działkę zamyka kliknięcie pierwszego narożnika. Potem możesz przeciągać narożniki, dodawać nowe na środku boku i wybrać ogrodzenie: metalowe, drewniane albo żywopłot. Karta nadal pokazuje okolicę domu, a przycisk z chorągiewką całą działkę. Bez rysowania zostaje samo koło wokół domu.
+   - **Podjazd i kostka.** Obrysuj kostkę tak samo jak działkę, w dowolnym kształcie i w kilku kawałkach. Bez rysowania podjazd stanie przed garażem. Dom bez garażu nie ma podjazdu, dopóki go nie narysujesz albo nie dodasz auta lub bramy wjazdowej.
+   - **Brama.** Staje sama tam, gdzie kostka dochodzi do ulicy. Możesz ją przesunąć wzdłuż granicy, zmienić jej szerokość i dodać następne, każdą z własną encją.
+   - **Ścieżka do furtki.** Złóż ją z jednego albo kilku prostokątów. Bez rysowania pobiegnie prosto od drzwi.
+   - **Garaż.** To garaż wolnostojący: ustawisz mu rozmiar, obrót, dach płaski albo dwuspadowy, kolory i encję bramy. Auto postawione w środku samo stanie przodem do bramy.
+   - **Inne rośliny.** Drzewa i krzewy losują się same w wolnych miejscach, a ten przycisk losuje je od nowa.
+   - **Plan działki pod spodem** ułatwia rysowanie, ale nie jest potrzebny. Wgraj mapkę albo projekt zagospodarowania, ustaw skalę tak jak przy rzucie domu (tu w metrach), a potem przesuń i obróć plan, aż dom na nim trafi pod Twój. Wtedy wystarczy obrysować granice.
 7. **Kuchnia.** Wybierz blat z szafkami, wyspę albo wysoką zabudowę i przeciągnij prostokąt w pokoju. Kuchnię w kształcie litery L zrobisz z dwóch blatów. Po prawej ustawisz wymiary, fronty i blat, dołożysz zlew, płytę z piekarnikiem i szafki wiszące, które omijają okna, a w wysokiej zabudowie lodówkę albo piekarnik. Rozmiar zmienisz też na planie: narzędziem **Zaznacz** złap za bok.
 8. **Meble.** Przeciągnij je na plan. Mogą stać w pokojach i na zewnątrz, na całej działce. Nie musisz robić tego sam:
    - **Umebluj z AI** urządza od razu cały dom na podstawie Twojego planu i zdjęć. Opisz, co jest na którym zdjęciu, skopiuj tekst i wklej go do swojego AI, na przykład [Claude](https://claude.ai), razem ze zdjęciami i rysunkiem planu, który pobierzesz obok. AI samo projektuje meble na wzór prawdziwych. Wklej jego odpowiedź, a kreator pokaże podgląd i nie wstawi tego, co wystaje, zastawia drzwi albo zasłania okno. Bez zdjęć też działa, wystarczy opisać styl.
    - **Zaprojektuj z AI** robi nowy mebel, urządzenie albo auto z opisu lub zdjęć. Zostaje w bibliotece pod **Moje**, a auta i urządzenia w **Urządzeniach**.
    - Kreator sam niczego nie wysyła. W kopiowanym tekście jest plan z nazwami pokoi, bez nazwy domu i bez encji.
 9. **Światła i Urządzenia.** Lampy, kamery, domofon, bramy, czujniki, telewizor i wszystko, co masz w Home Assistancie. Nowy dom nie ma żadnych urządzeń: auta, ładowarkę, pompę ciepła, falownik, baterię, skrzynkę z prądem, licznik wody, szambo i stację pogodową dodajesz tylko wtedy, gdy je masz. Potem przesuniesz je na planie. Opis jest w części [Podepnij urządzenia](#4-podepnij-urządzenia).
-10. **Ludzie.** Dodaj domowników (najwyżej 8), nadaj im imiona i ustaw wiek, sylwetkę, fryzurę oraz kolory. Chodzą koło domu, koszą trawę i wyprowadzają psa, a dzieci bawią się w ogrodzie. Podepnij encję osoby, a karta pokaże, kto jest w domu, i baterię telefonu. Awatar na karcie rysuje się sam z wyglądu. Możesz też wgrać obrazek albo użyć **Zrób awatar z AI**: AI przerobi zdjęcie na postać z czterema minami, a kreator złoży z nich ruchomy awatar.
+10. **Ludzie.** Dodaj domowników (najwyżej 8), nadaj im imiona i ustaw wiek, sylwetkę, fryzurę oraz kolory. Chodzą koło domu, koszą trawę (gdy jest garaż, bo tam stoi kosiarka) i wyprowadzają psa, a dzieci bawią się w ogrodzie. Podepnij encję osoby, a karta pokaże, kto jest w domu, i baterię telefonu. Awatar na karcie rysuje się sam z wyglądu. Możesz też wgrać obrazek albo użyć **Zrób awatar z AI**: AI przerobi zdjęcie na postać z czterema minami, a kreator złoży z nich ruchomy awatar.
 11. **Dach.** Wybierz liczbę spadków i kolor, a potem kliknij część domu, którą ma przykryć. Każda część może mieć inny dach, na przykład dom czterospadowy, a garaż płaski. Zadaszenie tarasu narysujesz, przeciągając prostokąt. Po kliknięciu dachu zmienisz nachylenie i okap. **Panele słoneczne** układasz sam: wybierz je w tym samym menu i przeciągnij prostokąt po dachu, a wypełni się panelami, albo klikaj po jednym. Panel położony obok innych sam wskakuje do ich siatki, a klawisz Alt to wyłącza. Potem zmienisz ich liczbę i ułożenie, a na płaskim dachu także stronę, w którą patrzą.
 12. **Dom.** Nazwa, wysokości i numer domu. Puste pole numeru oznacza dom bez numeru.
 
@@ -133,7 +140,7 @@ Ikony przeciągniesz na planie i w podglądzie 3D. Wysokość zmienia niebieska 
 | auto, ładowarka | moc ładowania, podłączony kabel, czy auto jest w domu |
 | pompa ciepła, licznik wody, szambo, stacja pogodowa, falownik, bateria, panele | ich czujniki |
 | narzędzie **Ludzie** | po czym widać, że ktoś jest w domu, i bateria jego telefonu |
-| narzędzie **Ustawienia** | energia, pogoda, kalendarz, wywóz śmieci, świąteczne ozdoby oraz to, czy na karcie widać licznik FPS i przycisk „Warunki” |
+| narzędzie **Ustawienia** | energia, pogoda, kalendarz, wywóz śmieci, świąteczne ozdoby oraz to, czy do pokoi wchodzi się w 3D i czy na karcie widać licznik FPS i przycisk „Warunki” |
 
 Jeśli dom pokazuje pobór prądu odwrotnie, włącz w **Ustawieniach** „Odwróć znak sieci” albo „Odwróć znak baterii”.
 
@@ -166,7 +173,7 @@ Nie pomogło? Opisz problem w [zgłoszeniach](https://github.com/aLAN-LDZ/FloorP
 - ścian pod skosem: na razie tylko proste kąty,
 - więcej niż parteru i jednego piętra,
 - wczytywania rzutów z PDF,
-- zmiany kształtu działki, a auta są zawsze dwa,
+- więcej niż dwóch aut,
 - karty po angielsku.
 
 ---
@@ -212,6 +219,10 @@ Z `--host` Twój dom może zmienić każdy, kto jest w tej samej sieci. `npm run
 `npm run dev` otwiera http://localhost:5191/dev.html. Ma pokazowe encje i sam wymyśla stan tych, które są w Twoim domu, więc bez Home Assistanta sprawdzisz cały kreator i kartę w podglądzie. Pracuje na kopii domu w `.cache/dev/house`. Nową kopię zrobi `npm run dev -- --fresh`. Dom pobrany z Home Assistanta wczytasz przez **Nowy dom**.
 
 Poza `npm run dev` dom zapisuje się w folderze `my-house/`: `house.json` to dom, `plans/` rzuty, `backup/` poprzednie wersje, a `library/` Twoje własne przedmioty. Git pomija ten folder, więc sam zrób jego kopię.
+
+W Home Assistancie dom leży w folderze `config/floorplan3d/`. W `house.json` jest wpisana wersja, która go zapisała. Starsza wersja takiego domu nie otworzy ani nie zmieni, tylko poprosi o aktualizację. Gdy uruchomisz nowszą, najpierw robi ona kopię, a dopiero potem zmienia plik. Gdy coś pójdzie nie tak, zainstaluj wersję z nazwy folderu z kopią, przenieś z niego pliki do `config/floorplan3d/` i uruchom Home Assistanta ponownie.
+
+Wszystkie kopie są w folderze `backup/`, każda w swoim, na przykład `2026-12-29_23-30-05_0.1.0` (data, godzina i wersja). Kopia powstaje najwyżej raz na dobę przy zmianach w kreatorze, a od razu przy nowszej wersji i przy **Nowy dom**. Zostaje 20 ostatnich i po jednej z każdej wersji.
 
 ## Własny przedmiot
 

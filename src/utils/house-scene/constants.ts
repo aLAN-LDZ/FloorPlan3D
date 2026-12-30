@@ -7,14 +7,16 @@ export const GREEN = 0x34d399
 export const FLOW = { pv: AMBER, home: 0x60a5fa, battery: GREEN, grid: 0xf87171, car: 0xa78bfa, heatPump: 0xfb923c }
 
 export const HOUSE_X = DOOR_X
-export const { drive: DRIVEWAY, from: DRIVE_START, wicket: WICKET, gate: GATE_POSTS, trees: TREES, bushes: BUSHES } = GROUNDS
+export const { drive: DRIVEWAY, from: DRIVE_START, discWicket: WICKET, gate: GATE_POSTS, trees: TREES, bushes: BUSHES } = GROUNDS
 const placeOf = (key: Placed) => { const [x, z] = PLOT.placeOf(key); return [wx(x), wz(z)] as const }
 export const [CAR_X, CAR_Z] = placeOf("suv")
 export const [SEDAN_X, SEDAN_Z] = placeOf("sedan")
-export const [SEPTIC_X, SEPTIC_Z] = placeOf("septic")
-export const STATION = placeOf("station")
-export const CAR_MOVED = !!HOUSE.outside.places?.suv
-export const onDriveway = (x: number, z: number) => x > DRIVEWAY[0] && x < DRIVEWAY[1] && z > DRIVE_START + 0.82
+const turnOf = (key: "suv" | "sedan") => ((HOUSE.outside.turns?.[key] ?? 0) * Math.PI) / 180
+export const CAR_TURN = turnOf("suv")
+export const SEDAN_TURN = turnOf("sedan")
+export const CAR_MOVED = !!HOUSE.outside.places?.suv || GROUNDS.surfaces.length > 0 || !!CAR_TURN
+export const LANED = GROUNDS.paved || !!GROUNDS.lane
+export const onDriveway = (x: number, z: number) => GROUNDS.paved && x > DRIVEWAY[0] && x < DRIVEWAY[1] && z > DRIVE_START + 0.82
 export const { radius: ISLAND_RADIUS, middle: ISLAND_Z, right: WIDER, left: LEFTER, back: DEEPER } = PLOT.size
 export { CAR_SIZE }
 

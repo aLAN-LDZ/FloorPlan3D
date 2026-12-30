@@ -114,7 +114,9 @@ async def ws_subscribe(
 ) -> None:
     @callback
     def saved(stamp: str) -> None:
-        connection.send_event(msg["id"], {"stamp": stamp})
+        connection.send_event(
+            msg["id"], {"stamp": stamp, "files": hass.data[f"{DOMAIN}_base"]}
+        )
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(
         hass, SIGNAL_SAVED, saved
