@@ -3,7 +3,7 @@ import type { DeviceId, House, Mounted, Rect, RoomSpec } from "../src/utils/hous
 import { groundsOf } from "../src/utils/house-scene/house/grounds"
 import { cornersOf, inGarage } from "../src/utils/house-scene/house/garages"
 import { crosses } from "../src/utils/house-scene/house/land"
-import { frontOfGarage, garageOf, plotOf, plotProblem } from "../src/utils/house-scene/house/plot"
+import { frontOfGarage, garageOf, originOf, plotOf, plotProblem } from "../src/utils/house-scene/house/plot"
 import { mountAt } from "../src/utils/house-scene/house/mounts"
 import { stands } from "../src/utils/house-scene/house/outline"
 import { closed, areaOf, around, axisOf, openingRect, overlap, rectOf } from "./model"
@@ -30,8 +30,12 @@ export function complete(source: House, moved: Kept[] = []): House {
     return one && wall ? { rect: openingRect(one, wall), axis: axisOf(wall) } : undefined
   }
   const entry = spot("entry")
-  const [doorX, front] = entry ? [(entry.rect[0] + entry.rect[1]) / 2, entry.rect[3]] : [(box[0] + box[1]) / 2, box[3]]
-  const patio: Rect[] = [[doorX - 130, doorX + 130, front, front + 300]]
+  const [originX, originFront] = originOf(house)
+  const beside = house.kind !== "apartment" && entry?.axis === "z"
+  const behind = house.kind !== "apartment" && entry?.axis === "x" && originFront === box[3] && entry.rect[3] < box[3] - 1
+  const doorX = beside ? originX : entry ? (entry.rect[0] + entry.rect[1]) / 2 : (box[0] + box[1]) / 2
+  const front = beside || behind ? originFront : entry?.rect[3] ?? box[3]
+  const patio: Rect[] = [beside ? [doorX - 75, doorX + 75, entry!.rect[2] - 25, front + 300] : behind ? [doorX - 130, doorX + 130, entry!.rect[2] - 150, entry!.rect[2]] : [doorX - 130, doorX + 130, front, front + 300]]
   const terrace = spot("sliding")
   if (terrace?.axis === "x") {
     const garden: Rect = [Math.max(box[0], terrace.rect[0] - 120), Math.min(box[1], terrace.rect[1] + 120), box[2] - 280, box[2]]

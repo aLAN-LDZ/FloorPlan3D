@@ -9,6 +9,8 @@ const FRONT = 0.74
 const SMALLEST = 9.4
 const STREET = 7.2
 const MARGIN = 1.6
+const RECESS = 400
+const ASIDE = 75
 export const DRIVEWAY = [-4.57, -1.63] as const
 export const CAR_SIZE = [0.98, 2.44] as const
 
@@ -19,20 +21,21 @@ export const PLACES: Record<Placed, readonly [x: number, z: number]> = { suv: [-
 export function originOf(house: House): Point {
   const ground = house.levels.find(({ id }) => id === "ground")
   if (!ground?.walls.length) return [600, 1000]
+  const edges = (k: 0 | 1) => ground.walls.flatMap(({ from, to, thick }) => [Math.min(from[k], to[k]) - thick / 2, Math.max(from[k], to[k]) + thick / 2])
+  const [xs, face] = [edges(0), Math.max(...edges(1))]
+  const [left, right] = [Math.min(...xs), Math.max(...xs)]
   const spot = (kind: string) => {
     const one = ground.openings.find((opening) => opening.kind === kind)
     const wall = one && ground.walls.find(({ id }) => id === one.wall)
     if (!one || !wall) return
-    const k = wall.from[1] === wall.to[1] ? 0 : 1
-    return { from: wall.to[k] < wall.from[k] ? wall.from[k] - one.at - one.width : wall.from[k] + one.at, front: wall.from[1 - k]! + wall.thick / 2, one }
+    const half = Math.min(one.width, kind === "entry" ? one.leaf ?? 100 : one.width) / 2
+    if (wall.from[1] !== wall.to[1]) return { x: wall.from[0] > (left + right) / 2 ? right + ASIDE : left - ASIDE, front: face }
+    const from = wall.to[0] < wall.from[0] ? wall.from[0] - one.at - one.width : wall.from[0] + one.at
+    const inward = ground.rooms.some(({ inside }) => inside.some(([x0, x1, z0]) => z0 > wall.from[1] && x0 < from + one.width && x1 > from))
+    return { x: from + half, front: inward ? face : Math.max(wall.from[1] + wall.thick / 2, face - RECESS) }
   }
   const [entry, garage] = house.kind === "apartment" ? [] : [spot("entry"), spot("garage")]
-  const edges = (k: 0 | 1) => ground.walls.flatMap(({ from, to, thick }) => [Math.min(from[k], to[k]) - thick / 2, Math.max(from[k], to[k]) + thick / 2])
-  const xs = edges(0)
-  return [
-    entry ? entry.from + Math.min(entry.one.width, entry.one.leaf ?? 100) / 2 : (Math.min(...xs) + Math.max(...xs)) / 2,
-    (entry ?? garage)?.front ?? Math.max(...edges(1)),
-  ]
+  return [entry?.x ?? (left + right) / 2, (entry ?? garage)?.front ?? face]
 }
 export function sizeOf(house: House) {
   const [ox, oz] = originOf(house)
