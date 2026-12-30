@@ -19,8 +19,8 @@ import { leafOf, panesOf, swingOf, wingsOf } from "../src/utils/house-scene/hous
 import { boundsOf, moveSide, ringsOf } from "../src/utils/house-scene/house/ring"
 import { copiesOf, lookOf, narrowOf, ringOf } from "../src/utils/house-scene/house/parts"
 import { OVERHANG, roofOf } from "../src/utils/house-scene/house/roofs"
-import { cornersOf, doorWide, inGarage } from "../src/utils/house-scene/house/garages"
-import { addGarage, addGate, addPaving, dropCovered, dropYard, garageFits, drawOwn, gateAt, gateLine, movedRing, moveMover, placeWicket, turnCar, wicketLine } from "./yard"
+import { cornersOf, doorsOf, inGarage } from "../src/utils/house-scene/house/garages"
+import { addGarage, addGate, addPaving, dropCovered, dropMovers, dropYard, garageFits, garageMovers, drawOwn, gateAt, gateLine, movedRing, moveMover, placeWicket, turnCar, wicketLine } from "./yard"
 import { apartment, commit, commitRoads, devices, doc, fence, fresh, gatesNow, level, ownGates, library, plan, planUrl, removeThing, result, roadAt, ui } from "./store"
 import { frameOf, lowFirst, topView } from "./topview"
 
@@ -232,7 +232,7 @@ function addOpening() {
   const draft = draftOpening.value
   if (!draft || !level.value) return
   const names = { window: "okno", sliding: "taras", glass: "szyba", door: "drzwi", gap: "przejscie", entry: "wejscie", passage: "do_garazu", garage: "brama" }
-  if (["garage", "passage"].includes(ui.kind)) for (const one of doc.house!.levels) one.openings = one.openings.filter(({ kind }) => kind !== ui.kind)
+  if (ui.kind === "passage") for (const one of doc.house!.levels) one.openings = one.openings.filter(({ kind }) => kind !== ui.kind)
   const one: OpeningSpec = { id: freeId(doc.house!, names[ui.kind]), ...draft.spec }
   if (one.kind === "door") {
     const [a, b] = besides(level.value, one)
@@ -383,9 +383,12 @@ function remove() {
   } else if (at.type === "stairs") delete doc.house!.stairs
   else if (at.type === "wall") {
     now.walls = now.walls.filter(({ id }) => id !== at.id)
+    dropMovers(now.openings.filter(({ wall }) => wall === at.id))
     now.openings = now.openings.filter(({ wall }) => wall !== at.id)
-  } else if (at.type === "opening") now.openings = now.openings.filter(({ id }) => id !== at.id)
-  else {
+  } else if (at.type === "opening") {
+    dropMovers(now.openings.filter(({ id }) => id === at.id))
+    now.openings = now.openings.filter(({ id }) => id !== at.id)
+  } else {
     now.rooms = now.rooms.filter(({ id }) => id !== at.id)
     doc.house!.items = doc.house!.items?.filter(({ room }) => room !== at.id)
     for (const one of now.openings) for (const field of ["into", "room"] as const) if (one[field] === at.id) delete one[field]
@@ -600,7 +603,7 @@ function moveYard({ what, id, dx, dz, from }: Extract<Drag, { kind: "yard" }>, a
   } else {
     const one = outside.garages!.find((garage) => garage.id === id)!
     if (!garageFits({ ...one, at: [x, z] }, onPlot)) return
-    moveMover(one, x - one.at[0], z - one.at[1])
+    for (const door of garageMovers(one)) moveMover(door, x - one.at[0], z - one.at[1])
     one.at = [x, z]
   }
 }
@@ -817,7 +820,12 @@ function move(event: PointerEvent) {
     const wall = level.value.walls.find((other) => other.id === one.wall)!
     const middle = alongWall(wall, at) - grab
     const free = gapAt(wall, middle)
-    if (free[1] - free[0] >= one.width) one.at = slide(free, one.width, middle)
+    if (free[1] - free[0] < one.width) return
+    const was = one.at
+    one.at = slide(free, one.width, middle)
+    const k = axisOf(wall) === "x" ? 0 : 1
+    const by = Math.round((one.at - was) * (Math.sign(wall.to[k] - wall.from[k]) || 1))
+    moveMover(one, k ? 0 : by, k ? by : 0)
   } else if (drag.kind === "item") {
     const { id } = drag
     const one = doc.house!.items!.find((item) => item.id === id)!
@@ -1194,7 +1202,7 @@ const arrow = computed(() => {
       <title>{{ t("yard.garage") }}</title>
       <rect :x="-one.size[0] / 2" :y="-one.size[1] / 2" :width="one.size[0]" :height="one.size[1]" fill="#353b45" fill-opacity=".85" :stroke="picked('garage', one.id) ? '#fbbf24' : '#e2e8f0'" :stroke-width="view.k * 2" />
       <line v-if="one.roof === 'gable'" x1="0" x2="0" :y1="-one.size[1] / 2" :y2="one.size[1] / 2" stroke="#94a3b8" :stroke-width="view.k" :stroke-dasharray="view.k * 5" />
-      <line :x1="-doorWide(one) / 2" :x2="doorWide(one) / 2" :y1="one.size[1] / 2" :y2="one.size[1] / 2" stroke="#38bdf8" :stroke-width="view.k * 6" />
+      <line v-for="door in doorsOf(one)" :key="door.key" :x1="door.x - door.wide / 2" :x2="door.x + door.wide / 2" :y1="one.size[1] / 2" :y2="one.size[1] / 2" stroke="#38bdf8" :stroke-width="view.k * 6" />
     </g>
     <g v-for="one in things" :key="`h${one.id}`" :transform="spot(one)" :data-hit="`thing:${one.id}`" class="cursor-move">
       <title>{{ one.name }}</title>

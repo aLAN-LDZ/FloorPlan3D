@@ -3,7 +3,7 @@ import type { DeviceId, House, Mounted, Rect, RoomSpec } from "../src/utils/hous
 import { groundsOf } from "../src/utils/house-scene/house/grounds"
 import { cornersOf, inGarage } from "../src/utils/house-scene/house/garages"
 import { crosses } from "../src/utils/house-scene/house/land"
-import { frontOfGarage, plotOf, plotProblem } from "../src/utils/house-scene/house/plot"
+import { frontOfGarage, garageOf, plotOf, plotProblem } from "../src/utils/house-scene/house/plot"
 import { mountAt } from "../src/utils/house-scene/house/mounts"
 import { stands } from "../src/utils/house-scene/house/outline"
 import { closed, areaOf, around, axisOf, openingRect, overlap, rectOf } from "./model"
@@ -42,9 +42,9 @@ export function complete(source: House, moved: Kept[] = []): House {
     lights.push({ zone: "przed_domem", at: [doorX - 60, front + 70] }, { zone: "przed_domem", at: [doorX + 60, front + 70] })
   }
   const [cx, wide] = [(box[0] + box[1]) / 2, box[1] - box[0]]
-  const garage = spot("garage")
-  if (!house.outside.driveway && !house.outside.drawn?.includes("driveway") && garage?.axis === "x" && !frontOfGarage(house)) {
-    const [x0, x1, , z] = garage.rect
+  const garage = garageOf(house)
+  if (!house.outside.driveway && !house.outside.drawn?.includes("driveway") && garage && !frontOfGarage(house)) {
+    const [x0, x1, , z] = garage
     const more = Math.max(380 - (x1 - x0), 70)
     const toRight = doorX < x0
     const wide: [number, number, number, number] = [x0 - (toRight ? 35 : more - 35), x1 + (toRight ? more - 35 : 35), z, z + 800]

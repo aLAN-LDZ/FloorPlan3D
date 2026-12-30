@@ -64,7 +64,7 @@ for (const path of houses) {
   for (const [what, all] of [["brama", yard.gates ?? []], ["garaż", yard.garages ?? []]]) for (const one of all) {
     own(what, one.id)
     if (what === "brama" ? !(Number.isFinite(one.at) && one.width > 0) : !numbers(one.at, 2) || !numbers(one.size, 2) || !(one.size[0] >= 200 && one.size[1] >= 200)) bad(`${what} ${one.id}: złe miejsce albo rozmiar`)
-    if (one.button && !house.buttons?.some(({ id }) => id === one.button)) bad(`${what} ${one.id}: nie ma przycisku „${one.button}”`)
+    for (const { button } of [one, ...one.more ?? []]) if (button && !house.buttons?.some(({ id }) => id === button)) bad(`${what} ${one.id}: nie ma przycisku „${button}”`)
   }
   if (yard.wicket !== undefined && !Number.isFinite(yard.wicket) && !numbers(yard.wicket, 2)) bad("furtka: miejsce to liczba albo para liczb")
   for (const [key, one] of Object.entries(house.equipment?.mounts ?? {})) if (!["heatPump", "powerBox", "wallbox", "water"].includes(key) || !numbers(one?.at, 2) || !Number.isFinite(one.turn)) bad(`urządzenie ${key}: złe miejsce na ścianie`)

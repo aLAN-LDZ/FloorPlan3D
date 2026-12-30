@@ -168,7 +168,8 @@ export const PIECES: Record<Level, Piece[]> = { ground: built.ground.pieces, upp
 export const OPENINGS: Opening[] = [...built.ground.openings, ...built.upper.openings]
 export const ENTRY = OPENINGS.find(({ kind }) => kind === "entry")
 export const PASSAGE = OPENINGS.find(({ kind }) => kind === "passage")
-export const GARAGE_DOOR = OPENINGS.find(({ kind }) => kind === "garage")
+export const GARAGE_DOORS = OPENINGS.filter(({ kind }) => kind === "garage")
+export const GARAGE_DOOR = GARAGE_DOORS[0]
 
 const around = (rects: readonly Rect[]): Rect => [Math.min(...rects.map((r) => r[0])), Math.max(...rects.map((r) => r[1])), Math.min(...rects.map((r) => r[2])), Math.max(...rects.map((r) => r[3]))]
 export const WALLS_BOX = around(PIECES.ground.map(({ rect }) => rect))

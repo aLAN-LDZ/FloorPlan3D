@@ -1,7 +1,7 @@
 import { LIBRARY } from "../building/items"
 import { CM, FOOTPRINT, GROUNDS, HOUSE, ITEMS, LAND, PATIO, placed, planAt, wx, wz } from "../building/plan"
 import { CAR_SIZE, CAR_TURN, CAR_X, CAR_Z, DRIVE_START, DRIVEWAY, GATE_RADIUS, gateZ, HOUSE_X, ISLAND_RADIUS, ISLAND_Z, MOVED_BOX, onDriveway, SEDAN_TURN, SEDAN_X, SEDAN_Z, TREES } from "../constants"
-import { doorWide, inGarage } from "../house/garages"
+import { doorsOf, fromGarage, inGarage } from "../house/garages"
 import { pathTo, wayOut, type Way } from "../house/drive"
 import { onShapes } from "../house/paving"
 import { GATE_IN } from "../world/spread"
@@ -20,15 +20,22 @@ const TERRACE = PATIO.map(([x0, x1, z0, z1]) => [wx(x0), wx(x1), wz(z0), wz(z1)]
 const inAny = (all: typeof HOME, x: number, z: number, more: number) => all.some(([x0, x1, z0, z1]) => x > x0 - more && x < x1 + more && z > z0 - more && z < z1 + more)
 const ROUND: readonly (readonly [number, number, number])[] = [...[...TREES, ...GROUNDS.far.trees].map(([x, z]) => [x, z, 0.25] as const), ...ITEMS.filter(({ room }) => !room).map(({ item, at: [x, z] }) => [wx(x), wz(z), (Math.max(...(LIBRARY[item]?.size.slice(0, 2) ?? [60])) / 2) * CM] as const)]
 const GARAGES = GROUNDS.garages.length ? HOUSE.outside.garages! : []
-export const garageOf = (key: CarKey) => GARAGES.find((one) => inGarage(one, planAt(...CARS[key].at) as [number, number]))?.id
+export const garageOf = (key: CarKey) => {
+  const at = planAt(...CARS[key].at) as [number, number]
+  const one = GARAGES.find((garage) => inGarage(garage, at))
+  if (!one) return
+  const away = ({ x }: { x: number }) => { const [a, b] = fromGarage(one, x, 0); return Math.hypot(a - at[0], b - at[1]) }
+  return doorsOf(one).reduce((best, door) => (away(door) < away(best) ? door : best)).key
+}
 function byGarage(x: number, z: number, more: number) {
   const at = planAt(x, z) as [number, number]
   return GARAGES.some((one) => {
     if (!inGarage(one, at, more / CM)) return false
     const [w, d] = one.size
-    const half = Math.max(doorWide(one) / 2 - (more * 0.72) / CM, 12)
-    const lane = { at: one.at, turn: one.turn, size: [half * 2, d + (4 * more) / CM] as const }
-    return !(inGarage(lane, at) && inFront(one, at, -d / 2 + 40, w))
+    return !inFront(one, at, -d / 2 + 40, w) || !doorsOf(one).some(({ x: middle, wide }) => {
+      const half = Math.max(wide / 2 - (more * 0.72) / CM, 12)
+      return inGarage({ at: fromGarage(one, middle, 0), turn: one.turn, size: [half * 2, d + (4 * more) / CM] }, at)
+    })
   })
 }
 export const localTo = (key: CarKey, x: number, z: number): Spot => {

@@ -28,7 +28,7 @@ export interface WallSpec { id: string; from: Point; to: Point; thick: number; o
  * - `window`: okno; `sliding`: drzwi tarasowe, przesuwne albo otwierane; `glass`: szklana ścianka bez czujnika
  * - `door`: skrzydło na zawiasie; `gap`: samo przejście
  * Okno narożne to dwa otwory `window`, `glass` albo `sliding` w dwóch ścianach, które dochodzą do ich wspólnego końca: `at` równe 0 albo `at + width` równe długości ściany. W narożniku zostaje wtedy sam słupek.
- * - `entry`: drzwi wejściowe, w ścianie od ulicy; `passage`: przejście do garażu; `garage`: brama garażowa
+ * - `entry`: drzwi wejściowe, w ścianie od ulicy; `passage`: przejście do garażu; `garage`: brama garażowa, może ich być kilka
  */
 export interface OpeningSpec {
   id: string
@@ -39,6 +39,8 @@ export interface OpeningSpec {
   low?: number
   high?: number
   name?: string
+  /** `garage`: przycisk, którego encja rusza tą bramą. Bez wpisu pierwsza brama słucha `garage_door`. */
+  button?: string
   /** Na ile równych kwater dzieli się okno. */
   panes?: number
   /** Własne podziały zamiast równych: `posts` = słupki, licząc od początku otworu, `rails` = poprzeczki, wysokość nad podłogą. */
@@ -214,8 +216,8 @@ export interface StairsSpec {
   skirting?: { x: number; outline: (readonly [z: number, h: number])[] }
 }
 
-/** `at` = środek, `size` = szerokość ściany z bramą i głębokość, `turn` = dokąd patrzy brama: 0 ulica, 90 prawo, 180 ogród, 270 lewo, a pomiędzy skosem. `door` = szerokość bramy. `button` = przycisk, którego encja nią rusza. */
-export interface GarageSpec { id: string; at: Point; size: Point; turn?: number; door?: number; roof?: "flat" | "gable"; /** Kolor dachu. */ color?: string; /** Kolor ścian. */ wall?: string; button?: string }
+/** `at` = środek, `size` = szerokość ściany z bramą i głębokość, `turn` = dokąd patrzy brama: 0 ulica, 90 prawo, 180 ogród, 270 lewo, a pomiędzy skosem. `door` = szerokość bramy. `button` = przycisk, którego encja nią rusza. `more` = kolejne bramy w tej samej ścianie, od lewej. */
+export interface GarageSpec { id: string; at: Point; size: Point; turn?: number; door?: number; roof?: "flat" | "gable"; /** Kolor dachu. */ color?: string; /** Kolor ścian. */ wall?: string; button?: string; more?: { button?: string }[] }
 export interface PavingSpec { id: string; ring: Point[] }
 /** `at` = środek bramy na planie (x). `button` = przycisk, którego encja nią rusza; bez wpisu pierwsza brama słucha `driveway_gate`. */
 export interface GateSpec { id: string; at: number; width: number; button?: string }
