@@ -48,39 +48,42 @@ export function createSpread(world: THREE.Group, wide: () => boolean, still: boo
     shader.uniforms.uSpread = uniform
     shader.vertexShader = `uniform float uSpread;\nattribute vec2 landSpan;\n${shader.vertexShader}`.replace("#include <project_vertex>", `${INSTANCED}\n#include <project_vertex>`)
   }
-  function rimZ(x: number) {
-    if (!uniform.value || !outline.length) return edgeZ(x)
+  function rimAt(x: number) {
     let best = -Infinity
     outline.forEach(([ax, az], i) => {
       const [bx, bz] = outline[(i + 1) % outline.length]!
       if ((x - ax) * (x - bx) <= 0 && Math.abs(bx - ax) > 1e-9) best = Math.max(best, az + ((bz - az) * (x - ax)) / (bx - ax))
     })
-    return best === -Infinity ? edgeZ(x) : best - RIM
+    return best === -Infinity ? null : best
   }
-  function frontage(x: number, built: number) {
+  function rimZ(x: number) {
+    const rim = uniform.value ? rimAt(x) : null
+    return rim === null ? edgeZ(x) : rim - RIM
+  }
+  function frontage(x: number, built: number, wider: number) {
     const before = Math.asin(THREE.MathUtils.clamp(built / (ISLAND_RADIUS - GATE_IN), -1, 1))
     const front = LAND?.frontAt(x)
-    return { x, built, before, z: ISLAND_Z + Math.cos(before) * (ISLAND_RADIUS - GATE_IN), after: front?.angle ?? before, present: !LAND || !!front }
+    return { x, built, wider, before, z: ISLAND_Z + Math.cos(before) * (ISLAND_RADIUS - GATE_IN), end: front?.z ?? 0, after: front?.angle ?? before, present: !LAND || !!front }
   }
   const moved: { group: THREE.Group; at: ReturnType<typeof frontage> }[] = []
   const [lean, turn, stretch, back] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()]
-  function frontGroup(x: number, built = x) {
+  function frontGroup(x: number, built = x, wider = 1) {
     const group = new THREE.Group()
     world.add(group)
     if (!LAND) return group
     group.matrixAutoUpdate = false
-    moved.push({ group, at: frontage(x, built) })
-    if (built !== x) group.visible = false
+    moved.push({ group, at: frontage(x, built, wider) })
     return group
   }
   function placeFront({ group, at }: (typeof moved)[number]) {
     const spread = uniform.value
-    group.visible = at.built === at.x ? at.present || spread < 0.5 : at.present && spread > 0.5
+    group.visible = at.present || spread < 0.5
     if (!spread || !at.present) group.matrix.identity()
     else {
       const angle = THREE.MathUtils.lerp(at.before, at.after, spread)
-      const long = THREE.MathUtils.clamp(Math.cos(at.before) / Math.cos(angle), 0.6, 1.8)
-      lean.makeTranslation(at.x, 0, rimZ(at.x) + RIM - GATE_IN / Math.max(Math.cos(angle), 0.5))
+      const x = THREE.MathUtils.lerp(at.built, at.x, spread)
+      const long = at.wider === 1 ? THREE.MathUtils.clamp(Math.cos(at.before) / Math.cos(angle), 0.6, 1.8) : THREE.MathUtils.lerp(1, THREE.MathUtils.clamp((at.wider * Math.cos(at.before)) / Math.cos(at.after), 0.3, 3), spread)
+      lean.makeTranslation(x, 0, (rimAt(x) ?? THREE.MathUtils.lerp(at.z + GATE_IN, at.end, spread)) - GATE_IN / Math.max(Math.cos(angle), 0.5))
       turn.makeRotationY(angle)
       stretch.makeScale(long, 1, 1)
       back.makeRotationY(-at.before).multiply(new THREE.Matrix4().makeTranslation(-at.built, 0, -at.z))

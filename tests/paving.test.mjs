@@ -99,3 +99,20 @@ test("brama poza dyskiem zostaje, gdy sięga tam działka", () => {
   assert.equal(groundsOf(house({ gates })).gates.length, 0)
   assert.equal(groundsOf(house({ gates, plot: { ring } })).gates.length, 1)
 })
+test("w kole każda brama stoi na jego krawędzi, a na całej działce na swoim miejscu", () => {
+  const { toPlan, size } = plotOf(house())
+  const ring = planned([[-18, -12], [18, -12], [18, 14], [-18, 14]])
+  const gates = [-14, -3, 7.5, 14].map((x, i) => ({ id: String(i), at: toPlan(x, 0)[0], width: 350 }))
+  const all = groundsOf(house({ gates, plot: { ring } }))
+  assert.equal(all.gates.length, 4)
+  const taken = [{ from: Math.min(all.wicket[0], all.panel[0]), to: Math.max(all.wicket[1], all.panel[1]) }, ...all.gates.map(({ disc }) => disc)].sort((a, b) => a.from - b.from)
+  for (const { from, to } of taken) assert.ok(from > -size.radius && to < size.radius && to - from > 0.3)
+  taken.slice(1).forEach(({ from }, i) => assert.ok(from >= taken[i].to - 1e-6, JSON.stringify(taken)))
+})
+test("w kole brama staje tam, gdzie krawędź przecina skośna kostka", () => {
+  const { toPlan } = plotOf(house())
+  const ring = planned([[-18, -12], [18, -12], [18, 20], [-18, 20]])
+  const paving = [{ id: "a", ring: planned([[2.5, 5], [5.5, 5], [14, 20], [11, 20]]) }]
+  const [gate] = groundsOf(house({ gates: [{ id: "a", at: toPlan(12.5, 0)[0], width: 300 }], paving, plot: { ring } })).gates
+  assert.ok(gate.disc.at > 4 && gate.disc.at < 7, JSON.stringify(gate))
+})

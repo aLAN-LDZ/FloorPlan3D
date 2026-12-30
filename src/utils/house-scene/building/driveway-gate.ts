@@ -1,8 +1,8 @@
 import * as THREE from "three"
-import { GATE_RADIUS, ISLAND_RADIUS, ISLAND_Z, gateZ } from "../constants"
+import { GATE_RADIUS, ISLAND_Z, gateZ } from "../constants"
 import { fuse } from "../fuse"
 import { box, mat, mesh, type Stage } from "../stage"
-import type { Gate } from "../house/grounds"
+import type { PlacedGate } from "../house/grounds"
 import { GROUNDS } from "./plan"
 
 const SECONDS = 10
@@ -32,11 +32,9 @@ export function createDrivewayGate(stage: Stage): DrivewayGate {
     gateRiding: () => gates.some(({ at }) => at.riding),
   }
 }
-function createGate({ spread, shared, options, glowSprite }: Stage, { from: left, to: right, button }: Gate, main: boolean) {
-  const [middle, half] = [(left + right) / 2, (right - left) / 2]
-  const built = THREE.MathUtils.clamp(middle, half + 1 - ISLAND_RADIUS, ISLAND_RADIUS - 1 - half)
-  const posts = [built - half, built + half]
-  const world = spread.frontGroup(middle, built)
+function createGate({ spread, shared, options, glowSprite }: Stage, { from: left, to: right, disc, button }: PlacedGate, main: boolean) {
+  const posts = [disc.from, disc.to]
+  const world = spread.frontGroup((left + right) / 2, disc.at, (right - left) / (disc.to - disc.from))
   const [from, to] = posts.map((x) => Math.asin(x / GATE_RADIUS)) as [number, number]
   const strip = (depth: number, height: number) => archStrip(from, to, depth, height)
   const black = mat(0x0b0c0e, { metalness: 0.45, roughness: 0.45 })

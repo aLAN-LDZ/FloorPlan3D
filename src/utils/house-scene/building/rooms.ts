@@ -10,7 +10,7 @@ import type { Cut } from "./cut"
 import { FIXTURES } from "./fixtures"
 import type { Home } from "./home"
 import { EQUIPMENT, HEAT_PUMP_Z, WALL_X } from "../constants"
-import { BUTTON, CM, H, BUTTONS, LAND, roomOf, POWER_ID, ROOMS, SPACES, TECH_ID, TREE_ID, floorOf, nearestRoom, planAt, under, wx, wy, wz, type Room } from "./plan"
+import { BUTTON, CM, GROUNDS, H, BUTTONS, LAND, roomOf, POWER_ID, ROOMS, SPACES, TECH_ID, TREE_ID, floorOf, nearestRoom, planAt, under, wx, wy, wz, type Room } from "./plan"
 import { createChristmasTree } from "./christmas-tree"
 import { createHeat } from "./heat"
 import { createPresence } from "./presence"
@@ -29,6 +29,7 @@ const DETAIL = [80, 135] as const
 const STAY = 0.9
 const APART = 40
 const LAMPS = new Map(BUTTONS.flatMap(({ room, entity, lamp }) => (room && entity && Array.isArray(lamp) ? [[`${room} ${entity}`, lamp as Point] as const] : [])))
+interface Gated { rim: (x: number) => number; aside: number }
 interface Fixture { room: number; device: string | null; bulb: THREE.MeshPhysicalMaterial }
 
 export type Rooms = ReturnType<typeof createRooms>
@@ -282,13 +283,23 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
     for (const element of elements) place(element, middles.get(element.dataset.room!), open)
   }
   const inSight = createSight(stage)
+  const discEdge = (x: number) => edgeZ(THREE.MathUtils.clamp(x, 1 - ISLAND_RADIUS, ISLAND_RADIUS - 1))
+  const landEdge = (x: number) => (LAND?.frontAt(x)?.z ?? Infinity) - 0.1
+  function gatedAt(id: string, does: string | undefined, x: number, z: number): Gated | null {
+    const gate = GROUNDS.gates.find(({ button }) => button === id) ?? (does === "gate" ? GROUNDS.gates[0] : undefined)
+    if (!does && !gate) return null
+    const [near, far] = [Math.abs(z - discEdge(x)), Math.abs(z - landEdge(x))]
+    if (Math.min(near, far) > 1.2) return null
+    const beside = gate && x > gate.from - 1.5 && x < gate.to + 1.5
+    return { rim: far < near ? landEdge : discEdge, aside: beside ? gate.disc.at - (gate.from + gate.to) / 2 : 0 }
+  }
   const buttons = new Map(BUTTONS.map(({ id, room: inside, level, view, lamp, does, at: [x, h, z] }) => {
     const room = roomOf(inside)
     const from = room?.base ?? floorOf(level)
     const top = room ? ceilingAt(room, x, z) - 8 : Infinity
     const high = Math.min(from + h, top)
     return [id, {
-      gated: !!does && !inside && Math.abs(wz(z) - edgeZ(THREE.MathUtils.clamp(wx(x), 1 - ISLAND_RADIUS, ISLAND_RADIUS - 1))) < 1.2,
+      gated: inside ? null : gatedAt(id, does, wx(x), wz(z)),
       room: inside, view, from, seen: true, at: new THREE.Vector3(wx(x), wy(high), wz(z)), flat: new THREE.Vector3(wx(x), wy(Math.min(high, from + LOW)), wz(z)),
       lamp: room && Array.isArray(lamp) ? new THREE.Vector3(wx(lamp[0]), wy(ceilingAt(room, lamp[0], lamp[1]) - 15), wz(lamp[1])) : undefined,
     }]
@@ -309,7 +320,9 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
     } else {
       const inside = one.view === "outside" ? nearestRoom("ground", hit.x, hit.z, 0) : nearestRoom(one.view, hit.x, hit.z, 0)
       if (one.view === "outside" ? inside || (Math.hypot(hit.x, hit.z - ISLAND_Z) > ISLAND_RADIUS && !LAND?.within(hit.x, hit.z)) : !inside || (shared.state.room && inside.id !== shared.state.room)) return null
-      for (const at of [one.at, one.flat]) at.set(hit.x, at.y, hit.z - (one.gated ? gateShift(hit.x) : 0))
+      const x = hit.x - (one.gated ? asideOf(one.gated) : 0)
+      const z = one.gated ? hit.z - spread.rimZ(hit.x) + one.gated.rim(x) : hit.z
+      for (const at of [one.at, one.flat]) at.set(x, at.y, z)
       one.room = inside?.id
     }
     if (one.view !== "outside") one.flat.y = Math.min(one.at.y, wy(one.from + LOW))
@@ -319,8 +332,12 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
   }
   const inView = new Set<string>()
   const gateAt = new THREE.Vector3()
-  const gateShift = (x: number) => (spread.uniform.value ? spread.rimZ(x) - edgeZ(x) : 0)
-  const gatePlace = ({ at, gated }: { at: THREE.Vector3; gated: boolean }) => (gated && spread.uniform.value ? gateAt.set(at.x, at.y, at.z + gateShift(at.x)) : at)
+  const asideOf = ({ aside }: Gated) => aside * (1 - spread.uniform.value)
+  function gatePlace({ at, gated }: { at: THREE.Vector3; gated: Gated | null }) {
+    if (!gated) return at
+    const x = at.x + asideOf(gated)
+    return gateAt.set(x, at.y, at.z - gated.rim(at.x) + spread.rimZ(x))
+  }
   function placeOwnButtons(box: HTMLElement) {
     const { view = "outside", room, plan } = shared.state
     const open = view !== "outside" && !room && shared.indoors === 0 && shared.cutSettled
@@ -333,7 +350,7 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
       if (one && one.view === view) {
         if (view === "outside") {
           const now = gatePlace(one)
-          one.seen = inSight(now, one.seen) && (one.gated || spread.shown(now.x, now.z) > 0.5)
+          one.seen = inSight(now, one.seen) && (!!one.gated || spread.shown(now.x, now.z) > 0.5)
           if (one.seen) at = project(now)
         } else if (room) at = one.room === room && shared.indoors > 0.95 ? project(one.at) : null
         else if (open && (!plan || !one.room || one.room === plan)) at = project(one.flat)

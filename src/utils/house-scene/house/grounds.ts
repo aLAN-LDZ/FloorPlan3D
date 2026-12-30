@@ -14,9 +14,14 @@ const PANEL = 0.48
 const JOIN = 0.17
 const NARROWEST = 0.9
 const WIDEST = 3.4
+const SIDE = 1.35
+const STEP = 0.005
 
-export interface Exit { from: number; to: number; gate: number }
-export interface Gate { from: number; to: number; id?: string; button?: string }
+export interface Slot { from: number; to: number }
+export interface DiscSlot extends Slot { at: number }
+export interface Gate extends Slot { id?: string; button?: string }
+export interface PlacedGate extends Gate { disc: DiscSlot }
+export interface Exit extends Slot { gate: number; disc: DiscSlot | null }
 
 const near = (a: Area, b: Area, by: number) => a[0] < b[1] + by && b[0] < a[1] + by && a[2] < b[3] + by && b[2] < a[3] + by
 const middle = (a: Area, b: Area): Spot => [(Math.max(a[0], b[0]) + Math.min(a[1], b[1])) / 2, (Math.max(a[2], b[2]) + Math.min(a[3], b[3])) / 2]
@@ -81,26 +86,80 @@ export function groundsOf(house: House) {
     const first = paved ? [{ from: drive[0] - POST, to: drive[1] + POST }] : []
     return spans.flatMap(crossing).reduce<Gate[]>((all, one) => (all.some(({ from, to }) => one.from < to + 0.2 && one.to > from - 0.2) ? all : [...all, one]), first)
   }
-  const gates: Gate[] = (house.kind === "apartment" ? [] : outside.gates?.map(({ id, at, width, button }) => ({ id, button, from: wx(at - width / 2) - POST, to: wx(at + width / 2) + POST }))
+  const real: Gate[] = (house.kind === "apartment" ? [] : outside.gates?.map(({ id, at, width, button }) => ({ id, button, from: wx(at - width / 2) - POST, to: wx(at + width / 2) + POST }))
     ?? entries()).filter(reachable)
-  const exits: Exit[] = [...gates.map(({ from, to }, gate) => ({ from, to, gate })), ...entries().filter(reachable).filter((one) => !gates.some((gate) => one.from < gate.to && one.to > gate.from)).map((one) => ({ ...one, gate: -1 }))]
-  const gate = gates[0] ? [gates[0].from, gates[0].to] as const : [drive[0] - POST, drive[1] + POST] as const
+  const gate = real[0] ? [real[0].from, real[0].to] as const : [drive[0] - POST, drive[1] + POST] as const
   let wicket: readonly [number, number] = last ? [(last[0] + last[1]) / 2 - LEAF, (last[0] + last[1]) / 2 + LEAF] : WICKET
-  const meets = ([x0, x1]: readonly [number, number]) => gates.some(({ from, to }) => x0 < to + 0.2 && x1 > from - 0.2)
+  const meets = ([x0, x1]: readonly [number, number]) => real.some(({ from, to }) => x0 < to + 0.2 && x1 > from - 0.2)
   if ((own.drive || own.path || surfaces.length || outside.gates) && meets(wicket)) {
     const at = (wicket[0] + wicket[1]) / 2
-    const free = gates.flatMap(({ from, to }) => [to + PANEL + LEAF, from - PANEL - LEAF]).filter((x) => x > 1.9 - ISLAND_RADIUS && x < ISLAND_RADIUS - 1 && !meets([x - LEAF, x + LEAF])).sort((a, b) => Math.abs(a - at) - Math.abs(b - at))
+    const free = real.flatMap(({ from, to }) => [to + PANEL + LEAF, from - PANEL - LEAF]).filter((x) => x > 1.9 - ISLAND_RADIUS && x < ISLAND_RADIUS - 1 && !meets([x - LEAF, x + LEAF])).sort((a, b) => Math.abs(a - at) - Math.abs(b - at))
     const x = free[0] ?? gate[1] + PANEL + LEAF
     wicket = [x - LEAF, x + LEAF]
   }
   const moved = wicket !== WICKET
   const exit = moved ? (wicket[0] + wicket[1]) / 2 : DOOR_X
-  const before = Math.max(-Infinity, ...gates.map(({ to }) => to).filter((to) => to < wicket[0]))
-  const behind = Math.min(Infinity, ...gates.map(({ from }) => from).filter((from) => from >= wicket[0]))
+  const before = Math.max(-Infinity, ...real.map(({ to }) => to).filter((to) => to < wicket[0]))
+  const behind = Math.min(Infinity, ...real.map(({ from }) => from).filter((from) => from >= wicket[0]))
   const toLeft = behind === Infinity || before > -Infinity
   const post = toLeft ? Math.max(before, wicket[0] - PANEL) : Math.min(behind, wicket[1] + PANEL)
   const intercom = (post + (toLeft ? wicket[0] : wicket[1])) / 2
   const panel: readonly [number, number] = toLeft ? [post + 0.05, wicket[0] - 0.04] : [wicket[1] + 0.04, post - 0.05]
+
+  const [slots, passage] = onDisc()
+  const gates = real.map((one, i): PlacedGate => ({ ...one, disc: slots[i]! }))
+  const exits: Exit[] = [...gates.map(({ from, to, disc }, gate) => ({ from, to, disc, gate })), ...entries().filter(reachable).filter((one) => !gates.some((gate) => one.from < gate.to && one.to > gate.from)).map((one) => ({ ...one, disc: passage(one), gate: -1 }))]
+
+  function onDisc(): [DiscSlot[], (one: Gate) => DiscSlot | null] {
+    const round = ISLAND_RADIUS - 0.24
+    const straight = ({ from, to }: Slot): DiscSlot => ({ from, to, at: (from + to) / 2 })
+    if (!land) return [real.map(straight), straight]
+    const bent = (middle: number, half: number): DiscSlot => {
+      const at = Math.min(Math.max(middle, half - SIDE), SIDE - half)
+      return { from: Math.sin(at - half) * round, to: Math.sin(at + half) * round, at: Math.sin(at) * round }
+    }
+    const angleOf = (x: number) => Math.asin(Math.min(Math.max(x / round, -1), 1))
+    const crossings = surfaces.map((shape) => {
+      const found: [number, number][] = []
+      for (let angle = -SIDE; angle <= SIDE; angle += STEP) {
+        if (!onShapes([shape], Math.sin(angle) * round, ISLAND_Z + Math.cos(angle) * round)) continue
+        const last = found.at(-1)
+        if (last && angle - last[1] < STEP * 1.5) last[1] = angle
+        else found.push([angle, angle])
+      }
+      return found
+    })
+    const lined = (drive[0] + drive[1]) / 2
+    const wish = (one: Gate): DiscSlot => {
+      const [at, wide] = [(one.from + one.to) / 2, one.to - one.from]
+      if ((paved || lane) && lined > one.from && lined < one.to && Math.abs(at) + wide / 2 < edge) return straight(one)
+      const half = wide / 2 / round
+      const z = (land.frontAt(at)?.z ?? 0) - 0.3
+      const own = crossings.filter((_, i) => onShapes([surfaces[i]!], at, z)).flat()
+      const spans = (own.length ? own : onShapes(surfaces, at, z) ? crossings.flat() : []).filter(([a, b]) => (b - a) * round > 0.5)
+      if (!spans.length) return bent(angleOf(at), half)
+      const [a, b] = spans.reduce((best, span) => (Math.abs(span[0] + span[1] - 2 * angleOf(at)) < Math.abs(best[0] + best[1] - 2 * angleOf(at)) ? span : best))
+      return bent((a + b) / 2, Math.min(Math.max((b - a) / 2 + POST / round, half * 0.6), half * 1.8))
+    }
+    const taken: Slot[] = [{ from: Math.min(wicket[0], panel[0]), to: Math.max(wicket[1], panel[1]) }]
+    const isFree = (slot: Slot) => taken.every(({ from, to }) => slot.to < from + 1e-6 || slot.from > to - 1e-6)
+    const slots: DiscSlot[] = []
+    const order = real.map((one, i) => ({ one, i, slot: wish(one) })).sort((a, b) => Math.abs(a.slot.at - (a.one.from + a.one.to) / 2) - Math.abs(b.slot.at - (b.one.from + b.one.to) / 2))
+    for (const { i, slot } of order) {
+      const [whole, middle] = [(angleOf(slot.to) - angleOf(slot.from)) / 2, angleOf(slot.at)]
+      let best = slot
+      for (const share of isFree(slot) ? [] : [1, 0.75, 0.55, 0.4]) {
+        const half = whole * share
+        const spots = [middle, ...taken.flatMap(({ from, to }) => [PANEL / round, 0.002].flatMap((gap) => [angleOf(from) - gap - half, angleOf(to) + gap + half]))].map((at) => bent(at, half)).filter(isFree)
+        if (!spots.length) continue
+        best = spots.reduce((near, one) => (Math.abs(one.at - slot.at) < Math.abs(near.at - slot.at) - 1e-6 ? one : near))
+        break
+      }
+      taken.push(best)
+      slots[i] = best
+    }
+    return [slots, (one) => { const slot = wish(one); return isFree(slot) ? slot : null }]
+  }
 
   const route: Spot[] = [[DOOR_X, 0.2]]
   if (last) {

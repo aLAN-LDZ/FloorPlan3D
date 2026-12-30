@@ -73,8 +73,11 @@ function find(key: CarKey, wide: boolean): Leaving | null {
     if (cost === undefined) costs.set(spot, cost = costOf(x, z))
     return cost
   }
-  const found = GROUNDS.exits.flatMap(({ from, to, gate }): Leaving[] => {
-    const x = (from + to) / 2
+  const found = GROUNDS.exits.flatMap((one): Leaving[] => {
+    const { gate, disc } = one
+    const slot = wide ? one : disc
+    if (!slot) return []
+    const x = wide || !disc ? (one.from + one.to) / 2 : disc.at
     const front = wide ? LAND!.frontAt(x) : { z: gateZ(x) + GATE_IN, angle: Math.asin(x / GATE_RADIUS) }
     if (!front) return []
     const exit = { x, z: front.z - GATE_IN, angle: front.angle }

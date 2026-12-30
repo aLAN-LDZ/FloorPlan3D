@@ -8,7 +8,7 @@ import { box, mat, mesh, type Stage } from "../stage"
 const [WIDE, HIGH, DEEP] = [0.25, 0.46, 0.27]
 const GAP = 0.32
 const BESIDE = WICKET[1] + 0.36
-const FIRST = Math.min(GROUNDS.exits.filter(({ to }) => to > WICKET[1]).sort((a, b) => a.from - b.from).reduce((at, { from, to }) => (from < at + 5 * GAP && to > at - 0.3 ? to + 0.3 : at), BESIDE), ISLAND_RADIUS - 1.2 - 4 * GAP)
+const FIRST = Math.min(GROUNDS.exits.flatMap(({ from, to, disc }) => [{ from, to }, ...(disc ? [disc] : [])]).filter(({ to }) => to > WICKET[1]).sort((a, b) => a.from - b.from).reduce((at, { from, to }) => (from < at + 5 * GAP && to > at - 0.3 ? to + 0.3 : at), BESIDE), ISLAND_RADIUS - 1.2 - 4 * GAP)
 const SECONDS = 0.6
 
 export type Bins = ReturnType<typeof createBins>

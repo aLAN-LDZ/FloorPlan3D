@@ -24,7 +24,7 @@ const LAWN_OBSTACLES: readonly Obstacle[] = [
   ...ITEMS.filter(({ room }) => !room).map(({ item, at: [x, z] }): Obstacle => [wx(x), wz(z), (Math.max(...(LIBRARY[item]?.size.slice(0, 2) ?? [60])) / 2) * CM]),
   [5.25 + WIDER, -0.05, 0.75], ...GROUNDS.lamps.filter(([x]) => GROUNDS.last || x > HOUSE_X).map(([x, z]): Obstacle => [x, z, 0.1]),
   ...(GROUNDS.own.drive ? [...(placed("suv") ? [[CAR_X, CAR_Z, CAR_TURN]] : []), ...(placed("sedan") ? [[SEDAN_X, SEDAN_Z, SEDAN_TURN]] : [])].flatMap(([x, z, turn]) => [-1, 0, 1].map((k): Obstacle => [x! + (Math.sin(turn!) * k * CAR_SIZE[1]) / 3, z! + (Math.cos(turn!) * k * CAR_SIZE[1]) / 3, 0.55])) : []),
-  ...(placed("station") ? [[...STATION, 0.38] as const] : []), ...(placed("septic") ? [[SEPTIC.x, SEPTIC.z, SEPTIC.radius + 0.05] as const] : []), ...[...GROUNDS.gates.flatMap(({ from, to }) => [from, to]).filter((x) => Math.abs(x) < ISLAND_RADIUS - 0.5), ...WICKET].map((x): Obstacle => [x, gateZ(x), 0.08]),
+  ...(placed("station") ? [[...STATION, 0.38] as const] : []), ...(placed("septic") ? [[SEPTIC.x, SEPTIC.z, SEPTIC.radius + 0.05] as const] : []), ...[...GROUNDS.gates.flatMap(({ disc: { from, to } }) => [from, to]).filter((x) => Math.abs(x) < ISLAND_RADIUS - 0.5), ...WICKET].map((x): Obstacle => [x, gateZ(x), 0.08]),
 ]
 
 const inSeptic = (x: number, z: number) => placed("septic") && Math.hypot(x - SEPTIC.x, z - SEPTIC.z) < SEPTIC.radius
