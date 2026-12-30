@@ -57,6 +57,7 @@ export interface SceneState {
   covered?: Covered | null
   rooms?: Record<string, RoomDevice[]>
   drivewayGate?: RoomDevice
+  gates?: Record<string, RoomDevice>
   wicketOpen?: boolean
   past?: "jump" | "play"
   waste?: readonly WasteKind[]

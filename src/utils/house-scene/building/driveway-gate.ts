@@ -1,7 +1,8 @@
 import * as THREE from "three"
-import { GATE_POSTS, GATE_RADIUS, ISLAND_Z, gateZ } from "../constants"
+import { GATE_RADIUS, ISLAND_RADIUS, ISLAND_Z, gateZ } from "../constants"
 import { fuse } from "../fuse"
 import { box, mat, mesh, type Stage } from "../stage"
+import type { Gate } from "../house/grounds"
 import { GROUNDS } from "./plan"
 
 const SECONDS = 10
@@ -20,11 +21,23 @@ export function archStrip(from: number, to: number, depth: number, height: numbe
   return new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, 0, ISLAND_Z)
 }
 
-export interface DrivewayGate { moveDrivewayGate: (time: number, dt: number, needed: boolean, leap?: boolean) => void; gateParts: THREE.Object3D[]; gateAt: () => number; gateRiding: () => boolean }
-export function createDrivewayGate({ spread, shared, options, glowSprite }: Stage): DrivewayGate {
-  if (!GROUNDS.paved) return { moveDrivewayGate: () => {}, gateParts: [], gateAt: () => 0, gateRiding: () => false }
-  const world = spread.frontGroup((GATE_POSTS[0] + GATE_POSTS[1]) / 2)
-  const [from, to] = GATE_POSTS.map((x) => Math.asin(x / GATE_RADIUS)) as [number, number]
+export interface DrivewayGate { moveDrivewayGate: (time: number, dt: number, needed: (gate: number) => boolean, leap?: boolean) => void; gateParts: THREE.Object3D[]; gateAt: (gate: number) => number; gatesLook: () => number; gateRiding: () => boolean }
+export function createDrivewayGate(stage: Stage): DrivewayGate {
+  const gates = GROUNDS.gates.map((one, i) => createGate(stage, one, !i && !one.button))
+  return {
+    moveDrivewayGate: (time, dt, needed, leap) => gates.forEach((one, i) => one.move(time, dt, needed(i), leap)),
+    gateParts: gates.flatMap(({ parts }) => parts),
+    gateAt: (gate) => gates[gate]?.at.open ?? 1,
+    gatesLook: () => gates.reduce((sum, { at }, i) => sum + at.open * (1 + i * 0.37), 0),
+    gateRiding: () => gates.some(({ at }) => at.riding),
+  }
+}
+function createGate({ spread, shared, options, glowSprite }: Stage, { from: left, to: right, button }: Gate, main: boolean) {
+  const [middle, half] = [(left + right) / 2, (right - left) / 2]
+  const built = THREE.MathUtils.clamp(middle, half + 1 - ISLAND_RADIUS, ISLAND_RADIUS - 1 - half)
+  const posts = [built - half, built + half]
+  const world = spread.frontGroup(middle, built)
+  const [from, to] = posts.map((x) => Math.asin(x / GATE_RADIUS)) as [number, number]
   const strip = (depth: number, height: number) => archStrip(from, to, depth, height)
   const black = mat(0x0b0c0e, { metalness: 0.45, roughness: 0.45 })
   const still = new THREE.Group()
@@ -32,7 +45,7 @@ export function createDrivewayGate({ spread, shared, options, glowSprite }: Stag
   mesh(strip(0.15, 0.03), mat(0x3a3f46, { metalness: 0.5, roughness: 0.5 }), still, 0, GROUND - 0.015, 0)
   mesh(strip(0.07, 0.03), black, still, 0, GROUND - 0.011, 0)
   const lamp = mat(0x4a3a20, { emissive: 0xffa22e, emissiveIntensity: 0, roughness: 0.4 })
-  const glows = GATE_POSTS.map((x, i) => {
+  const glows = posts.map((x, i) => {
     const post = (w: number, h: number, y: number, material: THREE.Material) => {
       const one = mesh(box(w, h, w), material, still, x, y, gateZ(x))
       one.rotation.y = i ? to : from
@@ -58,8 +71,8 @@ export function createDrivewayGate({ spread, shared, options, glowSprite }: Stag
   bars.position.y = GROUND
 
   const at = { open: 0, fresh: true, riding: false }
-  function moveDrivewayGate(time: number, dt: number, needed: boolean, leap = false) {
-    const gate = shared.state.drivewayGate
+  function move(time: number, dt: number, needed: boolean, leap = false) {
+    const gate = main ? shared.state.drivewayGate : button ? shared.state.gates?.[button] : undefined
     let goal = at.open
     if (!gate) goal = 0
     else if (gate.available) goal = gate.moving ? Number(gate.moving === "opening") : gate.level ?? Number(gate.on)
@@ -76,5 +89,5 @@ export function createDrivewayGate({ spread, shared, options, glowSprite }: Stag
     lamp.emissiveIntensity = light * 2.6
     for (const glow of glows) glow.opacity = light * 0.75
   }
-  return { moveDrivewayGate, gateParts: [bars, rail], gateAt: () => at.open, gateRiding: () => at.riding }
+  return { move, parts: [bars, rail] as THREE.Object3D[], at }
 }

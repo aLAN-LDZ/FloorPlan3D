@@ -114,7 +114,7 @@ const VIEWS: { key: HouseView; label: string; icon: string }[] = [
   ...(HAS_UPPER ? [{ key: "upper" as const, label: LEVEL_NAMES.upper, icon: "i-lucide-bed-double" }] : []),
 ]
 
-const { rooms, doors, drivewayGate, presence, household: reported, cameras, wicket, menus, buttons, act, toggle, failed } = useRooms(() => moment.value)
+const { rooms, doors, drivewayGate, gates, presence, household: reported, cameras, wicket, menus, buttons, act, toggle, failed } = useRooms(() => moment.value)
 const startRoom = host?.draft?.start?.room
 const room = ref<string | null>(startRoom && ROOMS.some(({ id }) => id === startRoom) ? startRoom : null)
 
@@ -400,6 +400,7 @@ const state = computed<SceneState | null>(() => info.value && ({
   rooms: rooms.value,
   doors: doors.value,
   drivewayGate: drivewayGate.value,
+  gates: gates.value,
   wicketOpen: moment.value ? moment.value.wicketOpen : wicket.value?.open,
   past: moment.value ? (playing.value ? "play" : "jump") : undefined,
   waste: waste.value.kinds,

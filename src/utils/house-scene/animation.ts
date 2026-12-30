@@ -2,6 +2,7 @@ import * as THREE from "three"
 import type { Festive } from "./building/festive-lights"
 import type { Cut } from "./building/cut"
 import type { DrivewayGate } from "./building/driveway-gate"
+import type { Garages } from "./building/garages"
 import type { Bins } from "./building/bins"
 import type { Wicket } from "./building/wicket"
 import type { Rooms } from "./building/rooms"
@@ -64,7 +65,7 @@ export function createAnimation(
   stage: Stage,
   parts: {
     lawn: Lawn; plants: Plants; windows: Windows; leaves: Leaves; home: Home; cut: Cut; rooms: Rooms; car: Car;
-    heatPump: HeatPump; defrost: Defrost; septic: Septic; water: Water; weatherStation: WeatherStation; drivewayGate: DrivewayGate; wicket: Wicket; bins: Bins; lamps: Lamps; festive: Festive; person: Person; household: HouseholdMoves; campfire: Campfire; birds: Birds;
+    heatPump: HeatPump; defrost: Defrost; septic: Septic; water: Water; weatherStation: WeatherStation; drivewayGate: DrivewayGate; garages: Garages; wicket: Wicket; bins: Bins; lamps: Lamps; festive: Festive; person: Person; household: HouseholdMoves; campfire: Campfire; birds: Birds;
     chores: Chores; mist: Mist; inverter: Inverter; gateway: Gateway; battery: Battery; powerBox: PowerBox; cables: Cables;
     dayBars: DayBars; sun: Sun; rainfall: Rainfall; moon: Moon; horizon: Horizon; fireworks: Fireworks; timeline: Timeline; heaven: Heaven;
     controls: Controls
@@ -86,7 +87,8 @@ export function createAnimation(
   const { showWater } = parts.water
   const { warnSeptic } = parts.septic
   const { station, blowStation } = parts.weatherStation
-  const { moveDrivewayGate, gateParts, gateAt } = parts.drivewayGate
+  const { moveGarages, doorsLook, doorParts } = parts.garages
+  const { moveDrivewayGate, gateParts, gatesLook } = parts.drivewayGate
   const { moveWicket, leaf, wicketAt } = parts.wicket
   const { moveBins, binsLook } = parts.bins
   const { lightYard } = parts.lamps
@@ -114,7 +116,7 @@ export function createAnimation(
   const { heaven } = parts
   const { view, inside, aimCamera: resizeHalos } = parts.controls
 
-  const { keepShadows, disposeShadows } = createShadows(stage, [...parts.residents, door, passage, garageDoor, ...gateParts, leaf])
+  const { keepShadows, disposeShadows } = createShadows(stage, [...parts.residents, door, passage, garageDoor, ...gateParts, ...doorParts, leaf])
   const garage = { open: 0, fresh: true }
   let lastTime = 0
   let before: typeof shared.state.past
@@ -218,7 +220,8 @@ export function createAnimation(
       garage.fresh = false
     }
     moveGarageDoor(Math.max(gate ? garage.open : 0, smoothstep(resident.garageOpen, 0, 1)))
-    moveDrivewayGate(time, gateDt, household.driving(), leap)
+    moveDrivewayGate(time, gateDt, household.drivingBy, leap)
+    moveGarages(gateDt, household.usingGarage, leap)
     moveWicket(past ? dt * PAST_PACE.people : dt, household.arrivingOnFoot(), leap)
     moveBins(dt)
     setScale(wallbox, pop(p.car))
@@ -351,7 +354,7 @@ export function createAnimation(
     keepShadows(dt, {
       force: shared.intro < 1 || cutting || doorsMoving || spreading,
       busy: !APARTMENT && (shared.doing !== null || person.visible || household.members.some(({ rig }) => rig.person.visible)),
-      moving: door.rotation.y + passage.rotation.y * 10 + garageAt() * 100 + gateAt() * 1000 + wicketAt() * 10_000,
+      moving: door.rotation.y + passage.rotation.y * 10 + garageAt() * 100 + gatesLook() * 1000 + doorsLook() * 100_000 + wicketAt() * 10_000,
       still: Object.entries(p).reduce((sum, [key, one], i) => (SKY_ONLY.has(key) ? sum : sum + one * (i + 1)), (shared.state.car ? 0.5 : 0) + gone.sedan * 100 + gone.suv * 1000 + binsLook()),
     })
   }

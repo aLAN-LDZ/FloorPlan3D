@@ -1,6 +1,7 @@
 import type { House } from "./format"
 import { copiesOf } from "./parts"
-import { CAR_SIZE, DOOR_X, drivewayOf, plotOf } from "./plot"
+import { clearOf, onShapes } from "./paving"
+import { DOOR_X, drivewayOf, plotOf } from "./plot"
 
 type Spot = readonly [x: number, z: number]
 type Area = readonly [x0: number, x1: number, z0: number, z1: number]
@@ -11,6 +12,11 @@ const LEAF = 0.43
 const POST = 0.05
 const PANEL = 0.48
 const JOIN = 0.17
+const NARROWEST = 0.9
+const WIDEST = 3.4
+
+export interface Exit { from: number; to: number; gate: number }
+export interface Gate { from: number; to: number; id?: string; button?: string }
 
 const near = (a: Area, b: Area, by: number) => a[0] < b[1] + by && b[0] < a[1] + by && a[2] < b[3] + by && b[2] < a[3] + by
 const middle = (a: Area, b: Area): Spot => [(Math.max(a[0], b[0]) + Math.min(a[1], b[1])) / 2, (Math.max(a[2], b[2]) + Math.min(a[3], b[3])) / 2]
@@ -27,7 +33,7 @@ function dice(seed: number) {
 
 export type Grounds = ReturnType<typeof groundsOf>
 export function groundsOf(house: House) {
-  const { wx, wz, placeOf, size, land } = plotOf(house)
+  const { wx, wz, placeOf, size, land, garages, surfaces, spans, replaced, halfOf } = plotOf(house)
   const { radius: ISLAND_RADIUS, middle: ISLAND_Z, right: wider } = size
   const edgeZ = (x: number) => ISLAND_Z + Math.sqrt(Math.max((ISLAND_RADIUS - 0.1) ** 2 - x ** 2, 0))
   const [TREE_COUNT, BUSH_COUNT] = [4, 8].map((count) => Math.round(count * (ISLAND_RADIUS / 9.4) ** 2)) as [number, number]
@@ -35,26 +41,64 @@ export function groundsOf(house: House) {
   const SPOTS = [[5.25 + wider, -0.05, 0.75], [7 + wider, 0.8, 0.7], [8 + wider, -3.1, 0.7]] as const
   const { outside } = house
   const areaOf = ([x0, x1, z0, z1]: readonly [number, number, number, number]): Area => [wx(x0), wx(x1), wz(z0), wz(z1)]
-  const { drive, from } = drivewayOf(house)
+  const { drive: usual, from } = drivewayOf(house)
   const path = (outside.path ?? []).map(areaOf).filter(([x0, x1]) => x1 > 1.4 - ISLAND_RADIUS && x0 < ISLAND_RADIUS - 1.4)
   const last = path.length ? path.reduce((best, one) => (one[3] > best[3] ? one : best)) : null
-  const own = { drive: !!outside.driveway, path: !!last }
+  const lane = replaced ? laneOf() : null
+  const drive = lane ?? usual
+  const own = { drive: !!outside.driveway || replaced, path: !!last }
   const ground = house.levels.find(({ id }) => id === "ground")
-  const paved = house.kind !== "apartment" && (own.drive || !house.devices || house.devices.some((id) => id === "suv" || id === "sedan") || !!ground?.openings.some(({ kind }) => kind === "garage")
+  const paved = house.kind !== "apartment" && !replaced && (own.drive || !house.devices || house.devices.some((id) => id === "suv" || id === "sedan") || !!ground?.openings.some(({ kind }) => kind === "garage")
     || !!house.entities?.driveway_gate || !!house.entities?.driveway_gate_control || !!house.buttons?.some(({ does }) => does === "gate"))
 
-  const gate = [drive[0] - POST, drive[1] + POST] as const
+  function laneOf(): readonly [number, number] | null {
+    const cars = (["suv", "sedan"] as const).filter((key) => !house.devices || house.devices.includes(key)).map((key) => { const [[x, z], [w, d]] = [placeOf(key), halfOf(key)]; return [wx(x) - w, wx(x) + w, wz(z) + d] as const })
+    const clear = (x: number) => {
+      const end = Math.min(edgeZ(x), land?.frontAt(x)?.z ?? Infinity) - 0.4
+      for (let z = from + 0.15; z < end; z += 0.15) if (!onShapes(surfaces, x, z) || onShapes(garages, x, z)) return false
+      return cars.every(([x0, x1, z]) => x < x0 || x > x1 || z < from + 2.76)
+    }
+    const middle = (usual[0] + usual[1]) / 2
+    if (!clear(middle)) return null
+    let [x0, x1] = [middle, middle]
+    while (x1 - x0 < WIDEST) {
+      const [left, right] = [clear(x0 - 0.05), clear(x1 + 0.05)]
+      if (!left && !right) break
+      if (left) x0 -= 0.05
+      if (right) x1 += 0.05
+    }
+    return x1 - x0 > 2.7 ? [x0, x1] : null
+  }
+
+  const crossing = (span: (typeof spans)[number]): Gate[] => {
+    if (!span || span[1] - span[0] < NARROWEST) return []
+    const [at, half] = [(span[0] + span[1]) / 2, Math.min(span[1] - span[0], WIDEST) / 2]
+    return [{ from: at - half - POST, to: at + half + POST }]
+  }
+  const edge = ISLAND_RADIUS - 1
+  const reachable = ({ from, to }: Gate) => (land ? !!land.frontAt((from + to) / 2) : from > -edge && to < edge)
+  function entries(): Gate[] {
+    const first = paved ? [{ from: drive[0] - POST, to: drive[1] + POST }] : []
+    return spans.flatMap(crossing).reduce<Gate[]>((all, one) => (all.some(({ from, to }) => one.from < to + 0.2 && one.to > from - 0.2) ? all : [...all, one]), first)
+  }
+  const gates: Gate[] = (house.kind === "apartment" ? [] : outside.gates?.map(({ id, at, width, button }) => ({ id, button, from: wx(at - width / 2) - POST, to: wx(at + width / 2) + POST }))
+    ?? entries()).filter(reachable)
+  const exits: Exit[] = [...gates.map(({ from, to }, gate) => ({ from, to, gate })), ...entries().filter(reachable).filter((one) => !gates.some((gate) => one.from < gate.to && one.to > gate.from)).map((one) => ({ ...one, gate: -1 }))]
+  const gate = gates[0] ? [gates[0].from, gates[0].to] as const : [drive[0] - POST, drive[1] + POST] as const
   let wicket: readonly [number, number] = last ? [(last[0] + last[1]) / 2 - LEAF, (last[0] + last[1]) / 2 + LEAF] : WICKET
-  if (paved && (own.drive || own.path) && wicket[0] < gate[1] + 0.2 && wicket[1] > gate[0] - 0.2) {
-    const [left, right] = [gate[0] - PANEL - LEAF, gate[1] + PANEL + LEAF]
+  const meets = ([x0, x1]: readonly [number, number]) => gates.some(({ from, to }) => x0 < to + 0.2 && x1 > from - 0.2)
+  if ((own.drive || own.path || surfaces.length || outside.gates) && meets(wicket)) {
     const at = (wicket[0] + wicket[1]) / 2
-    const x = Math.abs(at - left) < Math.abs(at - right) && left > 1.9 - ISLAND_RADIUS ? left : right
+    const free = gates.flatMap(({ from, to }) => [to + PANEL + LEAF, from - PANEL - LEAF]).filter((x) => x > 1.9 - ISLAND_RADIUS && x < ISLAND_RADIUS - 1 && !meets([x - LEAF, x + LEAF])).sort((a, b) => Math.abs(a - at) - Math.abs(b - at))
+    const x = free[0] ?? gate[1] + PANEL + LEAF
     wicket = [x - LEAF, x + LEAF]
   }
   const moved = wicket !== WICKET
   const exit = moved ? (wicket[0] + wicket[1]) / 2 : DOOR_X
-  const toLeft = !paved || wicket[0] > gate[1]
-  const post = toLeft ? Math.max(paved ? gate[1] : -Infinity, wicket[0] - PANEL) : Math.min(gate[0], wicket[1] + PANEL)
+  const before = Math.max(-Infinity, ...gates.map(({ to }) => to).filter((to) => to < wicket[0]))
+  const behind = Math.min(Infinity, ...gates.map(({ from }) => from).filter((from) => from >= wicket[0]))
+  const toLeft = behind === Infinity || before > -Infinity
+  const post = toLeft ? Math.max(before, wicket[0] - PANEL) : Math.min(behind, wicket[1] + PANEL)
   const intercom = (post + (toLeft ? wicket[0] : wicket[1])) / 2
   const panel: readonly [number, number] = toLeft ? [post + 0.05, wicket[0] - 0.04] : [wicket[1] + 0.04, post - 0.05]
 
@@ -77,15 +121,15 @@ export function groundsOf(house: House) {
 
   const lampAt = last ? [last[0] - 0.25, last[1] + 0.25] : [DOOR_X - 0.75, DOOR_X + 0.75]
   const lampZ = last ? [edgeZ(exit) - 3.6, edgeZ(exit) - 2.3].map((z) => Math.max(z, last[2] + 0.3)) : [3, 4.3]
-  const lamps = lampZ.flatMap((z) => lampAt.map((x): Spot => [x, z])).filter(([x, z]) => !own.drive || x < drive[0] - 0.1 || x > drive[1] + 0.1 || z < from)
+  const lamps = lampZ.flatMap((z) => lampAt.map((x): Spot => [x, z])).filter(([x, z]) => !own.drive || x < drive[0] - 0.1 || x > drive[1] + 0.1 || z < from).filter(([x, z]) => !onShapes(surfaces, x, z) && clearOf(garages, x, z, 0.15))
 
   const strips: Area[] = [...(paved ? [[drive[0], drive[1], from, 99] as Area] : []), ...(last ? [...path, [last[0], last[1], last[2], 99] as Area] : [[DOOR_X - 0.53, DOOR_X + 0.53, 2.5, 99] as Area])]
   function sites() {
     const home = (ground?.rooms ?? []).flatMap(({ inside }) => inside.map(([x0, x1, z0, z1]) => areaOf([x0 - 44, x1 + 44, z0 - 44, z1 + 44])))
-    const hard = [...strips, ...[...outside.patio, ...(outside.step ? [outside.step] : []), ...(house.parts ?? []).flatMap(copiesOf)].map(areaOf), ...(["suv", "sedan"] as const).map((key): Area => { const [x, z] = placeOf(key); return [wx(x) - CAR_SIZE[0] / 2, wx(x) + CAR_SIZE[0] / 2, wz(z) - CAR_SIZE[1] / 2, wz(z) + CAR_SIZE[1] / 2] })]
+    const hard = [...strips, ...[...outside.patio, ...(outside.step ? [outside.step] : []), ...(house.parts ?? []).flatMap(copiesOf)].map(areaOf), ...(["suv", "sedan"] as const).map((key): Area => { const [[x, z], [w, d]] = [placeOf(key), halfOf(key)]; return [wx(x) - w, wx(x) + w, wz(z) - d, wz(z) + d] })]
     const round = [...SPOTS, ...(["septic", "station"] as const).map((key) => { const [x, z] = placeOf(key); return [wx(x), wz(z), 0.45] as const }), ...(house.items ?? []).filter(({ room }) => !room).map(({ at }) => [wx(at[0]), wz(at[1]), 0.8] as const), ...lamps.map(([x, z]) => [x, z, 0.1] as const)]
     return (x: number, z: number, r: number, fromHome: number) => home.every((one) => away(one, x, z) > fromHome)
-      && [...hard, ...PLAY].every((one) => away(one, x, z) > r) && round.every(([px, pz, wide]) => Math.hypot(px - x, pz - z) > wide + r)
+      && clearOf(surfaces, x, z, r) && clearOf(garages, x, z, r + 0.15) && [...hard, ...PLAY].every((one) => away(one, x, z) > r) && round.every(([px, pz, wide]) => Math.hypot(px - x, pz - z) > wide + r)
   }
   function plant() {
     const random = dice(outside.seed ?? 1)
@@ -107,7 +151,7 @@ export function groundsOf(house: House) {
     }
     return { trees, bushes }
   }
-  const { trees, bushes } = own.drive || own.path || size.grown || outside.seed !== undefined ? plant() : { trees: TREES as readonly Spot[], bushes: BUSHES as readonly (readonly [number, number, number])[] }
+  const { trees, bushes } = own.drive || own.path || surfaces.length || garages.length || size.grown || outside.seed !== undefined ? plant() : { trees: TREES as readonly Spot[], bushes: BUSHES as readonly (readonly [number, number, number])[] }
   function plantFar() {
     const far: { trees: Spot[]; bushes: (readonly [number, number, number])[] } = { trees: [], bushes: [] }
     if (!land) return far
@@ -127,5 +171,5 @@ export function groundsOf(house: House) {
     }
     return far
   }
-  return { farRoute, far: plantFar(), own, paved, drive, from, gate, wicket, exit, intercom, panel, path, last, route, lamps, trees, bushes }
+  return { garages, surfaces, gates, exits, lane, farRoute, far: plantFar(), own, paved, drive, from, gate, wicket, exit, intercom, panel, path, last, route, lamps, trees, bushes }
 }

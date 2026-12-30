@@ -211,6 +211,12 @@ export interface StairsSpec {
   skirting?: { x: number; outline: (readonly [z: number, h: number])[] }
 }
 
+/** `at` = środek, `size` = szerokość ściany z bramą i głębokość, `turn` = dokąd patrzy brama: 0 ulica, 90 prawo, 180 ogród, 270 lewo, a pomiędzy skosem. `door` = szerokość bramy. `button` = przycisk, którego encja nią rusza. */
+export interface GarageSpec { id: string; at: Point; size: Point; turn?: number; door?: number; roof?: "flat" | "gable"; /** Kolor dachu. */ color?: string; /** Kolor ścian. */ wall?: string; button?: string }
+export interface PavingSpec { id: string; ring: Point[] }
+/** `at` = środek bramy na planie (x). `button` = przycisk, którego encja nią rusza; bez wpisu pierwsza brama słucha `driveway_gate`. */
+export interface GateSpec { id: string; at: number; width: number; button?: string }
+
 /** Przedmiot z biblioteki postawiony w domu albo na działce (wtedy `room` jest pusty). `id` jest stałe, bo przypina się do niego encje. `at` = środek tylnej krawędzi (przy ścianie), a dla stojących swobodnie środek. `turn` = dokąd patrzy przód: 0 ulica, 90 prawo, 180 ogród, 270 lewo. */
 export interface PlacedItem {
   id: string
@@ -393,6 +399,14 @@ export interface House {
     step?: Rect
     /** Podjazd: od `z0` zawsze aż do ulicy, tam stoi brama. Bez wpisu jest po lewej stronie, tam gdzie zawsze. */
     driveway?: Rect
+    /** Kostka w dowolnym kształcie: narożniki po kolei. Kawałek, który dochodzi do ulicy, sam ma tam bramę, a leżący przed garażem zastępuje podjazd, który ustawia się sam. */
+    paving?: PavingSpec[]
+    /** Bramy w granicy od ulicy. Bez wpisu stoją tam, gdzie do ulicy dochodzi podjazd albo kostka, a pusta lista to brak bram. */
+    gates?: GateSpec[]
+    /** Garaże wolnostojące: osobne budynki na działce. */
+    garages?: GarageSpec[]
+    /** O ile stopni obrócone są auta: 0 = przodem do ulicy, 90 = w prawo, 180 = do ogrodu. */
+    turns?: Partial<Record<"suv" | "sedan", number>>
     /** Ścieżka z prostokątów, które się stykają. Najbliższy ulicy dochodzi do niej i ma furtkę. Bez wpisu biegnie prosto od drzwi. */
     path?: Rect[]
     /** Z tej liczby losują się drzewa i krzewy, zawsze tak samo. Omijają dom, podjazd, ścieżkę i rzeczy na działce. */

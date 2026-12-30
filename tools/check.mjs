@@ -18,6 +18,7 @@ const { itemProblems } = await load("src/utils/house-scene/house/item-check.ts")
 const { BUTTON_DOMAINS, ITEM_DOMAINS } = await load("src/utils/house-scene/house/item.ts")
 const { peopleProblems } = await load("src/utils/house-scene/house/people.ts")
 const { plotProblem } = await load("src/utils/house-scene/house/plot.ts")
+const { crosses } = await load("src/utils/house-scene/house/land.ts")
 const PLOT_PROBLEMS = { few: "za mała albo ma mniej niż trzy narożniki", cross: "jej boki się przecinają", house: "dom wystaje poza nią" }
 const items = new Map()
 for (const shelf of ["library", "my-house/library"]) {
@@ -52,6 +53,20 @@ for (const path of houses) {
     }
     if (plot.fence && !["panels", "wood", "hedge"].includes(plot.fence)) bad(`działka: nieznane ogrodzenie „${plot.fence}”`)
   }
+  const yard = house.outside ?? {}
+  const parts = new Set()
+  const own = (what, id) => { if (!id || parts.has(id)) bad(`${what}: brakuje id albo „${id}” powtarza się`); parts.add(id) }
+  for (const { id, ring } of yard.paving ?? []) {
+    own("kostka", id)
+    if (!Array.isArray(ring) || ring.length < 3 || !ring.every((one) => numbers(one, 2))) bad(`kostka ${id}: to co najmniej trzy pary liczb`)
+    else if (crosses(ring)) bad(`kostka ${id}: jej boki się przecinają`)
+  }
+  for (const [what, all] of [["brama", yard.gates ?? []], ["garaż", yard.garages ?? []]]) for (const one of all) {
+    own(what, one.id)
+    if (what === "brama" ? !(Number.isFinite(one.at) && one.width > 0) : !numbers(one.at, 2) || !numbers(one.size, 2) || !(one.size[0] >= 200 && one.size[1] >= 200)) bad(`${what} ${one.id}: złe miejsce albo rozmiar`)
+    if (one.button && !house.buttons?.some(({ id }) => id === one.button)) bad(`${what} ${one.id}: nie ma przycisku „${one.button}”`)
+  }
+  for (const [car, turn] of Object.entries(yard.turns ?? {})) if (!["suv", "sedan"].includes(car) || !Number.isFinite(turn)) bad(`auto ${car}: obrót to liczba stopni`)
   for (const { id: level, walls, openings, rooms: all } of house.levels ?? []) {
     const byId = new Map(walls.map((one) => [one.id, one]))
     for (const { id, from, to, thick } of walls) {

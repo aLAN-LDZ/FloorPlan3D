@@ -18,7 +18,11 @@ import { OVERHANG, PITCH_OF, ridgeOf } from "../src/utils/house-scene/house/roof
 import { numberAt } from "./complete"
 import { language, t } from "./i18n"
 import { axisOf, besides, cornered, cornerOf, freeId, GLAZED, longOf, mainEntryOf, metres, moveEnd, partnerOf, roomAt, setThick, slug, wrap } from "./model"
-import { apartment, COLORS, commit, commitRoads, doc, fence, fresh, level, library, pick, ui } from "./store"
+import type { GarageSpec, GateSpec } from "../src/utils/house-scene/house/format"
+import { doorWide, fromGarage } from "../src/utils/house-scene/house/garages"
+import { areaOf } from "../src/utils/house-scene/house/land"
+import { apartment, COLORS, commit, commitRoads, doc, fence, fresh, gatesNow, level, library, ownGates, pick, ui } from "./store"
+import { addGateButton, gateLine, MOVERS, paveTo, setMover, turnCar } from "./yard"
 
 const emit = defineEmits<{ remove: []; rotate: [] }>()
 const ROOMS: RoomKind[] = ["hall", "stairs", "living", "dining", "kitchen", "pantry", "bathroom", "bedroom", "kid", "office", "wardrobe", "utility", "garage"]
@@ -34,6 +38,25 @@ function resizeRoad(value: number) {
   const before = fence()
   road.value!.rect[1] = road.value!.rect[0] + value
   commitRoads(before)
+}
+const paving = computed(() => (pick.value?.type === "paving" ? pick.value.one : null))
+const gate = computed(() => (pick.value?.type === "gate" ? pick.value.one : null))
+const mainGate = computed(() => !!gate.value && !gate.value.button && gatesNow()[0]?.id === gate.value.id)
+const freeGarage = computed(() => (pick.value?.type === "garage" ? pick.value.one : null))
+const car = computed(() => (thing.value === "suv" || thing.value === "sedan" ? thing.value : null))
+const moverOf = ({ button }: GateSpec | GarageSpec) => doc.house!.buttons?.find(({ id }) => id === button)?.entity
+function setGate(change: Partial<GateSpec>) {
+  const before = fence()
+  Object.assign(ownGates().find(({ id }) => id === gate.value!.id)!, change)
+  commitRoads(before)
+}
+function moveWith(entity: string | undefined) {
+  if (gate.value) {
+    const { id } = gate.value
+    const one = ownGates().find((other) => other.id === id)!
+    const line = gateLine(one)
+    setMover(one, line ? [(line[0][0] + line[1][0]) / 2, (line[0][1] + line[1][1]) / 2] : [one.at, 0], entity)
+  } else if (freeGarage.value) setMover(freeGarage.value, fromGarage(freeGarage.value, 0, freeGarage.value.size[1] / 2 + 20), entity)
 }
 const road = computed(() => (pick.value?.type === "road" ? pick.value.one : null))
 const roof = computed(() => (pick.value?.type === "roof" ? pick.value.one : null))
@@ -269,8 +292,40 @@ function changeDevice(kind: DeviceKind) {
         <NumberField :label="t('field.width')" :model-value="road.rect[1] - road.rect[0]" :min="60" :max="1200" @update:model-value="resizeRoad" />
         <p class="small">{{ t(road.id === "driveway" ? "road.driveHint" : "road.pathHint") }}</p>
       </template>
+      <template v-else-if="paving">
+        <h2>{{ t("yard.paving") }}: {{ Math.round(Math.abs(areaOf(paving.ring)) / 10_000) }} m²</h2>
+        <p class="small">{{ t("yard.pavingEdit") }}</p>
+      </template>
+      <template v-else-if="gate">
+        <h2>{{ t("yard.gate") }}</h2>
+        <NumberField :label="t('field.width')" :model-value="gate.width" :min="100" :max="1200" data-gate-width @update:model-value="(width) => setGate({ width })" />
+        <template v-if="mainGate">
+          <EntityFields :key="gate.id" :fields="DOES.gate" />
+          <UButton v-if="!doc.house!.buttons?.some(({ does }) => does === 'gate')" block color="neutral" variant="soft" icon="i-lucide-circle-plus" :label="t('yard.gateButton')" data-gate-button @click="addGateButton" />
+        </template>
+        <EntityPicker v-else :key="`m${gate.id}`" :label="t('yard.moves')" :domains="MOVERS" one :model-value="[moverOf(gate) ?? []].flat()" data-mover @update:model-value="([id]) => moveWith(id)" />
+        <p class="small">{{ t("yard.gateEdit") }}</p>
+      </template>
+      <template v-else-if="freeGarage">
+        <h2>{{ t("yard.garage") }}</h2>
+        <NumberField :label="t('field.width')" :model-value="freeGarage.size[0]" :min="260" :max="1200" data-garage-width @update:model-value="(value) => put(freeGarage!, 'size', [value, freeGarage!.size[1]])" />
+        <NumberField :label="t('yard.deep')" :model-value="freeGarage.size[1]" :min="300" :max="1500" data-garage-deep @update:model-value="(value) => put(freeGarage!, 'size', [freeGarage!.size[0], value])" />
+        <NumberField :label="t('yard.doorWide')" :model-value="doorWide(freeGarage)" :min="200" :max="freeGarage.size[0] - 40" @update:model-value="(value) => put(freeGarage!, 'door', value)" />
+        <NumberField :label="t('yard.turn')" :model-value="freeGarage.turn ?? 0" :min="0" :max="359" data-turn @update:model-value="(value) => put(freeGarage!, 'turn', value || undefined)" />
+        <UButton block color="neutral" variant="soft" icon="i-lucide-rotate-cw" :label="`${t('action.rotate')} (R)`" @click="emit('rotate')" />
+        <label>{{ t("field.roof") }}<select :value="freeGarage.roof ?? 'flat'" data-garage-roof @change="put(freeGarage!, 'roof', text($event) as 'flat')"><option v-for="one in (['flat', 'gable'] as const)" :key="one" :value="one">{{ t(`yard.${one}`) }}</option></select></label>
+        <label>{{ t("yard.roofColor") }}<input type="color" :value="freeGarage.color ?? '#24282d'" @change="put(freeGarage!, 'color', text($event))"></label>
+        <label>{{ t("yard.wallColor") }}<input type="color" :value="freeGarage.wall ?? '#f4f2ee'" @change="put(freeGarage!, 'wall', text($event))"></label>
+        <EntityPicker :key="freeGarage.id" :label="t('yard.moves')" :domains="MOVERS" one :model-value="[moverOf(freeGarage) ?? []].flat()" data-mover @update:model-value="([id]) => moveWith(id)" />
+        <UButton block color="neutral" variant="soft" icon="i-lucide-grid-2x2" :label="t('yard.pave')" data-pave @click="paveTo(freeGarage)" />
+        <p class="small">{{ t("yard.garageEdit") }}</p>
+      </template>
       <template v-else-if="thing">
         <h2>{{ t(`thing.${thing}`) }}</h2>
+        <template v-if="car">
+          <NumberField :label="t('yard.turn')" :model-value="doc.house!.outside.turns?.[car] ?? 0" :min="0" :max="359" data-turn @update:model-value="(value) => { turnCar(car!, value); commit() }" />
+          <UButton block color="neutral" variant="soft" icon="i-lucide-rotate-cw" :label="`${t('action.rotate')} (R)`" @click="emit('rotate')" />
+        </template>
         <EntityFields :key="thing" :fields="THINGS[thing] ?? []" />
         <p class="small">{{ t(thing === "inverter" || thing === "battery" ? "thing.hintInside" : "thing.hint") }}</p>
       </template>

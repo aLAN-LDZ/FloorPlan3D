@@ -17,6 +17,7 @@ export interface PastMoment {
   rooms: ReturnType<HouseHost["rooms"]>
   doors: ReturnType<HouseHost["doors"]>
   drivewayGate: ReturnType<HouseHost["drivewayGate"]>
+  gates: ReturnType<HouseHost["gates"]>
   presence: ReturnType<HouseHost["presence"]>
   household: ReturnType<HouseHost["household"]>
   wicketOpen: boolean
@@ -122,7 +123,7 @@ export function createPast(hass: () => Hass, config: CardConfig) {
         past = { ...real, config: real.config, states }
         const now = data.moment()
         return {
-          at: ms, rooms: rooms.list(), doors: rooms.doors(), drivewayGate: rooms.drivewayGate(), presence: rooms.presence(), household: household(),
+          at: ms, rooms: rooms.list(), doors: rooms.doors(), drivewayGate: rooms.drivewayGate(), gates: rooms.gates(), presence: rooms.presence(), household: household(),
           wicketOpen: !!wicket.view()?.open, ...now, loads: { ...now.loads, water: draws && waterAt(draws, ms) },
         }
       },

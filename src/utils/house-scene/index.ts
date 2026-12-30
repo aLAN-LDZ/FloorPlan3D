@@ -5,6 +5,7 @@ import { createCut } from "./building/cut"
 import { createDrivewayGate } from "./building/driveway-gate"
 import { createBins } from "./building/bins"
 import { createFence } from "./building/fence"
+import { createGarages } from "./building/garages"
 import { createWicket } from "./building/wicket"
 import { createHome } from "./building/home"
 import { createRooms } from "./building/rooms"
@@ -97,13 +98,14 @@ export function createHouseScene(
   const drivewayGate = createDrivewayGate(stage)
   const wicket = createWicket(stage, { walkers: () => residents })
   createFence(stage, { season })
+  const garages = createGarages(stage, { season })
   const bins = createBins(stage)
   const lamps = createLamps(stage, { season, windows })
   const festive = createFestive(stage, { plants, home })
 
   const before = new Set(stage.world.children)
   const person = createPerson(stage, WORKERS)
-  const household = createHousehold(stage, { car, drivewayGate, wicket })
+  const household = createHousehold(stage, { car, drivewayGate, garages, wicket })
   const dog = createDog(stage, { season, person })
   const campfire = createCampfire(stage, { season, plants, person })
   const snowClearing = createSnowClearing(stage, { yard, season, plants, person })
@@ -145,7 +147,7 @@ export function createHouseScene(
 
   const controls = createControls(stage, { festive, rooms }, renderStill)
   const animation = createAnimation(stage, {
-    lawn, plants, windows, leaves, home, cut, rooms, car, heatPump, defrost, septic, water, weatherStation, drivewayGate, wicket, bins, lamps, festive, person, household, campfire, birds, chores,
+    lawn, plants, windows, leaves, home, cut, rooms, car, heatPump, defrost, septic, water, weatherStation, drivewayGate, garages, wicket, bins, lamps, festive, person, household, campfire, birds, chores,
     mist, inverter, gateway, battery, powerBox, cables, dayBars, sun, rainfall, moon, horizon, fireworks, timeline, heaven,
     controls, residents,
   })
@@ -256,7 +258,7 @@ export function createHouseScene(
   let builtTimer: ReturnType<typeof setTimeout> | undefined
   let onScreen = false
   let running = false
-  const calm = () => resting && shared.intro === 1 && !shared.state.fireworks && (APARTMENT || !household.active()) && !drivewayGate.gateRiding() && !stage.spread.busy() && !wicket.wicketMoving() && performance.now() > busyUntil
+  const calm = () => resting && shared.intro === 1 && !shared.state.fireworks && (APARTMENT || !household.active()) && !drivewayGate.gateRiding() && !garages.opening() && !stage.spread.busy() && !wicket.wicketMoving() && performance.now() > busyUntil
   const frozen = () => calm() && speed === 0
   function refresh() {
     if (running || !onScreen || shared.disposed) return

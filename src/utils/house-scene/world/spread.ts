@@ -57,24 +57,25 @@ export function createSpread(world: THREE.Group, wide: () => boolean, still: boo
     })
     return best === -Infinity ? edgeZ(x) : best - RIM
   }
-  function frontage(x: number) {
-    const before = Math.asin(THREE.MathUtils.clamp(x / (ISLAND_RADIUS - GATE_IN), -1, 1))
+  function frontage(x: number, built: number) {
+    const before = Math.asin(THREE.MathUtils.clamp(built / (ISLAND_RADIUS - GATE_IN), -1, 1))
     const front = LAND?.frontAt(x)
-    return { x, before, z: ISLAND_Z + Math.cos(before) * (ISLAND_RADIUS - GATE_IN), after: front?.angle ?? before, present: !LAND || !!front }
+    return { x, built, before, z: ISLAND_Z + Math.cos(before) * (ISLAND_RADIUS - GATE_IN), after: front?.angle ?? before, present: !LAND || !!front }
   }
   const moved: { group: THREE.Group; at: ReturnType<typeof frontage> }[] = []
   const [lean, turn, stretch, back] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()]
-  function frontGroup(x: number) {
+  function frontGroup(x: number, built = x) {
     const group = new THREE.Group()
     world.add(group)
     if (!LAND) return group
     group.matrixAutoUpdate = false
-    moved.push({ group, at: frontage(x) })
+    moved.push({ group, at: frontage(x, built) })
+    if (built !== x) group.visible = false
     return group
   }
   function placeFront({ group, at }: (typeof moved)[number]) {
     const spread = uniform.value
-    group.visible = at.present || spread < 0.5
+    group.visible = at.built === at.x ? at.present || spread < 0.5 : at.present && spread > 0.5
     if (!spread || !at.present) group.matrix.identity()
     else {
       const angle = THREE.MathUtils.lerp(at.before, at.after, spread)
@@ -82,7 +83,7 @@ export function createSpread(world: THREE.Group, wide: () => boolean, still: boo
       lean.makeTranslation(at.x, 0, rimZ(at.x) + RIM - GATE_IN / Math.max(Math.cos(angle), 0.5))
       turn.makeRotationY(angle)
       stretch.makeScale(long, 1, 1)
-      back.makeRotationY(-at.before).multiply(new THREE.Matrix4().makeTranslation(-at.x, 0, -at.z))
+      back.makeRotationY(-at.before).multiply(new THREE.Matrix4().makeTranslation(-at.built, 0, -at.z))
       group.matrix.copy(lean).multiply(turn).multiply(stretch).multiply(back)
     }
     group.matrixWorldNeedsUpdate = true

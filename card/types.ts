@@ -82,6 +82,8 @@ export interface HouseHost {
   /** Drzwi z czujnikiem: czy są otwarte. Gdy czujnik nie odpowiada, też są otwarte. */
   doors: () => Record<string, boolean>
   drivewayGate: () => RoomDevice | undefined
+  /** Pozostałe bramy i garaże wolnostojące, według przycisków, które nimi ruszają. */
+  gates: () => Record<string, RoomDevice>
   presence: () => Record<string, Presence>
   /** `family`: osoby z imieniem albo podpiętą encją; te widać na karcie. */
   household: () => Household & { family: FamilyMember[] }

@@ -1,5 +1,7 @@
 import * as THREE from "three"
+import { GROUNDS } from "../building/plan"
 import { WIDER } from "../constants"
+import { clearOf } from "../house/paving"
 import { mat, mesh, type Stage } from "../stage"
 import type { Plants } from "../world/plants"
 import type { SeasonLook } from "../world/season"
@@ -16,7 +18,7 @@ export function createCampfire(stage: Stage, parts: { season: SeasonLook; plants
   const { barkMaterial } = parts.plants
   const { arms } = parts.person
 
-  const campfire = season === "summer" || winter ? buildCampfire() : null
+  const campfire = (season === "summer" || winter) && clearOf(GROUNDS.garages, ...FIRE, 0.4) && clearOf(GROUNDS.surfaces, ...FIRE, 0) ? buildCampfire() : null
   function buildCampfire() {
     const place = new THREE.Group()
     place.position.set(FIRE[0], 0, FIRE[1])

@@ -1,6 +1,6 @@
 import * as THREE from "three"
 import { WASTE, WASTE_KINDS } from "~/utils/waste"
-import { GATE_POSTS, GATE_RADIUS, WICKET, gateZ } from "../constants"
+import { GATE_RADIUS, ISLAND_RADIUS, WICKET, gateZ } from "../constants"
 import { fuse } from "../fuse"
 import { GROUNDS, LAND } from "./plan"
 import { box, mat, mesh, type Stage } from "../stage"
@@ -8,7 +8,7 @@ import { box, mat, mesh, type Stage } from "../stage"
 const [WIDE, HIGH, DEEP] = [0.25, 0.46, 0.27]
 const GAP = 0.32
 const BESIDE = WICKET[1] + 0.36
-const FIRST = GROUNDS.paved && GATE_POSTS[1] > WICKET[1] && GATE_POSTS[0] < BESIDE + 5 * GAP ? GATE_POSTS[1] + 0.3 : BESIDE
+const FIRST = Math.min(GROUNDS.exits.filter(({ to }) => to > WICKET[1]).sort((a, b) => a.from - b.from).reduce((at, { from, to }) => (from < at + 5 * GAP && to > at - 0.3 ? to + 0.3 : at), BESIDE), ISLAND_RADIUS - 1.2 - 4 * GAP)
 const SECONDS = 0.6
 
 export type Bins = ReturnType<typeof createBins>

@@ -2,6 +2,8 @@ import * as THREE from "three"
 import { GROUNDS, HOUSE, LAND, placed } from "../building/plan"
 import { CAR_X, CAR_Z, HOUSE_X, SEDAN_X, SEDAN_Z } from "../constants"
 import { DRIVE_OUT, type Car, type CarKey } from "../devices/car"
+import type { Garages } from "../building/garages"
+import { doorOf, freeRoute, garageOf, REARRANGED, walkTo } from "../devices/ways"
 import type { DrivewayGate } from "../building/driveway-gate"
 import type { Wicket } from "../building/wicket"
 import type { Stage } from "../stage"
@@ -34,16 +36,17 @@ function toCar([x, z]: Spot, [otherX, otherZ]: Spot): Spot[] {
   const between = Math.abs(otherZ - z) < 2 && (otherX - x) * side > 0 && (HOUSE_X - otherX) * side > 0
   return between ? [[otherX + side * 0.7, 2.6], [otherX + side * 0.55, otherZ + 1.5], [beside, otherZ + 1.5], [beside, z + 0.14]] : [[x + side * 0.85, Math.min(z + 0.3, 2.6)], [beside, z - 0.06]]
 }
+const ownWay = (key: CarKey) => freeRoute(key) && REARRANGED
 const ROUTES: Record<CarKey | "foot", Outing> = {
-  suv: planOuting(MOVED ? there([HOUSE_X, 0.2], [HOUSE_X, 2.45], ...toCar([CAR_X, CAR_Z], [SEDAN_X, SEDAN_Z])) : there([HOUSE_X, 0.2], [HOUSE_X, 2.45], [-1.4, 2.45], [-1.62, 2.1]), null),
-  sedan: planOuting(MOVED ? there([HOUSE_X, 0.2], [HOUSE_X, 2.45], ...toCar([SEDAN_X, SEDAN_Z], [CAR_X, CAR_Z])) : there([HOUSE_X, 0.2], [HOUSE_X, 2.5], [-1.45, 2.95], [-1.75, 3.62], [-2.7, 3.7], [-2.85, 3.3], [-2.85, 2.3]), null),
+  suv: planOuting(ownWay("suv") ? there([HOUSE_X, 0.2], ...walkTo(doorOf("suv"))) : MOVED ? there([HOUSE_X, 0.2], [HOUSE_X, 2.45], ...toCar([CAR_X, CAR_Z], [SEDAN_X, SEDAN_Z])) : there([HOUSE_X, 0.2], [HOUSE_X, 2.45], [-1.4, 2.45], [-1.62, 2.1]), null),
+  sedan: planOuting(ownWay("sedan") ? there([HOUSE_X, 0.2], ...walkTo(doorOf("sedan"))) : MOVED ? there([HOUSE_X, 0.2], [HOUSE_X, 2.45], ...toCar([SEDAN_X, SEDAN_Z], [CAR_X, CAR_Z])) : there([HOUSE_X, 0.2], [HOUSE_X, 2.5], [-1.45, 2.95], [-1.75, 3.62], [-2.7, 3.7], [-2.85, 3.3], [-2.85, 2.3]), null),
   foot: planOuting(there(...GROUNDS.route), null),
 }
 
 const FAR_FOOT = LAND ? planOuting(there(...GROUNDS.farRoute), null) : null
 
 export type HouseholdMoves = ReturnType<typeof createHousehold>
-export function createHousehold(stage: Stage, { car, drivewayGate, wicket }: { car: Car; drivewayGate: DrivewayGate; wicket: Wicket }) {
+export function createHousehold(stage: Stage, { car, drivewayGate, garages, wicket }: { car: Car; drivewayGate: DrivewayGate; garages: Garages; wicket: Wicket }) {
   const { shared, options } = stage
   const { gone } = car
 
@@ -109,8 +112,10 @@ export function createHousehold(stage: Stage, { car, drivewayGate, wicket }: { c
     if (gone[key] === target) return
     if (target && members.some((one) => !one.home && !one.away && one.ride === key)) return
     if (blocked) gone[key] = target
-    else if (drivewayGate.gateAt() < 0.98) return
-    const step = dt * Math.min(1.7, 0.18 + 1.15 * Math.sqrt(gone[key]))
+    else if (drivewayGate.gateAt(car.gateFor(key)) < 0.98) return
+    else if (garages.openAt(garageOf(key) ?? "") < 0.98) return
+    const longer = car.lengthFor(key) / DRIVE_OUT
+    const step = (dt * Math.min(1.7, 0.18 + 1.15 * Math.sqrt(gone[key] * longer))) / longer
     gone[key] += THREE.MathUtils.clamp(target - gone[key], -step, step)
   }
   function walk(one: Member, dt: number) {
@@ -174,14 +179,17 @@ export function createHousehold(stage: Stage, { car, drivewayGate, wicket }: { c
     return rig
   }
   const arrivingOnFoot = () => members.some((one) => one.home && one.away && one.ride === "foot")
-  const driving = () => (["sedan", "suv"] as const).some((key) => gone[key] !== (goal[key] ? 0 : DRIVE_OUT))
+  const rides = (key: CarKey) => gone[key] !== (goal[key] ? 0 : DRIVE_OUT)
+  const driving = () => rides("sedan") || rides("suv")
+  const drivingBy = (gate: number) => (["sedan", "suv"] as const).some((key) => rides(key) && car.gateFor(key) === gate)
+  const usingGarage = (id: string) => (["sedan", "suv"] as const).some((key) => garageOf(key) === id && (rides(key) || members.some((one) => one.ride === key && one.home !== !one.away)))
   const inside = (who: string) => {
     const { home, away, at } = of(who)
     return home && !away && !at
   }
   return {
     arrivingOnFoot,
-    driving,
+    driving, drivingBy, usingGarage,
     moveHousehold, members,
     kid: kid?.rig ?? hidden(),
     kidInside: () => !!kid && inside(kid.who),

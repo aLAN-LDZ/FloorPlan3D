@@ -1,7 +1,7 @@
 import * as THREE from "three"
 import { AREA, FIELDS, FLATS, FOOTPRINT, H, HAS_UPPER, OVERHEAD, PARTS, PANEL, placed, ROOF, ROOFS, SOLAR, WALLS_BOX, wx, wy, wz, type Rect } from "./building/plan"
 import { overOf } from "./house/roofs"
-import { CAR_SIZE, CAR_X, CAR_Z, HEAT_PUMP_Z, POWER_BOX, SEDAN_X, SEDAN_Z, STATION, WALL_X } from "./constants"
+import { CAR_SIZE, CAR_TURN, CAR_X, CAR_Z, HEAT_PUMP_Z, POWER_BOX, SEDAN_TURN, SEDAN_X, SEDAN_Z, STATION, WALL_X } from "./constants"
 import { SEPTIC } from "./devices/septic"
 import { WATER } from "./devices/water"
 import type { Stage } from "./stage"
@@ -82,10 +82,16 @@ export function createSight({ camera, world }: Stage) {
 
 const wired = (state: SceneState, key: SceneLabel) => !!state.flags?.includes(key)
 type Device = [device: SceneLabel, solid: THREE.Mesh, stands: (state: SceneState) => boolean]
+function standing(x: number, z: number, turn: number) {
+  const one = wall([-CAR_SIZE[0] / 2, CAR_SIZE[0] / 2], [0, 0.95], [-CAR_SIZE[1] / 2, CAR_SIZE[1] / 2])
+  one.position.applyAxisAngle(UP, turn).add(new THREE.Vector3(x, 0, z))
+  one.rotation.y = turn
+  return one
+}
 const DEVICES: Device[] = [
   ["heatPump", wall([WALL_X, WALL_X + 0.65], [0, 1.1], [HEAT_PUMP_Z - 0.55, HEAT_PUMP_Z + 0.55]), (state) => wired(state, "heatPump")],
   ["grid", wall([WALL_X, WALL_X + 0.3], [0, POWER_BOX.y + 0.4], [POWER_BOX.z - 0.35, POWER_BOX.z + 0.35]), (state) => wired(state, "grid")],
-  ...[...(placed("suv") ? [[CAR_X, CAR_Z]] : []), ...(placed("sedan") ? [[SEDAN_X, SEDAN_Z]] : [])].map(([x, z]): Device => ["car", wall([x! - CAR_SIZE[0] / 2, x! + CAR_SIZE[0] / 2], [0, 0.95], [z! - CAR_SIZE[1] / 2, z! + CAR_SIZE[1] / 2]), (state) => wired(state, "car")]),
+  ...[...(placed("suv") ? [[CAR_X, CAR_Z, CAR_TURN]] : []), ...(placed("sedan") ? [[SEDAN_X, SEDAN_Z, SEDAN_TURN]] : [])].map(([x, z, turn]): Device => ["car", standing(x!, z!, turn!), (state) => wired(state, "car")]),
   ["weather", wall([STATION[0] - 0.5, STATION[0] + 0.5], [0, 1.75], [STATION[1] - 0.4, STATION[1] + 0.4]), (state) => wired(state, "weather")],
   ["water", wall([WATER.x - 0.2, WATER.x + 0.2], [WATER.y - 0.5, WATER.y + 0.15], [WATER.z - 0.1, WATER.z + 0.1]), (state) => wired(state, "water")],
   ["septic", wall([SEPTIC.x - 0.45, SEPTIC.x + 0.45], [0, 0.35], [SEPTIC.z - 0.45, SEPTIC.z + 0.45]), (state) => wired(state, "septic")],

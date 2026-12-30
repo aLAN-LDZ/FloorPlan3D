@@ -1,6 +1,6 @@
 import * as THREE from "three"
 import { BOUNDS, FIELDS, GARAGE_ID, HIGHEST, OVERHEAD, ROOF, mainRect, placed, roofAt, roomOf, wx, wy, wz } from "./building/plan"
-import { CAR_X, CAR_Z, HEAT_PUMP_Z, POWER_BOX, STATION, WALLBOX, WALL_X } from "./constants"
+import { CAR_TURN, CAR_X, CAR_Z, HEAT_PUMP_Z, POWER_BOX, STATION, WALLBOX, WALL_X } from "./constants"
 import type { Controls } from "./controls"
 import { createSight } from "./sight"
 import type { Stage } from "./stage"
@@ -21,7 +21,7 @@ const LABEL_AT: Record<SceneLabel, { at: THREE.Vector3; up: boolean }> = {
   battery: { at: garageRoof, up: true },
   inverter: { at: garageRoof, up: true },
   heatPump: { at: new THREE.Vector3(WALL_X + 0.6, 0.25, HEAT_PUMP_Z), up: false },
-  car: { at: placed("suv") ? new THREE.Vector3(CAR_X, 0.12, CAR_Z + 1.24) : new THREE.Vector3(WALLBOX.x, 0.8, WALLBOX.z + 0.1), up: false },
+  car: { at: placed("suv") ? new THREE.Vector3(CAR_X + Math.sin(CAR_TURN) * 1.24, 0.12, CAR_Z + Math.cos(CAR_TURN) * 1.24) : new THREE.Vector3(WALLBOX.x, 0.8, WALLBOX.z + 0.1), up: false },
   weather: { at: new THREE.Vector3(STATION[0], 1.6, STATION[1]), up: true },
   water: { at: new THREE.Vector3(WATER.x, WATER.y, WATER.z + 0.05), up: false },
   septic: { at: new THREE.Vector3(SEPTIC.x, SEPTIC.height + 0.03, SEPTIC.z), up: false },

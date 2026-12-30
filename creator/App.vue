@@ -30,12 +30,16 @@ const starting = ref(false)
 const showsYaml = ref(false)
 const mode = ref<"plan" | "both" | "scene">("plan")
 const canvas = ref<InstanceType<typeof PlanCanvas> | null>(null)
-const TOOLS: { id: Tool; icon: string }[] = [
-  { id: "select", icon: "i-lucide-mouse-pointer-2" }, { id: "plan", icon: "i-lucide-image" }, { id: "build", icon: "i-lucide-brick-wall" }, { id: "opening", icon: "i-lucide-door-open" },
-  { id: "room", icon: "i-lucide-paint-bucket" }, { id: "split", icon: "i-lucide-scissors" }, { id: "stairs", icon: "i-lucide-chart-no-axes-column-increasing" }, { id: "road", icon: "i-lucide-route" }, { id: "plot", icon: "i-lucide-land-plot" }, { id: "roof", icon: "i-lucide-tent" }, { id: "kitchen", icon: "i-lucide-cooking-pot" }, { id: "item", icon: "i-lucide-armchair" }, { id: "light", icon: "i-lucide-lightbulb" }, { id: "device", icon: "i-lucide-cctv" }, { id: "people", icon: "i-lucide-users" }, { id: "house", icon: "i-lucide-house" }, { id: "setup", icon: "i-lucide-settings" },
+const GROUPS: { id: string; tools: { id: Tool; icon: string }[] }[] = [
+  { id: "", tools: [{ id: "select", icon: "i-lucide-mouse-pointer-2" }] },
+  { id: "home", tools: [{ id: "plan", icon: "i-lucide-image" }, { id: "build", icon: "i-lucide-brick-wall" }, { id: "opening", icon: "i-lucide-door-open" }, { id: "room", icon: "i-lucide-paint-bucket" }, { id: "split", icon: "i-lucide-scissors" }, { id: "stairs", icon: "i-lucide-chart-no-axes-column-increasing" }, { id: "roof", icon: "i-lucide-tent" }] },
+  { id: "inside", tools: [{ id: "kitchen", icon: "i-lucide-cooking-pot" }, { id: "item", icon: "i-lucide-armchair" }] },
+  { id: "outside", tools: [{ id: "plot", icon: "i-lucide-land-plot" }] },
+  { id: "smart", tools: [{ id: "light", icon: "i-lucide-lightbulb" }, { id: "device", icon: "i-lucide-cctv" }, { id: "people", icon: "i-lucide-users" }] },
+  { id: "more", tools: [{ id: "house", icon: "i-lucide-house" }, { id: "setup", icon: "i-lucide-settings" }] },
 ]
 const KINDS: OpeningSpec["kind"][] = ["window", "sliding", "door", "entry", "passage", "garage", "gap", "glass"]
-const tools = computed(() => TOOLS.filter(({ id }) => !apartment.value || !["stairs", "road", "plot", "roof"].includes(id)))
+const groups = computed(() => GROUPS.map((one) => ({ ...one, tools: one.tools.filter(({ id }) => !apartment.value || !["stairs", "plot", "roof"].includes(id)) })).filter((one) => one.tools.length))
 const kinds = computed(() => KINDS.filter((one) => !apartment.value || !["passage", "garage"].includes(one)))
 const hasUpper = computed(() => !!doc.house?.levels.some(({ id }) => id === "upper"))
 onMounted(async () => {
@@ -62,7 +66,7 @@ function choose(tool: Tool) {
   ui.scaling = ui.laying = false
   if (tool !== "select") ui.selected = null
   ui.roof.panels = false
-  if (tool === "stairs" || tool === "road" || tool === "plot") ui.level = "ground"
+  if (tool === "stairs" || tool === "plot") ui.level = "ground"
   ui.device = ui.dragging = ""
 }
 const blocked = ref("")
@@ -246,13 +250,16 @@ watch(mode, () => setTimeout(() => canvas.value?.fit(), 80))
       </header>
 
       <main v-if="loaded && doc.house" class="flex min-h-0 flex-1">
-        <nav v-show="mode !== 'scene'" class="flex w-28 shrink-0 flex-col gap-1 overflow-y-auto border-r border-white/10 p-2">
-          <button v-for="one in tools" :key="one.id" type="button" class="tool" :aria-pressed="ui.tool === one.id" :data-tool="one.id" @click="choose(one.id)"><UIcon :name="one.icon" class="size-5" />{{ t(`tool.${one.id}`) }}</button>
+        <nav v-show="mode !== 'scene'" class="flex w-40 shrink-0 flex-col gap-1 overflow-y-auto border-r border-white/10 p-2">
+          <div v-for="group in groups" :key="group.id" role="group" :aria-label="group.id ? t(`tools.${group.id}`) : undefined" class="grid grid-cols-2 gap-1">
+            <h2 v-if="group.id" class="col-span-2 border-t border-white/10 px-1 pt-1.5 text-[0.68rem] font-semibold uppercase tracking-wider text-gray-500">{{ t(`tools.${group.id}`) }}</h2>
+            <button v-for="(one, i) in group.tools" :key="one.id" type="button" class="tool py-1!" :class="!(i % 2) && i === group.tools.length - 1 && 'col-span-2'" :aria-pressed="ui.tool === one.id" :data-tool="one.id" @click="choose(one.id)"><UIcon :name="one.icon" class="size-5" />{{ t(`tool.${one.id}`) }}</button>
+          </div>
         </nav>
         <section v-show="mode !== 'scene'" class="relative min-w-0 flex-1">
           <PlanCanvas ref="canvas" @calibrate="calibrate" />
           <div class="pointer-events-none absolute inset-3 bottom-14 flex items-start justify-between gap-3 *:pointer-events-auto">
-            <div v-if="['item', 'kitchen', 'split', 'device', 'people', 'opening', 'road', 'plot', 'roof', 'build', 'plan'].includes(ui.tool)" class="relative flex max-h-full" data-submenu>
+            <div v-if="['item', 'kitchen', 'split', 'device', 'people', 'opening', 'plot', 'roof', 'build', 'plan'].includes(ui.tool)" class="relative flex max-h-full" data-submenu>
               <Library v-if="ui.tool === 'item'" />
               <KitchenMenu v-else-if="ui.tool === 'kitchen'" />
               <SplitMenu v-else-if="ui.tool === 'split'" />
@@ -260,10 +267,6 @@ watch(mode, () => setTimeout(() => canvas.value?.fit(), 80))
               <People v-else-if="ui.tool === 'people'" />
               <div v-else-if="ui.tool === 'opening'" class="panel grid gap-1 p-2">
                 <button v-for="one in kinds" :key="one" type="button" class="choice" :aria-pressed="ui.kind === one" :data-kind="one" @click="ui.kind = one">{{ t(`opening.${one}`) }}</button>
-              </div>
-              <div v-else-if="ui.tool === 'road'" class="panel grid w-56 gap-1 p-2">
-                <button v-for="one in (['driveway', 'path'] as const)" :key="one" type="button" class="choice" :aria-pressed="ui.road === one" :data-road="one" @click="ui.road = one">{{ t(`road.${one}`) }}</button>
-                <UButton block color="neutral" variant="soft" icon="i-lucide-trees" :label="t('road.plants')" data-plants @click="doc.house.outside.seed = Math.floor(Math.random() * 1e6); commit()" />
               </div>
               <PlotMenu v-else-if="ui.tool === 'plot'" @fit="canvas?.fit(true)" />
               <RoofMenu v-else-if="ui.tool === 'roof'" />
@@ -278,7 +281,7 @@ watch(mode, () => setTimeout(() => canvas.value?.fit(), 80))
             <Inspector class="max-h-full" @remove="canvas?.remove()" @rotate="canvas?.rotate()" />
           </div>
           <footer class="absolute inset-x-0 bottom-0 flex items-center gap-4 bg-gray-950/80 px-3 py-2 text-xs text-gray-300">
-            <span>{{ ui.notice || t(`hint.${ui.scaling ? "scale" : ui.tool === "plot" && ui.laying ? "plotLay" : ui.tool === "device" && (ui.device || ui.dragging) ? "place" : ui.tool === "build" ? ui.build.part : ui.tool === "roof" && ui.roof.panels ? "panels" : ui.tool === "plot" && doc.house.outside.plot ? "plotDrawn" : ui.tool}`) }}</span>
+            <span>{{ ui.notice || t(`hint.${ui.scaling ? "scale" : ui.tool === "plot" && ui.laying ? "plotLay" : ui.tool === "device" && (ui.device || ui.dragging) ? "place" : ui.tool === "build" ? ui.build.part : ui.tool === "roof" && ui.roof.panels ? "panels" : ui.tool === "plot" && ui.yard !== "plot" ? ui.yard === "garage" ? "yardGarage" : ui.yard : ui.tool === "plot" && doc.house.outside.plot ? "plotDrawn" : ui.tool}`) }}</span>
             <span class="ml-auto text-right" :class="problems.length ? 'text-amber-300' : 'text-emerald-300'">{{ problems[0] ? t(problems[0].key) : t("problem.none") }}</span>
           </footer>
         </section>

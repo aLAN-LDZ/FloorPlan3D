@@ -12,6 +12,7 @@ export function useRooms(past: () => PastMoment | null) {
   const presence = shallowRef<Record<string, Presence>>({})
   const doors = shallowRef<Record<string, boolean>>({})
   const drivewayGate = shallowRef<RoomDevice>()
+  const gates = shallowRef<Record<string, RoomDevice>>({})
   const household = shallowRef<Household & { family: FamilyMember[] }>()
   const wicket = shallowRef<WicketView>()
   const menusNow = shallowRef<Record<string, RoomDevice[]>>({})
@@ -40,6 +41,7 @@ export function useRooms(past: () => PastMoment | null) {
     doors.value = host.doors()
     presence.value = host.presence()
     drivewayGate.value = host.drivewayGate()
+    gates.value = host.gates()
     household.value = host.household()
     cameras.value = host.cameras()
     wicket.value = host.wicket()
@@ -83,9 +85,9 @@ export function useRooms(past: () => PastMoment | null) {
     timers.forEach(clearTimeout)
     clearTimeout(failure)
   })
-  const then = <K extends "rooms" | "doors" | "drivewayGate" | "presence" | "household">(key: K, now: { value: PastMoment[K] | undefined }) => computed(() => (past() ? past()![key] : now.value))
+  const then = <K extends "rooms" | "doors" | "drivewayGate" | "gates" | "presence" | "household">(key: K, now: { value: PastMoment[K] | undefined }) => computed(() => (past() ? past()![key] : now.value))
   return {
-    rooms: computed(() => past()?.rooms ?? rooms.value), doors: then("doors", doors), drivewayGate: then("drivewayGate", drivewayGate),
+    rooms: computed(() => past()?.rooms ?? rooms.value), doors: then("doors", doors), drivewayGate: then("drivewayGate", drivewayGate), gates: then("gates", gates),
     presence: then("presence", presence), household: then("household", household), cameras, wicket, menus, buttons, act, toggle, failed,
   }
 }

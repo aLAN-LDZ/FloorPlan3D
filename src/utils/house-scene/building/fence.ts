@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { GATE_POSTS, WICKET } from "../constants"
+import { WICKET } from "../constants"
 import { fuse } from "../fuse"
 import { box, mat, mesh, type Stage } from "../stage"
 import type { SeasonLook } from "../world/season"
@@ -15,7 +15,7 @@ type Run = readonly [from: THREE.Vector2, to: THREE.Vector2]
 function runsOf(): Run[] {
   if (!LAND) return []
   const { ring, frontAt } = LAND
-  const holes = [...(GROUNDS.paved ? [[GATE_POSTS[0], GATE_POSTS[1]]] : []), [Math.min(WICKET[0], GROUNDS.panel[0] - 0.05), Math.max(WICKET[1], GROUNDS.panel[1] + 0.05)]]
+  const holes = [...GROUNDS.exits.map(({ from, to }) => [from, to]), [Math.min(WICKET[0], GROUNDS.panel[0] - 0.05), Math.max(WICKET[1], GROUNDS.panel[1] + 0.05)]]
   const lines = ring.map((a, i) => {
     const b = ring[(i + 1) % ring.length]!
     const long = Math.hypot(b[0] - a[0], b[1] - a[1])

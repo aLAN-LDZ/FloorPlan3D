@@ -5,8 +5,19 @@ import { areaOf } from "../src/utils/house-scene/house/land"
 import { t } from "./i18n"
 import PlanPicture from "./PlanPicture.vue"
 import { around, rectOf } from "./model"
-import { commit, doc, ui } from "./store"
+import { commit, doc, ui, type Yard } from "./store"
 
+const YARD: { id: Yard; icon: string }[] = [{ id: "plot", icon: "i-lucide-land-plot" }, { id: "paving", icon: "i-lucide-grid-2x2" }, { id: "gate", icon: "i-lucide-fence" }, { id: "path", icon: "i-lucide-footprints" }, { id: "garage", icon: "i-lucide-warehouse" }]
+function open(id: Yard) {
+  ui.yard = id
+  ui.selected = null
+  ui.shape = ""
+  ui.scaling = ui.laying = false
+}
+function shuffle() {
+  doc.house!.outside.seed = Math.floor(Math.random() * 1e6)
+  commit()
+}
 const emit = defineEmits<{ fit: [] }>()
 const FENCES: (FenceKind | "none")[] = ["panels", "wood", "hedge", "none"]
 const plot = computed(() => doc.house!.outside.plot)
@@ -32,9 +43,14 @@ function drop() {
 </script>
 
 <template>
-  <div class="panel w-60 space-y-3 overflow-y-auto p-3">
-    <template v-if="plot">
-      <h2>{{ t("tool.plot") }}: {{ metres.toLocaleString() }} m²</h2>
+  <div class="panel w-64 space-y-3 overflow-y-auto p-3">
+    <div class="grid grid-cols-3 gap-1" role="group" :aria-label="t('tool.plot')">
+      <button v-for="one in YARD" :key="one.id" type="button" class="tool" :aria-pressed="ui.yard === one.id" :data-yard="one.id" @click="open(one.id)"><UIcon :name="one.icon" class="size-5" />{{ t(`yard.${one.id}`) }}</button>
+      <button type="button" class="tool" data-plants @click="shuffle"><UIcon name="i-lucide-trees" class="size-5" />{{ t("yard.plants") }}</button>
+    </div>
+    <p v-if="ui.yard !== 'plot'" class="small border-t border-white/10 pt-3">{{ t(`yard.${ui.yard}Hint`) }}</p>
+    <template v-else-if="plot">
+      <h2>{{ t("yard.plot") }}: {{ metres.toLocaleString() }} m²</h2>
       <div class="grid gap-1" role="group" :aria-label="t('plot.fence')">
         <span class="text-xs text-gray-400">{{ t("plot.fence") }}</span>
         <button v-for="one in FENCES" :key="one" type="button" class="choice" :aria-pressed="(plot.fence ?? 'none') === one" :data-fence="one" @click="choose(one)">{{ t(`plot.${one}`) }}</button>
@@ -43,10 +59,10 @@ function drop() {
       <UButton block color="error" variant="soft" icon="i-lucide-trash-2" :label="t('plot.remove')" data-plot-remove @click="drop" />
     </template>
     <template v-else>
-      <h2>{{ t("tool.plot") }}</h2>
+      <h2>{{ t("yard.plot") }}</h2>
       <p class="small">{{ t("plot.how") }}</p>
       <UButton v-if="hasWalls" block color="neutral" variant="soft" icon="i-lucide-square" :label="t('plot.rectangle')" data-plot-rectangle @click="rectangle" />
     </template>
-    <div class="space-y-3 border-t border-white/10 pt-3" data-plot-picture><PlanPicture @fit="emit('fit')" /></div>
+    <div v-if="ui.yard === 'plot' || ui.yard === 'paving'" class="space-y-3 border-t border-white/10 pt-3" data-plot-picture><PlanPicture @fit="emit('fit')" /></div>
   </div>
 </template>
