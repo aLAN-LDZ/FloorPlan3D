@@ -9,7 +9,7 @@ import { CHIMNEY, type Home } from "./building/home"
 import type { Lamps } from "./building/lamps"
 import { GLASS_DAY, GLASS_NIGHT, WINDOW_SKY, WINDOW_WARM, type Windows } from "./building/windows"
 import { APARTMENT, ENTRY, PASSAGE, POWER_ID, groundAt } from "./building/plan"
-import { BASE_YAW, HOUSE_X, IDLE_W, ISLAND_Z, WORLD_SCALE } from "./constants"
+import { BASE_YAW, HOUSE_X, IDLE_W } from "./constants"
 import type { Controls } from "./controls"
 import type { Battery } from "./devices/battery"
 import type { PowerBox } from "./devices/power-box"
@@ -71,7 +71,7 @@ export function createAnimation(
     residents: readonly THREE.Object3D[]
   },
 ) {
-  const { shared, options, sunLight, moonLight, fill, scene, ambient, world } = stage
+  const { shared, options, sunLight, moonLight, fill, scene, ambient, world, spread } = stage
   const { wind: grassClock, thinGrass } = parts.lawn
   const { wind, blow } = createWind()
   const { trees } = parts.plants
@@ -112,7 +112,7 @@ export function createAnimation(
   const { fire, boom } = parts.fireworks
   const { progress } = parts.timeline
   const { heaven } = parts
-  const { view, inside } = parts.controls
+  const { view, inside, aimCamera: resizeHalos } = parts.controls
 
   const { keepShadows, disposeShadows } = createShadows(stage, [...parts.residents, door, passage, garageDoor, ...gateParts, leaf])
   const garage = { open: 0, fresh: true }
@@ -122,6 +122,8 @@ export function createAnimation(
   function apply(time: number) {
     const p = progress
     const dt = Math.min(Math.max(time - lastTime, 0), 0.1)
+    const spreading = spread.move(dt)
+    if (spreading) resizeHalos()
     blow(shared.state, dt)
     lastTime = time
     const { past } = shared.state
@@ -325,8 +327,10 @@ export function createAnimation(
     })
     world.position.y = Math.sin(shared.sway * 0.8) * 0.07 * shared.swing
     world.rotation.y = BASE_YAW + shared.yaw + Math.sin(shared.sway * 0.25) * 0.22 * shared.swing / view.zoom * outdoors
-    world.position.x = -Math.sin(world.rotation.y) * ISLAND_Z * WORLD_SCALE
-    world.position.z = -Math.cos(world.rotation.y) * ISLAND_Z * WORLD_SCALE
+    const [middleX, middleZ] = spread.centre()
+    const [turnSin, turnCos, size] = [Math.sin(world.rotation.y), Math.cos(world.rotation.y), world.scale.x]
+    world.position.x = -(turnSin * middleZ + turnCos * middleX) * size
+    world.position.z = -(turnCos * middleZ - turnSin * middleX) * size
     const cutting = moveCut(dt)
     showPresence(time, dt)
     showHeat(dt)
@@ -345,7 +349,7 @@ export function createAnimation(
     thinGrass(shared.indoors)
     castInside(shared.state.view !== undefined && shared.state.view !== "outside" || cutting || shared.indoors > 0)
     keepShadows(dt, {
-      force: shared.intro < 1 || cutting || doorsMoving,
+      force: shared.intro < 1 || cutting || doorsMoving || spreading,
       busy: !APARTMENT && (shared.doing !== null || person.visible || household.members.some(({ rig }) => rig.person.visible)),
       moving: door.rotation.y + passage.rotation.y * 10 + garageAt() * 100 + gateAt() * 1000 + wicketAt() * 10_000,
       still: Object.entries(p).reduce((sum, [key, one], i) => (SKY_ONLY.has(key) ? sum : sum + one * (i + 1)), (shared.state.car ? 0.5 : 0) + gone.sedan * 100 + gone.suv * 1000 + binsLook()),

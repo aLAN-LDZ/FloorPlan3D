@@ -11,7 +11,7 @@ export const FIRE_SEAT: Spot = [5.3 + WIDER, -0.45]
 
 export type Campfire = ReturnType<typeof createCampfire>
 export function createCampfire(stage: Stage, parts: { season: SeasonLook; plants: Plants; person: Person }) {
-  const { world, glowSprite } = stage
+  const { glowSprite } = stage
   const { season, winter } = parts.season
   const { barkMaterial } = parts.plants
   const { arms } = parts.person
@@ -20,7 +20,8 @@ export function createCampfire(stage: Stage, parts: { season: SeasonLook; plants
   function buildCampfire() {
     const place = new THREE.Group()
     place.position.set(FIRE[0], 0, FIRE[1])
-    world.add(place)
+    const patch = stage.spread.patchAt(...FIRE)
+    patch.add(place)
     const stone = mat(0x7c828a, { roughness: 0.95 })
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2
@@ -33,7 +34,7 @@ export function createCampfire(stage: Stage, parts: { season: SeasonLook; plants
       const log = mesh(new THREE.CylinderGeometry(0.025, 0.032, 0.34, 10), barkMaterial, place, Math.cos(a) * 0.08, 0.17, Math.sin(a) * 0.08)
       log.rotation.set(Math.sin(a) * -0.55, 0, Math.cos(a) * 0.55)
     }
-    const seat = mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.7, 18), barkMaterial, world, FIRE_SEAT[0], 0.16, FIRE_SEAT[1])
+    const seat = mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.7, 18), barkMaterial, patch, FIRE_SEAT[0], 0.16, FIRE_SEAT[1])
     seat.rotation.set(Math.PI / 2, 0, 0)
     seat.rotation.z = Math.atan2(FIRE[1] - FIRE_SEAT[1], FIRE[0] - FIRE_SEAT[0])
     const light = new THREE.PointLight(0xff8a3c, 0, 5, 1.7)

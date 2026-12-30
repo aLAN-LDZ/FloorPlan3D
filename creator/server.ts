@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { basename, extname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Plugin } from "vite"
 import { FRONTEND } from "../tools/house-plugin"
+import { keepCopy } from "./backups"
 import { isAhead } from "../src/utils/house-scene/house/upgrade"
 
 const APP_FILES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".wav": "audio/wav" }
@@ -38,25 +39,6 @@ function tags() {
 }
 const version: string = tags().reduce((last, one) => (isAhead({ app: one }, last) ? one : last), json(resolve(root, "custom_components/floorplan3d/manifest.json")).version)
 const stamp = () => (existsSync(at("house.json")) ? createHash("sha1").update(readFileSync(at("house.json"))).digest("hex") : "")
-function keepOld(format = 0) {
-  if (!existsSync(at("house.json"))) return
-  const old = json(at("house.json"))
-  if (old.app && !isAhead({ app: version }, old.app) && old.version >= format) return
-  const from = `${String(old.app ?? "").replace(/[^\w.-]/g, "") || `format-${old.version}`}_`
-  const data = readFileSync(at("house.json"))
-  if (readdirSync(mine).some((one) => one.startsWith(`house-${from}`) && readFileSync(at(one)).equals(data))) return
-  const now = new Date()
-  const first = from + new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "-")
-  let name = first
-  for (let again = 2; existsSync(at(`house-${name}.json`)); again++) name = `${first}-${again}`
-  for (const file of ["creator", "house"]) if (existsSync(at(`${file}.json`))) copyFileSync(at(`${file}.json`), at(`${file}-${name}.json`))
-}
-function backup() {
-  if (!existsSync(at("house.json"))) return
-  const folder = at("backup", new Date().toISOString().slice(0, 19).replaceAll(":", "-"))
-  mkdirSync(folder, { recursive: true })
-  for (const name of ["house.json", "creator.json"]) if (existsSync(at(name))) copyFileSync(at(name), join(folder, name))
-}
 function items() {
   const all: Record<string, unknown> = existsSync(at("house.json")) ? { ...json(at("house.json")).library } : {}
   for (const shelf of [join(root, "library"), at("library")]) {
@@ -78,7 +60,6 @@ const read = (request: IncomingMessage, limit: number) => new Promise<Buffer>((r
 })
 
 export function creatorServer(): Plugin {
-  let saved = false
   async function answer(request: IncomingMessage, response: ServerResponse) {
     const send = (value: unknown) => { response.setHeader("content-type", "application/json"); response.end(JSON.stringify(value)) }
     const [path, method] = [request.url!.split("?")[0]!, request.method]
@@ -103,14 +84,12 @@ export function creatorServer(): Plugin {
       if (old?.version > house.version) throw new Error("Dom zapisała nowsza wersja, odśwież stronę / The house was saved by a newer version, reload the page")
       for (const one of [old, house]) if (isAhead(one, version)) throw new Error(`Dom zapisała wersja ${one.app}, a uruchomiona jest starsza: ${version}. Zaktualizuj FloorPlan3D / The house was saved by version ${one.app}, but an older one is running: ${version}. Update FloorPlan3D`)
       if (stamp() !== (known ?? "")) { response.statusCode = 409; return response.end("Plik domu zmienił się poza tym oknem, odśwież stronę / The house file changed outside this window, reload the page") }
-      keepOld(house.version)
-      if (!saved) backup()
-      saved = true
+      keepCopy(mine, version, { format: house.version })
       write(at("house.json"), { ...house, app: version })
       write(at("creator.json"), extra)
       return send({ stamp: stamp() })
     }
-    if (path === "/api/backup" && method === "POST") { backup(); saved = true; return send({ stamp: stamp() }) }
+    if (path === "/api/backup" && method === "POST") { keepCopy(mine, version, { force: true }); return send({ stamp: stamp() }) }
     if (path === "/api/plan" && method === "POST") {
       const end = IMAGES[request.headers["content-type"] ?? ""]
       if (!end) throw new Error("JPG, PNG, WebP")

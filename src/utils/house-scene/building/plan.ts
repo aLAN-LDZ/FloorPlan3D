@@ -215,6 +215,7 @@ export const ENTRY_LEAF = ENTRY ? leafOf(ENTRY) : 0
 export const PLOT = plotOf(HOUSE)
 export const GROUNDS = groundsOf(HOUSE)
 export const { wx, wz } = PLOT
+export const LAND = PLOT.land
 const originZ = originOf(HOUSE)[1]
 export const wy = (high: number) => (high - H.terrain) * CM
 export const planAt = (x: number, z: number) => [(x - wx(0)) / CM, (z - wz(0)) / CM] as const

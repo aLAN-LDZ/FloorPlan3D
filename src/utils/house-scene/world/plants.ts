@@ -1,16 +1,18 @@
 import * as THREE from "three"
+import { GROUNDS } from "../building/plan"
 import { BUSHES, TREES } from "../constants"
 import { mesh, type Stage } from "../stage"
 import { evenSides, type Lawn } from "./lawn"
 import type { SeasonLook } from "./season"
 
+const FAR = GROUNDS.far
 interface Clump { x: number; y: number; z: number; r: number }
 
 interface Limb { from: THREE.Vector3; dir: THREE.Vector3; length: number; radius: number }
 
 export type Plants = ReturnType<typeof createPlants>
 export function createPlants(stage: Stage, parts: { season: SeasonLook; lawn: Lawn }) {
-  const { texture, world } = stage
+  const { texture } = stage
   const { look, season, winter, snowy } = parts.season
   const { wind, coarse } = parts.lawn
 
@@ -134,11 +136,12 @@ export function createPlants(stage: Stage, parts: { season: SeasonLook; lawn: La
     return tips
   }
 
-  const density = coarse ? 2600 : 5200
+  const full = coarse ? 2600 : 5200
   const trees: THREE.Group[] = []
   const treeTips: THREE.Vector3[][] = []
   const KINDS = [[1.5, 0.26], [1.4, 0.235], [1.55, 0.275], [1.3, 0.25]] as const
-  for (const [i, [x, z]] of TREES.entries()) {
+  for (const [i, [x, z]] of [...TREES, ...FAR.trees].entries()) {
+    const density = i < TREES.length ? full : full * 0.55
     const [s, hue] = KINDS[i % KINDS.length]!
     const tree = new THREE.Group()
     mesh(new THREE.CylinderGeometry(0.075, 0.14, 0.9, 14), barkMaterial, tree, 0, 0.42, 0)
@@ -170,12 +173,13 @@ export function createPlants(stage: Stage, parts: { season: SeasonLook; lawn: La
     tree.rotation.order = "XZY"
     tree.rotation.y = x * 2
     tree.scale.setScalar(s)
-    world.add(tree)
+    stage.spread.patchAt(x, z).add(tree)
     trees.push(tree)
   }
-  for (const [x, z, r] of BUSHES) {
+  for (const [x, z, r] of [...BUSHES, ...FAR.bushes]) {
+    const patch = stage.spread.patchAt(x, z)
     if (winter) {
-      bareBranches(world, Array.from({ length: 9 }, (_, i) => {
+      bareBranches(patch, Array.from({ length: 9 }, (_, i) => {
         const angle = (i / 9) * Math.PI * 2 + Math.random() * 0.4
         return {
           from: new THREE.Vector3(x + Math.cos(angle) * 0.04, 0, z + Math.sin(angle) * 0.04),
@@ -184,11 +188,11 @@ export function createPlants(stage: Stage, parts: { season: SeasonLook; lawn: La
       }), 1, 0.006)
       continue
     }
-    foliage(world, [
+    foliage(patch, [
       { x, y: r * 0.75, z, r },
       { x: x + r * 0.6, y: r * 0.55, z: z + r * 0.3, r: r * 0.7 },
       { x: x - r * 0.5, y: r * 0.5, z: z + r * 0.45, r: r * 0.65 },
-    ], density * 1.5, 0.036, 0.25)
+    ], full * (BUSHES.some((one) => one[0] === x) ? 1.5 : 0.9), 0.036, 0.25)
   }
 
   return { leafGeometry, leafMaterial, trees, treeTips, barkMaterial }

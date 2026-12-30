@@ -4,6 +4,7 @@ import { createFestive } from "./building/festive-lights"
 import { createCut } from "./building/cut"
 import { createDrivewayGate } from "./building/driveway-gate"
 import { createBins } from "./building/bins"
+import { createFence } from "./building/fence"
 import { createWicket } from "./building/wicket"
 import { createHome } from "./building/home"
 import { createRooms } from "./building/rooms"
@@ -95,6 +96,7 @@ export function createHouseScene(
   const water = createWater(stage)
   const drivewayGate = createDrivewayGate(stage)
   const wicket = createWicket(stage, { walkers: () => residents })
+  createFence(stage, { season })
   const bins = createBins(stage)
   const lamps = createLamps(stage, { season, windows })
   const festive = createFestive(stage, { plants, home })
@@ -254,7 +256,7 @@ export function createHouseScene(
   let builtTimer: ReturnType<typeof setTimeout> | undefined
   let onScreen = false
   let running = false
-  const calm = () => resting && shared.intro === 1 && !shared.state.fireworks && (APARTMENT || !household.active()) && !drivewayGate.gateRiding() && !wicket.wicketMoving() && performance.now() > busyUntil
+  const calm = () => resting && shared.intro === 1 && !shared.state.fireworks && (APARTMENT || !household.active()) && !drivewayGate.gateRiding() && !stage.spread.busy() && !wicket.wicketMoving() && performance.now() > busyUntil
   const frozen = () => calm() && speed === 0
   function refresh() {
     if (running || !onScreen || shared.disposed) return

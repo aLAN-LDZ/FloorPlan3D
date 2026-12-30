@@ -119,7 +119,7 @@ export interface HouseHost {
 }
 
 /** To, czego z Home Assistanta potrzebuje panel z kreatorem. */
-export interface PanelHass extends Hass { language?: string; fetchWithAuth: (path: string, init?: object) => Promise<Response> }
+export interface PanelHass extends Hass { language?: string; panels?: Record<string, { config?: { _panel_custom?: { module_url?: string } } | null } | undefined>; fetchWithAuth: (path: string, init?: object) => Promise<Response> }
 /** Co strona Home Assistanta daje kreatorowi w ramce. */
 export interface CreatorHost {
   language: string

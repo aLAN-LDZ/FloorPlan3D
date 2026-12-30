@@ -3,6 +3,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js"
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js"
 import { WORLD_SCALE } from "./constants"
 import type { Chore, SceneOptions, SceneState } from "./types"
+import { createSpread } from "./world/spread"
 
 const GHOST_OPACITY = 0.16
 
@@ -100,6 +101,7 @@ export function createStage(canvas: HTMLCanvasElement, frame: HTMLElement, initi
   const world = new THREE.Group()
   world.scale.setScalar(WORLD_SCALE)
   scene.add(world)
+  const spread = createSpread(world, () => !!shared.state.wide && shared.intro === 1, options.reducedMotion, !!options.quick)
 
   const textures: THREE.Texture[] = []
   function texture(size: number, repeat: [number, number], draw: (g: CanvasRenderingContext2D, s: number) => void, color = true) {
@@ -200,7 +202,7 @@ export function createStage(canvas: HTMLCanvasElement, frame: HTMLElement, initi
   const sunLight = skyLight(0xffe2ad)
   const moonLight = skyLight(0x8fb0ff)
 
-  return {
+  return { spread,
     options, texture, world, plasterBump, woodMap, textures, seamBump, cellMap, glowTexture, glowSprite, shared, initial, scene,
     camera, skyCamera, sunLight, moonLight, fill, ambient, frame, renderer, canvas, environment,
   }

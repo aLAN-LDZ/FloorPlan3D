@@ -1,6 +1,6 @@
 import * as THREE from "three"
 import type { Home } from "../building/home"
-import { GROUNDS, HOUSE, groundAt } from "../building/plan"
+import { GROUNDS, HOUSE, LAND, groundAt } from "../building/plan"
 import { BUSHES, CAR_SIZE, CAR_X, CAR_Z, DRIVE_START, HOUSE_X, SEDAN_X, SEDAN_Z, WALLBOX, WIDER } from "../constants"
 import type { Car } from "../devices/car"
 import type { Stage } from "../stage"
@@ -150,6 +150,8 @@ export function createChores(
   const free = (route: Outing) => Array.from({ length: Math.ceil(route.length / 0.15) }, (_, i) => along(route, i * 0.15)).every(([x, z]) => parked.every(([px, pz]) => Math.abs(x - px) > CAR_SIZE[0] / 2 + 0.1 || Math.abs(z - pz) > CAR_SIZE[1] / 2 + 0.1))
   const possible = Object.fromEntries((Object.keys(outings) as Chore[]).map((chore) => [chore, !(OWN_DRIVE || HOUSE.outside.path) || ["plug", "plow", "mow"].includes(chore) || free(outings[chore])])) as Record<Chore, boolean>
 
+  const onLand = Object.fromEntries((Object.keys(outings) as Chore[]).map((chore) => [chore, !LAND || Array.from({ length: Math.ceil(outings[chore].length / 0.3) }, (_, i) => along(outings[chore], i * 0.3)).every(([x, z]) => LAND!.within(x, z, 0.35))])) as Record<Chore, boolean>
+
   let lastChore: Chore | null = null
 
   let outingTime = 0
@@ -211,7 +213,7 @@ export function createChores(
       sparkler: !!shared.state.fireworks && p.sun < 0.05,
     }
     const inside = household.adultsInside()
-    const suits = (chore: Chore) => !shared.state.past && home && allowed[chore] && possible[chore] && (shared.doing ? inside.includes(resident.who) : inside.length > 0 && !household.active())
+    const suits = (chore: Chore) => !shared.state.past && home && allowed[chore] && possible[chore] && (onLand[chore] || !stage.spread.wide()) && (shared.doing ? inside.includes(resident.who) : inside.length > 0 && !household.active())
     const expired = (chore: keyof typeof LASTS) => !!doneAt[chore] && !lasts(chore)
     if (shared.doing && !suits(shared.doing)) {
       shared.doing = null

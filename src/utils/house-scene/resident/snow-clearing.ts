@@ -55,6 +55,7 @@ const RELEASE = 1.48
 export type SnowClearing = ReturnType<typeof createSnowClearing>
 export function createSnowClearing(stage: Stage, parts: { yard: YardMemory; season: SeasonLook; plants: Plants; person: Person }) {
   const { world, options } = stage
+  const { rimZ, shown } = stage.spread
   const { doneAt } = parts.yard
   const { snowMaterial, snowy } = parts.season
   const { barkMaterial } = parts.plants
@@ -171,20 +172,20 @@ export function createSnowClearing(stage: Stage, parts: { yard: YardMemory; seas
     for (const { lanes, left, depth, from } of covers) {
       lanes.forEach(({ strip, outward }, i) => {
         const share = left[i]!
-        const cut = (x: number) => THREE.MathUtils.lerp(from, edgeZ(x), outward ? 1 - share : share)
-        if (outward) strip.lay(cut, edgeZ, depth)
+        const cut = (x: number) => THREE.MathUtils.lerp(from, rimZ(x), outward ? 1 - share : share)
+        if (outward) strip.lay(cut, rimZ, depth)
         else strip.lay(() => from, cut, depth)
       })
     }
     const driveLeft = driveSnow.left.reduce((sum, one) => sum + one, 0) / driveSnow.left.length
     if (GROUNDS.paved) carSnow.lay(() => DRIVE_FROM, () => DRIVE_FREE + 2 * SLOPE * driveSnow.depth, driveSnow.depth * driveLeft)
     driveBank.forEach((pile, i) => {
-      const size = plowing.bankSize * (1 - (i % 2) * 0.2)
+      const size = plowing.bankSize * (1 - (i % 2) * 0.2) * shown(pile.position.x, pile.position.z)
       pile.visible = size > 0.01
       if (pile.visible) pile.scale.set(0.24 * size, 0.2 * size, 0.42 * size)
     })
     piles.forEach((pile, i) => {
-      const size = pileSize[i]!
+      const size = pileSize[i]! * shown(pile.position.x, pile.position.z)
       pile.visible = size > 0.01
       if (pile.visible) pile.scale.set(0.16 * size, 0.12 * size, 0.29 * size)
     })

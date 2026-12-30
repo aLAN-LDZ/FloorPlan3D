@@ -8,12 +8,12 @@ import type { SeasonLook } from "../world/season"
 
 export type WeatherStation = ReturnType<typeof createWeatherStation>
 export function createWeatherStation(stage: Stage, parts: { season: SeasonLook }) {
-  const { world, cellMap } = stage
+  const { cellMap } = stage
   const { snowCap } = parts.season
 
   const station = new THREE.Group()
   station.position.set(STATION[0], 0.05, STATION[1])
-  world.add(station)
+  stage.spread.patchAt(...STATION).add(station)
   const white = mat(0xf1f5f9, { roughness: 0.45, clearcoat: 0.3 })
   const steel = mat(0x9ca3af, { roughness: 0.35, metalness: 0.7 })
   const dark = mat(0x1f2937, { roughness: 0.6 })

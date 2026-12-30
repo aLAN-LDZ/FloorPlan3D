@@ -1,5 +1,6 @@
 import type { Draft } from "./types"
 import type { House } from "../src/utils/house-scene/house/format"
+import { isOutdated } from "./fresh"
 import { isAhead, isNewer, upgrade } from "../src/utils/house-scene/house/upgrade"
 import { standing } from "../src/utils/house-scene/house/outline"
 import example from "../examples/start.json"
@@ -35,8 +36,8 @@ async function load(): Promise<{ house?: House; stamp: string; problem: string }
 }
 const loaded = await load()
 export const problem = loaded.problem
-export function watchHouse(changed: () => void) {
-  void connection().then((line) => line.subscribeMessage<{ stamp: string }>(({ stamp }) => { if (stamp !== loaded.stamp) changed() }, { type: "floorplan3d/subscribe" })).catch(() => {})
+export function watchHouse(changed: (installed?: string) => void) {
+  void connection().then((line) => line.subscribeMessage<{ stamp: string; files?: string }>(({ stamp, files }) => { const installed = files && `${files}/`; if (stamp !== loaded.stamp) changed(); else if (isOutdated(installed, import.meta.url)) changed(installed) }, { type: "floorplan3d/subscribe" })).catch(() => {})
 }
 const house: House = standing(loaded.house ?? upgrade(example)!)
 export const APP = new URL("./app/", import.meta.url).href

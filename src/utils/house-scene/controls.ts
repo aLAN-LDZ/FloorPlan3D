@@ -9,6 +9,7 @@ import { LOW, TOP_DOWN, createFraming } from "./framing"
 import { createPicker } from "./sight"
 import type { Stage } from "./stage"
 import type { Covered, HouseView, SceneCamera, SceneLabel } from "./types"
+import { LARGEST } from "./world/spread"
 
 const MAX_ZOOM = 8
 const ABOVE = new THREE.Vector3(1.4, 17, 5)
@@ -82,9 +83,9 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     const { height, h } = layout
     aimAt(camera, view.zoom)
     const pointScale = height * view.zoom / h / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
-    for (const { halos } of lightStrings) halos.material.size = 0.24 * WORLD_SCALE * pointScale
+    for (const { halos } of lightStrings) halos.material.size = 0.24 * world.scale.x * pointScale
   }
-  const maxZoom = () => (shared.state.room ? ROOM_ZOOM : shared.state.plan ? PLAN_ZOOM : MAX_ZOOM)
+  const maxZoom = () => (shared.state.room ? ROOM_ZOOM : shared.state.plan ? PLAN_ZOOM : stage.spread.wide() ? Math.max(MAX_ZOOM, MAX_ZOOM / LARGEST) : MAX_ZOOM)
   const holdTouch = () => { frame.style.touchAction = goalView.zoom > 1 || chosen() ? "none" : "" }
   let pace = FOLLOW
   let gliding = RUN_UP

@@ -1,4 +1,5 @@
 import { createBell } from "./bell"
+import { reloadOnce } from "./fresh"
 import { cameraEntities, cameraEntity, listCameras } from "./cameras"
 import { createPlayer } from "./player"
 import { createData, ENTITY_KEYS, SKY_KEYS } from "./data"
@@ -21,6 +22,7 @@ declare const __BUILD__: string
 const CARD = "floorplan3d-card"
 const SETTLE_MS = 15_000
 let stale = false
+let installed: string | undefined
 const shown = new Set<{ refresh: () => void }>()
 const EVERY_MS = 5000
 const HOUSE = `${APP}index.html?v=${__BUILD__}`
@@ -124,7 +126,11 @@ class FloorPlan3dCard extends HTMLElement {
     shown.add(this)
     this.refresh()
   }
-  refresh() { if (stale && !this.#editing) location.reload() }
+  refresh() {
+    if (!stale || this.#editing) return
+    if (installed) reloadOnce(installed)
+    else location.reload()
+  }
   #build() {
     if (!this.#hass) return
     if (problem) {
@@ -192,8 +198,9 @@ class FloorPlan3dCard extends HTMLElement {
   }
 }
 let settle: ReturnType<typeof setTimeout> | undefined
-watchHouse(() => {
+watchHouse((files) => {
   stale = true
+  installed = files
   clearTimeout(settle)
   settle = setTimeout(() => shown.forEach((one) => one.refresh()), SETTLE_MS)
 })

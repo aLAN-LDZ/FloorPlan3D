@@ -1,4 +1,5 @@
 import type { DeviceId, House, Point } from "./format"
+import { landOf, landProblem } from "./land"
 
 export const CM = 0.005715
 export const DOOR_X = -0.68
@@ -58,6 +59,17 @@ function carsOf(house: House): Record<"suv" | "sedan", readonly [number, number]
   if (x1 - x0 >= 2.15) return { suv: [x1 - 0.625, z], sedan: [Math.max(x1 - 1.82, x0 + 0.52), z] }
   return { suv: [(x0 + x1) / 2, z], sedan: [(x0 + x1) / 2, z + 2.7] }
 }
+type Spot = readonly [x: number, z: number]
+function spotsOf(house: House) {
+  const [ox, oz] = originOf(house)
+  const at = ([x, z]: Point): Point => [DOOR_X + (x - ox) * CM, FRONT + (z - oz) * CM]
+  const corners = house.levels.flatMap(({ walls }) => walls.flatMap(({ from, to, thick }) => [from, to].flatMap(([x, z]) => [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => at([x + (a! * thick) / 2, z + (b! * thick) / 2])))))
+  return { corners, ring: house.kind === "apartment" ? undefined : house.outside.plot?.ring.map(at) }
+}
+export function plotProblem(house: House) {
+  const { corners, ring } = spotsOf(house)
+  return ring ? landProblem(ring, corners) : null
+}
 export function plotOf(house: House) {
   const [ox, oz] = originOf(house)
   const wx = (x: number) => DOOR_X + (x - ox) * CM
@@ -65,5 +77,21 @@ export function plotOf(house: House) {
   const toPlan = (x: number, z: number): Point => [ox + (x - DOOR_X) / CM, oz + (z - FRONT) / CM]
   const cars = carsOf(house)
   const size = sizeOf(house)
-  return { wx, wz, toPlan, size, middle: toPlan(0, size.middle), radius: size.radius / CM, placeOf: (key: Placed): Point => house.outside.places?.[key] ?? toPlan(...(key === "suv" || key === "sedan" ? cars[key] : key === "station" ? [PLACES.station[0] + size.right, PLACES.station[1]] as const : PLACES[key])) }
+  const { corners, ring } = spotsOf(house)
+  const land = landOf(ring, corners, size)
+  const usual = (key: Placed): Spot => key === "suv" || key === "sedan" ? cars[key] : key === "station" ? [PLACES.station[0] + size.right, PLACES.station[1]] : PLACES[key]
+  function spotOf(key: Placed): Spot {
+    const spot = usual(key)
+    if (!land || key === "suv" || key === "sedan" || land.within(...spot, 0.5)) return spot
+    const [xs, zs] = [0, 1].map((k) => corners.map((one) => one[k]!)) as [number[], number[]]
+    const home = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] as const
+    const { drive: [x0, x1] } = drivewayOf(house)
+    const free = ([x, z]: Spot) => land.within(x, z, 0.5) && land.inDisc(x, z, 0.7) && Math.hypot(Math.max(home[0] - x, 0, x - home[1]), Math.max(home[2] - z, 0, z - home[3])) > 0.6
+      && !(z > 0 && ((x > x0 - 0.5 && x < x1 + 0.5) || Math.abs(x - DOOR_X) < 1.2))
+    let best: Spot | null = null
+    const away = ([x, z]: Spot) => Math.hypot(x - spot[0], z - spot[1])
+    for (let x = -size.radius; x <= size.radius; x += 0.4) for (let z = size.middle - size.radius; z <= STREET; z += 0.4) if ((!best || away([x, z]) < away(best)) && free([x, z])) best = [x, z]
+    return best ?? spot
+  }
+  return { land, wx, wz, toPlan, size, middle: toPlan(0, size.middle), radius: size.radius / CM, placeOf: (key: Placed): Point => house.outside.places?.[key] ?? toPlan(...spotOf(key)) }
 }

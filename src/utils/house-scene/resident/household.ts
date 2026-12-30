@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { GROUNDS, HOUSE, placed } from "../building/plan"
+import { GROUNDS, HOUSE, LAND, placed } from "../building/plan"
 import { CAR_X, CAR_Z, HOUSE_X, SEDAN_X, SEDAN_Z } from "../constants"
 import { DRIVE_OUT, type Car, type CarKey } from "../devices/car"
 import type { DrivewayGate } from "../building/driveway-gate"
@@ -39,6 +39,8 @@ const ROUTES: Record<CarKey | "foot", Outing> = {
   sedan: planOuting(MOVED ? there([HOUSE_X, 0.2], [HOUSE_X, 2.45], ...toCar([SEDAN_X, SEDAN_Z], [CAR_X, CAR_Z])) : there([HOUSE_X, 0.2], [HOUSE_X, 2.5], [-1.45, 2.95], [-1.75, 3.62], [-2.7, 3.7], [-2.85, 3.3], [-2.85, 2.3]), null),
   foot: planOuting(there(...GROUNDS.route), null),
 }
+
+const FAR_FOOT = LAND ? planOuting(there(...GROUNDS.farRoute), null) : null
 
 export type HouseholdMoves = ReturnType<typeof createHousehold>
 export function createHousehold(stage: Stage, { car, drivewayGate, wicket }: { car: Car; drivewayGate: DrivewayGate; wicket: Wicket }) {
@@ -113,7 +115,7 @@ export function createHousehold(stage: Stage, { car, drivewayGate, wicket }: { c
   }
   function walk(one: Member, dt: number) {
     const { person, walkPose } = one.rig
-    const route = ROUTES[one.ride]
+    const route = one.ride === "foot" && FAR_FOOT && stage.spread.wide() ? FAR_FOOT : ROUTES[one.ride]
     if (one.home === !one.away && !one.at) {
       person.visible = false
       return

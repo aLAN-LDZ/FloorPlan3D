@@ -21,8 +21,9 @@ export function archStrip(from: number, to: number, depth: number, height: numbe
 }
 
 export interface DrivewayGate { moveDrivewayGate: (time: number, dt: number, needed: boolean, leap?: boolean) => void; gateParts: THREE.Object3D[]; gateAt: () => number; gateRiding: () => boolean }
-export function createDrivewayGate({ world, shared, options, glowSprite }: Stage): DrivewayGate {
+export function createDrivewayGate({ spread, shared, options, glowSprite }: Stage): DrivewayGate {
   if (!GROUNDS.paved) return { moveDrivewayGate: () => {}, gateParts: [], gateAt: () => 0, gateRiding: () => false }
+  const world = spread.frontGroup((GATE_POSTS[0] + GATE_POSTS[1]) / 2)
   const [from, to] = GATE_POSTS.map((x) => Math.asin(x / GATE_RADIUS)) as [number, number]
   const strip = (depth: number, height: number) => archStrip(from, to, depth, height)
   const black = mat(0x0b0c0e, { metalness: 0.45, roughness: 0.45 })

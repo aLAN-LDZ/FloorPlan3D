@@ -39,7 +39,7 @@ export function createSnowman(stage: Stage, parts: { yard: YardMemory; season: S
   const snowman = new THREE.Group()
   snowman.position.set(SNOWMAN[0], 0, SNOWMAN[1])
   snowman.rotation.y = 0.1
-  world.add(snowman)
+  stage.spread.patchAt(...SNOWMAN).add(snowman)
   const ballGeometries = BALLS.map((_, i) => lumpyGeometry(i * 2.1))
   const balls = BALLS.map(({ radius, y }, i) => {
     const ball = mesh(ballGeometries[i]!, snowMaterial, snowman, 0, y, 0)

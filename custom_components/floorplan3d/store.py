@@ -21,7 +21,8 @@ IMAGES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 PLAN_NAME = re.compile(r"plan-\d+\.(png|jpg|webp)")
 BACKUPS_KEPT = 20
 BACKUP_EVERY = timedelta(days=1)
-STAMP_FORMAT = "%Y-%m-%dT%H-%M-%S"
+BACKUP_NAME = re.compile(r"(\d{4}-\d\d-\d\d)[T_](\d\d-\d\d-\d\d)(?:_(.+))?")
+STAMP_FORMAT = "%Y-%m-%d_%H-%M-%S"
 AHEAD = (
     "Dom zapisała wersja {saved}, a zainstalowana jest starsza: {mine}. Zaktualizuj FloorPlan3D"
     " / The house was saved by version {saved}, but an older one is installed: {mine}. Update FloorPlan3D"
@@ -112,10 +113,7 @@ class HouseStore:
             if self._ahead(one):
                 raise ValueError(AHEAD.format(saved=one["app"], mine=self._version))
         self._folder.mkdir(exist_ok=True)
-        self._keep_old(house["version"])
-        last = max(self._backups(), default=None)
-        if last is None or datetime.now() - last > BACKUP_EVERY:
-            self._backup()
+        self._keep_copy(False, house["version"])
         house = {**house, "app": self._version}
         for name, value in (("house.json", house), ("creator.json", extra)):
             write_utf8_file_atomic(
@@ -125,7 +123,7 @@ class HouseStore:
         return self._stamp()
 
     async def async_backup(self) -> str:
-        await self._run(self._backup)
+        await self._run(self._keep_copy, True)
         return await self.async_stamp()
 
     async def async_add_plan(self, kind: str, data: bytes) -> str:
@@ -161,14 +159,17 @@ class HouseStore:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / name).write_bytes(data)
 
-    def _backups(self) -> dict[datetime, Path]:
-        found = {}
+    def _backups(self) -> list[tuple[datetime, str, Path]]:
+        found = []
         for path in (self._folder / "backup").glob("*"):
+            if not (match := BACKUP_NAME.fullmatch(path.name)):
+                continue
             try:
-                found[datetime.strptime(path.name, STAMP_FORMAT)] = path
+                when = datetime.strptime(f"{match[1]}_{match[2]}", STAMP_FORMAT)
             except ValueError:
                 continue
-        return found
+            found.append((when, match[3] or "", path))
+        return sorted(found)
 
     async def async_keep_old(self) -> None:
         try:
@@ -179,37 +180,42 @@ class HouseStore:
     def _ahead(self, house: dict[str, Any] | None) -> bool:
         return _numbers(str((house or {}).get("app") or "")) > _numbers(self._version)
 
-    def _keep_old(self, format_version: int = 0) -> None:
+    def _keep_old(self) -> None:
         old = _read(self._folder / "house.json")
-        if not old:
-            return
         if self._ahead(old):
             _LOGGER.error(AHEAD.format(saved=old["app"], mine=self._version))
-            return
-        app = str(old.get("app") or "")
-        if _numbers(app) >= _numbers(self._version) and old.get("version", 0) >= format_version:
-            return
-        name = re.sub(r"[^\w.-]", "", app) or f"format-{old.get('version')}"
-        data = (self._folder / "house.json").read_bytes()
-        if any(kept.read_bytes() == data for kept in self._folder.glob(f"house-{name}_*.json")):
-            return
-        name = first = f"{name}_{datetime.now():%Y-%m-%d_%H-%M-%S}"
-        again = 1
-        while (self._folder / f"house-{name}.json").exists():
-            again += 1
-            name = f"{first}-{again}"
-        for file in ("creator", "house"):
-            if (self._folder / f"{file}.json").is_file():
-                shutil.copy2(self._folder / f"{file}.json", self._folder / f"{file}-{name}.json")
+        elif old and self._outdated(old):
+            self._keep_copy(True)
 
-    def _backup(self) -> None:
-        if not (self._folder / "house.json").is_file():
+    def _outdated(self, house: dict[str, Any], format_version: int = 0) -> bool:
+        return (
+            _numbers(str(house.get("app") or "")) < _numbers(self._version)
+            or house.get("version", 0) < format_version
+        )
+
+    def _keep_copy(self, force: bool = False, format_version: int = 0) -> None:
+        if not (house := _read(self._folder / "house.json")):
             return
-        target = self._folder / "backup" / datetime.now().strftime(STAMP_FORMAT)
-        target.mkdir(parents=True, exist_ok=True)
+        made = self._backups()
+        recent = made and datetime.now() - made[-1][0] < BACKUP_EVERY
+        if not force and recent and not self._outdated(house, format_version):
+            return
+        data = (self._folder / "house.json").read_bytes()
+        copies = [path / "house.json" for _, _, path in made]
+        if any(one.is_file() and one.read_bytes() == data for one in copies):
+            return
+        version = re.sub(r"[^\w.-]", "", str(house.get("app") or ""))
+        version = version or f"format-{house.get('version')}"
+        when = datetime.now()
+        shelf = self._folder / "backup"
+        while (target := shelf / f"{when:{STAMP_FORMAT}}_{version}").exists():
+            when += timedelta(seconds=1)
+        target.mkdir(parents=True)
         for name in ("house.json", "creator.json"):
             if (self._folder / name).is_file():
                 shutil.copy2(self._folder / name, target / name)
         made = self._backups()
-        for when in sorted(made)[:-BACKUPS_KEPT]:
-            shutil.rmtree(made[when])
+        last = {one: path for _, one, path in made}.values()
+        for _, _, path in made[:-BACKUPS_KEPT]:
+            if path not in last:
+                shutil.rmtree(path)

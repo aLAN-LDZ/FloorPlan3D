@@ -7,7 +7,7 @@ import { useHeat } from "~/composables/useHeat"
 import { useRooms } from "~/composables/useRooms"
 import type { ButtonView } from "../../../card/types"
 import type { Triple } from "~/utils/house-scene/house/format"
-import { APARTMENT, BUTTON, HAS_UPPER, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, TECH_ID, YARD, type RoomKind } from "~/utils/house-scene/building/plan"
+import { APARTMENT, BUTTON, HAS_UPPER, LAND, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, TECH_ID, YARD, type RoomKind } from "~/utils/house-scene/building/plan"
 import type { Chore, Covered, HouseView, RoomDevice, SceneCamera, SceneLabel, SceneState, SceneWeather, SceneWind, Yard } from "~/utils/house-scene"
 import type { WaterNow } from "../../../card/water"
 import { litres, SEPTIC_FULL, septicTone, useDeviceDetails, watts } from "~/composables/useDeviceDetails"
@@ -385,6 +385,10 @@ const sky = computed(() => previewSky(chosen.value, time.value, info.value?.coor
 const sun = computed(() => isDaytime(sky.value.sun))
 const realWeather = computed<SceneWeather | null>(() => air.value?.weather?.scene ?? null)
 
+const WIDE_KEY = "floorplan3d.plot"
+const wideWanted = ref(false)
+try { wideWanted.value = !!LAND && localStorage.getItem(WIDE_KEY) === "whole" } catch {}
+
 const state = computed<SceneState | null>(() => info.value && ({
   view: view.value,
   room: plan.value ? null : room.value,
@@ -392,6 +396,7 @@ const state = computed<SceneState | null>(() => info.value && ({
   plan: plan.value ? room.value : null,
   planLook: look.value,
   tilt: boardTilt.value,
+  wide: wideWanted.value && view.value === "outside" && !room.value && !opened.value,
   rooms: rooms.value,
   doors: doors.value,
   drivewayGate: drivewayGate.value,
@@ -481,6 +486,12 @@ function toggleLabels() {
   labelsWanted.value = !labelsShown.value
   quiet.value = false
   try { localStorage.setItem(LABELS_KEY, labelsWanted.value ? "shown" : "hidden") } catch {}
+}
+
+function toggleWide() {
+  wideWanted.value = !wideWanted.value
+  house.value?.focus(null)
+  try { localStorage.setItem(WIDE_KEY, wideWanted.value ? "whole" : "disc") } catch {}
 }
 
 const MOTION_KEY = "floorplan3d.motion"
@@ -758,6 +769,10 @@ onBeforeUnmount(() => {
       <UButton
         v-if="!opened && !room" data-tilt icon="i-lucide-video" color="neutral" variant="ghost" class="rounded-xl"
         :aria-label="view === 'outside' ? 'Zmień kąt: zwykły, z góry, niżej' : 'Zmień kąt: zwykły, niżej, najniżej'" title="Zmień kąt" @click="boardTilt = ((boardTilt + 1) % 3) as 0 | 1 | 2"
+      />
+      <UButton
+        v-if="LAND && !opened && !room && view === 'outside'" data-plot icon="i-lucide-land-plot" :color="wideWanted ? 'primary' : 'neutral'" variant="ghost" class="rounded-xl"
+        :aria-label="wideWanted ? 'Pokaż tylko okolicę domu' : 'Pokaż całą działkę'" :title="wideWanted ? 'Okolica domu' : 'Cała działka'" :aria-pressed="wideWanted" @click="toggleWide()"
       />
       <UButton
         v-if="!opened && view === 'outside'" data-eye :icon="labelsShown ? 'i-lucide-eye' : 'i-lucide-eye-off'" color="neutral" variant="ghost" class="rounded-xl"

@@ -1,5 +1,7 @@
 import { copiesOf } from "../src/utils/house-scene/house/parts"
 import type { DeviceId, House, Rect, RoomSpec } from "../src/utils/house-scene/house/format"
+import { groundsOf } from "../src/utils/house-scene/house/grounds"
+import { plotOf, plotProblem } from "../src/utils/house-scene/house/plot"
 import { stands } from "../src/utils/house-scene/house/outline"
 import { closed, areaOf, around, axisOf, openingRect, overlap, rectOf } from "./model"
 
@@ -127,5 +129,14 @@ export function problemsOf(house: House): { key: string; name?: string }[] {
     if (level.openings.some((other) => other !== one && other.id > one.id && other.wall === one.wall && overlap(openingRect(one, wall), openingRect(other, wall)))) out.push({ key: "problem.openingsOverlap" })
   }
   if (upper && stands(upper) && !house.stairs) out.push({ key: "problem.noStairs" })
+  const bad = plotProblem(house)
+  if (bad) out.push({ key: { few: "problem.plotFew", cross: "problem.plotCross", house: "problem.plotHouse" }[bad] })
+  const { land, wx, wz } = plotOf(house)
+  if (land) {
+    const { paved, drive, exit } = groundsOf(house)
+    if (!land.frontAt(exit) || (paved && !drive.every((x) => land.frontAt(x)))) out.push({ key: "problem.plotGate" })
+    const spots = [...(house.items ?? []).filter(({ room }) => !room).map(({ at }) => at), ...Object.values(house.outside.places ?? {})]
+    if (spots.some(([x, z]) => !land.within(wx(x), wz(z)))) out.push({ key: "problem.plotThings" })
+  }
   return out
 }

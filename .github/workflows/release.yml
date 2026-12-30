@@ -3,7 +3,7 @@ name: Wydanie
 on:
   workflow_dispatch:
   push:
-    branches: [main, onboarding]
+    branches: [main]
     paths-ignore: ["**.md", "LICENSE", "tests/**"]
 
 concurrency:
@@ -18,7 +18,6 @@ jobs:
 
   release:
     needs: check
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/onboarding'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -36,10 +35,10 @@ jobs:
       - id: version
         run: echo "version=$(git tag | node tools/version.mjs $KIND)" >> "$GITHUB_OUTPUT"
         env:
-          KIND: ${{ github.ref == 'refs/heads/onboarding' && 'beta' || '' }}
+          KIND: ${{ github.ref != 'refs/heads/main' && 'beta' || '' }}
       - run: python3 -m zipfile -c floorplan3d.zip custom_components/floorplan3d/*
       - run: gh release create "$VERSION" floorplan3d.zip --target "$GITHUB_SHA" --title "FloorPlan3D $VERSION" --generate-notes $FLAGS
         env:
-          FLAGS: ${{ github.ref == 'refs/heads/onboarding' && '--prerelease --latest=false' || '' }}
+          FLAGS: ${{ github.ref != 'refs/heads/main' && '--prerelease --latest=false' || '' }}
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}

@@ -14,7 +14,8 @@ const angleOf = (x: number) => Math.asin(x / GATE_RADIUS)
 
 
 export type Wicket = ReturnType<typeof createWicket>
-export function createWicket({ world, shared, options }: Stage, parts: { walkers: () => readonly THREE.Object3D[] }) {
+export function createWicket({ spread, shared, options }: Stage, parts: { walkers: () => readonly THREE.Object3D[] }) {
+  const world = spread.frontGroup((Math.min(WICKET[0], GROUNDS.panel[0]) + Math.max(WICKET[1], GROUNDS.panel[1])) / 2)
   const black = mat(0x0b0c0e, { metalness: 0.45, roughness: 0.45 })
   function panel(parent: THREE.Object3D, x0: number, x1: number, low: number) {
     const [from, to] = [angleOf(x0), angleOf(x1)]
@@ -52,9 +53,10 @@ export function createWicket({ world, shared, options }: Stage, parts: { walkers
   fuse(leaf)
 
   const at = { open: 0, fresh: true, moving: false }
-  const spot = [GROUNDS.exit, gateZ(GROUNDS.exit)] as const
+  const spot = { x: GROUNDS.exit, z: gateZ(GROUNDS.exit) }
+  spread.onMove((value) => { spot.z = value ? spread.rimZ(spot.x) : gateZ(spot.x) })
   function moveWicket(dt: number, expected = false, leap = false) {
-    const passing = expected || parts.walkers().some(({ visible, position }) => visible && Math.abs(position.x - spot[0]) < 0.7 && Math.abs(position.z - spot[1]) < NEAR)
+    const passing = expected || parts.walkers().some(({ visible, position }) => visible && Math.abs(position.x - spot.x) < 0.7 && Math.abs(position.z - spot.z) < NEAR)
     const goal = passing || shared.state.wicketOpen ? 1 : 0
     const step = leap || options.reducedMotion || (at.fresh && !passing) ? 1 : dt / SECONDS
     at.fresh = false

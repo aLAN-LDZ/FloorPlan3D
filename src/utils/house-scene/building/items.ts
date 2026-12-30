@@ -2,7 +2,7 @@ import * as THREE from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
 import items from "#library"
 import { toneOf, type Item, type LookSpec, type PartSpec, type Triple } from "../house/item"
-import { mat, mesh } from "../stage"
+import { mat, mesh, type Stage } from "../stage"
 import type { createFinishes } from "./finishes"
 import type { Surface } from "./interior"
 import { CM, CUT, ITEM, ITEMS, KITCHEN_ITEMS, roomOf, wx, wy, wz, yardAt, type Level, type Rect } from "./plan"
@@ -58,7 +58,7 @@ function solidOf(groups: THREE.Group[], item: Item) {
   return { shape: mergeGeometries(all) ?? new THREE.BufferGeometry(), boxes }
 }
 
-export function placeItems({ parent, trifles, yard, surface: indoors, finishes }: { yard: THREE.Object3D; parent: THREE.Object3D; trifles: THREE.Object3D; surface: Surface; finishes: ReturnType<typeof createFinishes> }) {
+export function placeItems({ parent, trifles, yard, patchAt, surface: indoors, finishes }: { patchAt: Stage["spread"]["patchAt"]; yard: THREE.Object3D; parent: THREE.Object3D; trifles: THREE.Object3D; surface: Surface; finishes: ReturnType<typeof createFinishes> }) {
   const materials = new Map<string, THREE.Material>()
   const materialOf = (look: LookSpec, whole: boolean, outside: boolean) => {
     const surface: Surface = outside ? mat : indoors
@@ -103,8 +103,9 @@ export function placeItems({ parent, trifles, yard, surface: indoors, finishes }
       return group
     }
     const [whole, small] = [place(), place()]
-    ;(room ? parent : yard).add(whole)
-    ;(room ? trifles : yard).add(small)
+    const outdoors = room ? yard : patchAt(wx(x), wz(z), yard)
+    ;(room ? parent : outdoors).add(whole)
+    ;(room ? trifles : outdoors).add(small)
     whole.updateMatrix()
     for (const part of item.parts) {
       if (part.shape === "mirror" || part.shape === "fire" || part.shape === "screen") {

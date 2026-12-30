@@ -17,6 +17,8 @@ const numbers = (value, count) => Array.isArray(value) && value.length === count
 const { itemProblems } = await load("src/utils/house-scene/house/item-check.ts")
 const { BUTTON_DOMAINS, ITEM_DOMAINS } = await load("src/utils/house-scene/house/item.ts")
 const { peopleProblems } = await load("src/utils/house-scene/house/people.ts")
+const { plotProblem } = await load("src/utils/house-scene/house/plot.ts")
+const PLOT_PROBLEMS = { few: "za mała albo ma mniej niż trzy narożniki", cross: "jej boki się przecinają", house: "dom wystaje poza nią" }
 const items = new Map()
 for (const shelf of ["library", "my-house/library"]) {
   const dir = join(root, shelf)
@@ -41,6 +43,15 @@ for (const path of houses) {
   const ids = new Set()
   const once = (id) => { if (ids.has(id)) bad(`nazwa „${id}” powtarza się`); ids.add(id) }
   if (!house.levels?.some((one) => one.id === "ground")) bad("brakuje parteru (ground)")
+  const plot = house.outside?.plot
+  if (plot) {
+    if (!Array.isArray(plot.ring) || !plot.ring.every((one) => numbers(one, 2))) bad("działka: narożniki to pary liczb")
+    else {
+      const wrong = plotProblem(house)
+      if (wrong) bad(`działka: ${PLOT_PROBLEMS[wrong]}`)
+    }
+    if (plot.fence && !["panels", "wood", "hedge"].includes(plot.fence)) bad(`działka: nieznane ogrodzenie „${plot.fence}”`)
+  }
   for (const { id: level, walls, openings, rooms: all } of house.levels ?? []) {
     const byId = new Map(walls.map((one) => [one.id, one]))
     for (const { id, from, to, thick } of walls) {

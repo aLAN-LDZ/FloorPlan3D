@@ -15,15 +15,15 @@ import { OUTDOOR, plotOf } from "../src/utils/house-scene/house/plot"
 import { adopt, type OldSettings } from "../src/utils/house-scene/house/adopt"
 
 export interface Underlay { file: string; x: number; z: number; width: number; height: number; turn: number; opacity: number }
-export interface Extra { auto: boolean; plans: Partial<Record<LevelId, Underlay>>; kept?: Kept[]; items?: Record<string, Item> }
+export interface Extra { auto: boolean; plans: Partial<Record<LevelId | "plot", Underlay>>; kept?: Kept[]; items?: Record<string, Item> }
 export type Claude = { kind: "furnish" | "item" } | { kind: "own"; id: string } | null
-export type Tool = "select" | "build" | "opening" | "room" | "split" | "stairs" | "road" | "roof" | "kitchen" | "item" | "light" | "device" | "people" | "plan" | "house" | "setup"
+export type Tool = "select" | "build" | "opening" | "room" | "split" | "stairs" | "road" | "plot" | "roof" | "kitchen" | "item" | "light" | "device" | "people" | "plan" | "house" | "setup"
 export type Build = "wall" | PartSpec["kind"]
-export type Selected = { type: "panels" | "kitchen" | "part" | "roof" | "road" | "wall" | "opening" | "room" | "item" | "button" | "thing"; id: string } | { type: "stairs" } | null
+export type Selected = { type: "panels" | "kitchen" | "part" | "roof" | "road" | "corner" | "wall" | "opening" | "room" | "item" | "button" | "thing"; id: string } | { type: "stairs" } | null
 
 export const COLORS = ["#2b2f35", "#5b6068", "#8c9096", "#4a3428", "#8f3f2c", "#b5653a", "#3d5243", "#c9c4b8"]
 export const doc = reactive({ house: null as House | null, extra: { auto: true, plans: {} } as Extra })
-export const ui = reactive({ level: "ground" as LevelId, tool: "select" as Tool, kind: "window" as OpeningSpec["kind"], selected: null as Selected, scaling: false, notice: "", dragging: "", device: "" as DeviceKind | "", split: "x" as "x" | "z", claude: null as Claude, person: "", facing: "", kitchen: { kind: "counter" as KitchenSpec["kind"], look: undefined as KitchenSpec["look"], top: undefined as KitchenSpec["top"] }, roof: { panels: false, slopes: 2 as RoofArea["slopes"], color: COLORS[0]! }, build: { part: "wall" as Build, thick: { wall: 44, girder: 44, beam: 10, post: 10 } }, road: "driveway" as "driveway" | "path" })
+export const ui = reactive({ level: "ground" as LevelId, tool: "select" as Tool, kind: "window" as OpeningSpec["kind"], selected: null as Selected, scaling: false, laying: false, notice: "", dragging: "", device: "" as DeviceKind | "", split: "x" as "x" | "z", claude: null as Claude, person: "", facing: "", kitchen: { kind: "counter" as KitchenSpec["kind"], look: undefined as KitchenSpec["look"], top: undefined as KitchenSpec["top"] }, roof: { panels: false, slopes: 2 as RoofArea["slopes"], color: COLORS[0]! }, build: { part: "wall" as Build, thick: { wall: 44, girder: 44, beam: 10, post: 10 } }, road: "driveway" as "driveway" | "path" })
 export const library = shallowRef<Record<string, Item>>({})
 export const examples = shallowRef<Record<string, House>>({})
 export const fresh = new Set<string>()
@@ -34,6 +34,8 @@ export const apartment = computed(() => doc.house?.kind === "apartment")
 export const devices = computed(() => (doc.house ? devicesOf(doc.house, doc.extra.auto, doc.extra.kept).filter((id) => !apartment.value || !OUTDOOR.includes(id)) : []))
 export const roadAt = (id: string) => (id === "driveway" ? doc.house?.outside.driveway : doc.house?.outside.path?.[Number(id)]) as Rect | undefined
 export const level = computed(() => doc.house?.levels.find(({ id }) => id === ui.level) as LevelSpec | undefined)
+export const planKey = computed(() => (ui.tool === "plot" ? "plot" : ui.level))
+export const plan = computed(() => doc.extra.plans[planKey.value])
 export const pick = computed(() => {
   const [at, now] = [ui.selected, level.value]
   if (!at || !now || !doc.house) return null

@@ -16,6 +16,7 @@ export type FloorKind = "oak" | "chevron" | "tile" | "slab" | "concrete"
 /** Przeznaczenie pokoju: wybiera ikonę, zwykłą lampę i to, co karta w nim pokazuje. */
 export type RoomKind = "hall" | "stairs" | "living" | "dining" | "kitchen" | "pantry" | "bathroom" | "bedroom" | "kid" | "office" | "wardrobe" | "utility" | "garage"
 
+export type FenceKind = "panels" | "wood" | "hedge"
 /** Ściana wzdłuż osi, podana linią przez środek. Na końcach sama wydłuża się o pół grubości, więc narożniki się domykają. */
 export interface WallSpec { id: string; from: Point; to: Point; thick: number; outside?: Skin }
 
@@ -385,6 +386,8 @@ export interface House {
   /** Choinka na święta. */
   tree?: { room: string; at: Point }
   outside: {
+    /** Własny kształt działki: narożniki po kolei, w dowolnym kierunku. Dom musi się w nim zmieścić, a ulica jest na dole. Bez wpisu karta pokazuje samo koło wokół domu. */
+    plot?: { ring: Point[]; /** Ogrodzenie wzdłuż granicy, z przerwą na bramę i furtkę. */ fence?: FenceKind }
     /** Taras i podest przy wejściu. */
     patio: Rect[]
     step?: Rect

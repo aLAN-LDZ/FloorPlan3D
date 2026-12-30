@@ -1,4 +1,5 @@
 import * as THREE from "three"
+import { LAND } from "../building/plan"
 import { ISLAND_RADIUS, ISLAND_Z } from "../constants"
 import { box, mat, mesh, type Stage } from "../stage"
 import type { Leaves } from "../world/leaves"
@@ -19,6 +20,7 @@ export const SWEEPS: [Spot, Spot][] = [
 const awayFromPile = (x: number, z: number) => Math.hypot(x - LEAF_PILE[0], z - LEAF_PILE[1])
 
 const LANE_LEAVES = 65
+const FAR_LEAVES = LAND ? Math.min(Math.round(LAND.area * 2.5), 1600) : 0
 
 const SWEEP_STARTS = [3, 6, 9, 12]
 
@@ -29,7 +31,7 @@ export function createRaking(
     yard: YardMemory; season: SeasonLook; leaves: Leaves; person: Person; snowClearing: SnowClearing
   },
 ) {
-  const { world } = stage
+  const { world, spread } = stage
   const { lasts } = parts.yard
   const { season } = parts.season
   const { scatterLeaves, leafDummy } = parts.leaves
@@ -45,7 +47,7 @@ export function createRaking(
 
   const rakeAt = lanes.map((): number => (heap.raked ? PILE_EDGE : 9))
 
-  const lyingLeaves = season === "autumn" ? scatterLeaves(700 + LANE_LEAVES * lanes.length) : null
+  const lyingLeaves = season === "autumn" ? scatterLeaves(700 + LANE_LEAVES * lanes.length + FAR_LEAVES) : null
   const leafSpots = Array.from({ length: lyingLeaves?.count ?? 0 }, (_, i) => {
     let x: number
     let z: number
@@ -53,6 +55,10 @@ export function createRaking(
       const angle = Math.random() * Math.PI * 2
       const radius = Math.sqrt(Math.random()) * (ISLAND_RADIUS - 0.2)
       ;[x, z] = [Math.cos(angle) * radius, ISLAND_Z + Math.sin(angle) * radius]
+    } else if (LAND && i >= 700 + LANE_LEAVES * lanes.length) {
+      const { centre: [cx, cz], radius: far } = LAND
+      const [angle, away] = [Math.random() * Math.PI * 2, Math.sqrt(Math.random()) * far]
+      ;[x, z] = [cx + Math.cos(angle) * away, cz + Math.sin(angle) * away]
     } else {
       const one = lanes[i % lanes.length]!
       const [along, across] = [0.1 + Math.random() * (one.far - 0.1), (Math.random() - 0.5) * 0.8]
@@ -66,6 +72,7 @@ export function createRaking(
     const one = lanes[lane]
     const [turn, climb] = [Math.random() * Math.PI * 2, Math.random()]
     return {
+      span: LAND && i >= 700 + LANE_LEAVES * lanes.length && LAND.inDisc(x, z) ? [2, -1] as const : spread.spanOf(x, z),
       x, z, y: 0.13 + Math.random() * 0.04, lane,
       along: one ? dx * one.x + dz * one.z : 0, across: one ? dz * one.x - dx * one.z : 0,
       tilt: [(Math.random() - 0.5) * 0.7, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.7] as const,
@@ -109,7 +116,7 @@ export function createRaking(
       }
       leafDummy.position.set(x, y, z)
       leafDummy.rotation.set(leaf.tilt[0] + spin, leaf.tilt[1] + spin * 0.6, leaf.tilt[2])
-      leafDummy.scale.setScalar(leaf.size)
+      leafDummy.scale.setScalar(leaf.size * spread.share(leaf.span))
       leafDummy.updateMatrix()
       lyingLeaves.setMatrixAt(i, leafDummy.matrix)
     })
@@ -119,6 +126,7 @@ export function createRaking(
   }
   if (lyingLeaves) lyingLeaves.receiveShadow = true
   layLeaves()
+  spread.onMove(() => { heap.moved = true })
 
   const rake = new THREE.Group()
   rake.visible = false
