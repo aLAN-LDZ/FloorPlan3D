@@ -3,6 +3,7 @@ import { reloadOnce } from "./fresh"
 import { cameraEntities, cameraEntity, listCameras } from "./cameras"
 import { createPlayer } from "./player"
 import { createData, ENTITY_KEYS, SKY_KEYS } from "./data"
+import { outdoorId } from "./snow"
 import { APARTMENT_DEMO, DEMO_CONFIG, demoHass } from "./demo"
 import { createRing, createWicket, doorbellEntities, RING_DOMAINS, WICKET_CONTROL_DOMAINS, WICKET_DOMAINS } from "./doorbell"
 import { createHousehold, householdEntities } from "./household"
@@ -95,9 +96,9 @@ class FloorPlan3dCard extends HTMLElement {
       this.#seenCalendar = calendar
       this.#frame.houseHost?.calendarChanged?.()
     }
-    const states = ENTITY_KEYS.map((key) => hass.states[this.#config[key] ?? ""])
+    const states = [...ENTITY_KEYS.map((key) => this.#config[key]), outdoorId(this.#config)].map((id) => hass.states[id ?? ""])
     if (states.every((one, i) => one === this.#seen[i])) return
-    states.forEach((one, i) => { if (one !== this.#seen[i]) this.#news[(SKY_KEYS as readonly string[]).includes(ENTITY_KEYS[i]!) ? "sky" : "house"] = true })
+    states.forEach((one, i) => { if (one !== this.#seen[i]) this.#news[(SKY_KEYS as readonly string[]).includes(ENTITY_KEYS[i] ?? "weather") ? "sky" : "house"] = true })
     this.#seen = states
     this.#tell()
   }

@@ -1,10 +1,11 @@
-import type { GarageSpec, GateSpec, PavingSpec, Point } from "../src/utils/house-scene/house/format"
+import type { GarageSpec, GateSpec, House, PavingSpec, Point } from "../src/utils/house-scene/house/format"
 import { cornersOf, doorWide, fromGarage } from "../src/utils/house-scene/house/garages"
+import { groundsOf } from "../src/utils/house-scene/house/grounds"
 import { crosses } from "../src/utils/house-scene/house/land"
 import { CM, plotOf } from "../src/utils/house-scene/house/plot"
 import { freeItemId } from "../src/utils/house-scene/house/upgrade"
 import { t } from "./i18n"
-import { commit, commitRoads, doc, fence, gatesNow, ownGates, ui } from "./store"
+import { commit, commitRoads, doc, fence, gatesNow, ownGates, result, ui } from "./store"
 
 export const MOVERS = ["cover", "switch", "input_boolean"]
 const WALL = 0.24
@@ -14,7 +15,7 @@ export function frontOf(x: number) {
   if (land) { const front = land.frontAt(at); return front ? toPlan(at, front.z - WALL)[1] : null }
   return Math.abs(at) < size.radius - 1 ? toPlan(at, size.middle + Math.sqrt((size.radius - WALL) ** 2 - at ** 2))[1] : null
 }
-export function gateLine({ at, width }: GateSpec): [Point, Point] | null {
+function lineOf(at: number, width: number): [Point, Point] | null {
   const [from, to] = [at - width / 2, at + width / 2]
   const { land, wx, toPlan } = plotOf(doc.house!)
   if (!land) {
@@ -27,6 +28,40 @@ export function gateLine({ at, width }: GateSpec): [Point, Point] | null {
   if (!land.frontAt(low) || !land.frontAt(high)) return null
   const end = (x: number): Point => toPlan(x, front.z - Math.tan(front.angle) * (x - wx(at)))
   return [end(low), end(high)]
+}
+export const gateLine = ({ at, width }: GateSpec) => lineOf(at, width)
+const wicketAt = (house: House) => { const { toPlan } = plotOf(house); const [from, to] = groundsOf(house).wicket.map((x) => toPlan(x, 0)[0]) as [number, number]; return { at: (from + to) / 2, width: to - from } }
+export function wicketLine() {
+  const { at, width } = wicketAt(result())
+  return lineOf(at, width)
+}
+export function placeWicket(x: number) {
+  const { outside } = doc.house!
+  const old = outside.wicket
+  outside.wicket = Math.round(x)
+  const { at, width } = wicketAt(result())
+  if (lineOf(x, width) && lineOf(at, width)) outside.wicket = Math.round(at)
+  else {
+    if (old === undefined) delete outside.wicket
+    else outside.wicket = old
+    ui.notice = t("yard.wicketHere")
+  }
+}
+export function resetWicket() {
+  const before = fence()
+  delete doc.house!.outside.wicket
+  commitRoads(before)
+}
+export function drawOwn(kind: "driveway" | "path") {
+  const { outside } = doc.house!
+  outside.drawn = [...new Set([...outside.drawn ?? [], kind])]
+}
+export function dropUsual(kind: "driveway" | "path") {
+  const before = fence()
+  if (kind === "driveway") delete doc.house!.outside.driveway
+  drawOwn(kind)
+  ui.selected = null
+  commitRoads(before)
 }
 export function gateAt(x: number, width: number) {
   const line = gateLine({ id: "", at: x, width })
@@ -49,7 +84,8 @@ export function dropCovered() {
   const { driveway } = outside
   if (!driveway) return
   delete outside.driveway
-  if (!plotOf(doc.house!).replaced) outside.driveway = driveway
+  if (plotOf(doc.house!).replaced) drawOwn("driveway")
+  else outside.driveway = driveway
 }
 export function addPaving(ring: Point[]) {
   if (crosses(ring)) return void (ui.notice = t("yard.cross"))

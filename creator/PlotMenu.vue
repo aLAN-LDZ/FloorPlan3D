@@ -5,9 +5,11 @@ import { areaOf } from "../src/utils/house-scene/house/land"
 import { t } from "./i18n"
 import PlanPicture from "./PlanPicture.vue"
 import { around, rectOf } from "./model"
-import { commit, doc, ui, type Yard } from "./store"
+import { groundsOf } from "../src/utils/house-scene/house/grounds"
+import { commit, doc, result, ui, type Yard } from "./store"
+import { dropUsual, resetWicket } from "./yard"
 
-const YARD: { id: Yard; icon: string }[] = [{ id: "plot", icon: "i-lucide-land-plot" }, { id: "paving", icon: "i-lucide-grid-2x2" }, { id: "gate", icon: "i-lucide-fence" }, { id: "path", icon: "i-lucide-footprints" }, { id: "garage", icon: "i-lucide-warehouse" }]
+const YARD: { id: Yard; icon: string }[] = [{ id: "plot", icon: "i-lucide-land-plot" }, { id: "paving", icon: "i-lucide-grid-2x2" }, { id: "gate", icon: "i-lucide-fence" }, { id: "path", icon: "i-lucide-footprints" }, { id: "wicket", icon: "i-lucide-door-open" }, { id: "garage", icon: "i-lucide-warehouse" }]
 function open(id: Yard) {
   ui.yard = id
   ui.selected = null
@@ -35,6 +37,11 @@ function rectangle() {
   commit()
   void nextTick(() => emit("fit"))
 }
+const usual = computed(() => {
+  if (!hasWalls.value) return null
+  if (ui.yard === "paving") return groundsOf(result()).paved ? "driveway" : null
+  return ui.yard === "path" && groundsOf(result()).trail ? "path" : null
+})
 function drop() {
   delete doc.house!.outside.plot
   ui.selected = null
@@ -49,7 +56,9 @@ function drop() {
       <button type="button" class="tool" data-plants @click="shuffle"><UIcon name="i-lucide-trees" class="size-5" />{{ t("yard.plants") }}</button>
     </div>
     <p v-if="ui.yard !== 'plot'" class="small border-t border-white/10 pt-3">{{ t(`yard.${ui.yard}Hint`) }}</p>
-    <template v-else-if="plot">
+    <UButton v-if="usual" block color="error" variant="soft" icon="i-lucide-trash-2" :label="t(`yard.drop_${usual}`)" :data-drop-usual="usual" @click="dropUsual(usual)" />
+    <UButton v-if="ui.yard === 'wicket' && doc.house!.outside.wicket !== undefined" block color="neutral" variant="soft" icon="i-lucide-rotate-ccw" :label="t('yard.wicketAuto')" data-wicket-auto @click="resetWicket" />
+    <template v-if="ui.yard === 'plot' && plot">
       <h2>{{ t("yard.plot") }}: {{ metres.toLocaleString() }} m²</h2>
       <div class="grid gap-1" role="group" :aria-label="t('plot.fence')">
         <span class="text-xs text-gray-400">{{ t("plot.fence") }}</span>
@@ -58,7 +67,7 @@ function drop() {
       <p class="small">{{ t("plot.edit") }}</p>
       <UButton block color="error" variant="soft" icon="i-lucide-trash-2" :label="t('plot.remove')" data-plot-remove @click="drop" />
     </template>
-    <template v-else>
+    <template v-else-if="ui.yard === 'plot'">
       <h2>{{ t("yard.plot") }}</h2>
       <p class="small">{{ t("plot.how") }}</p>
       <UButton v-if="hasWalls" block color="neutral" variant="soft" icon="i-lucide-square" :label="t('plot.rectangle')" data-plot-rectangle @click="rectangle" />

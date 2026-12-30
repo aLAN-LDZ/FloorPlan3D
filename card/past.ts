@@ -1,6 +1,7 @@
 import type { SceneWeather, SceneWind } from "../src/utils/house-scene/types"
 import { cameraEntities } from "./cameras"
 import { createData, ENTITY_KEYS } from "./data"
+import { outdoorId } from "./snow"
 import { createWicket, doorbellEntities } from "./doorbell"
 import { createHousehold, householdEntities, nameOf } from "./household"
 import { createRooms, doorEntities, gateEntities, presenceEntities, roomEntities } from "./rooms"
@@ -91,7 +92,7 @@ export function createPast(hass: () => Hass, config: CardConfig) {
     const from = to - SPAN_MS
     const cameras = new Set(cameraEntities(config))
     const ids = [...new Set([
-      ...ENTITY_KEYS.map((key) => config[key]), ...roomEntities(config), ...doorEntities(config), ...presenceEntities(config), ...gateEntities(config),
+      ...ENTITY_KEYS.map((key) => config[key]), outdoorId(config), ...roomEntities(config), ...doorEntities(config), ...presenceEntities(config), ...gateEntities(config),
       ...householdEntities(hass(), config), ...doorbellEntities(config), config.doorbell_ring,
     ])].filter((id): id is string => !!id && !cameras.has(id))
     const load = (entity_ids: string[], plain: boolean) => (entity_ids.length ? hass().callWS<Record<string, Row[]>>({

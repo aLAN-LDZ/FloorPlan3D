@@ -42,7 +42,7 @@ export function complete(source: House, moved: Kept[] = []): House {
   }
   const [cx, wide] = [(box[0] + box[1]) / 2, box[1] - box[0]]
   const garage = spot("garage")
-  if (!house.outside.driveway && garage?.axis === "x" && !frontOfGarage(house)) {
+  if (!house.outside.driveway && !house.outside.drawn?.includes("driveway") && garage?.axis === "x" && !frontOfGarage(house)) {
     const [x0, x1, , z] = garage.rect
     const more = Math.max(380 - (x1 - x0), 70)
     const toRight = doorX < x0
@@ -139,8 +139,8 @@ export function problemsOf(house: House): { key: string; name?: string }[] {
   if (bad) out.push({ key: { few: "problem.plotFew", cross: "problem.plotCross", house: "problem.plotHouse" }[bad] })
   const { land, wx, wz } = plotOf(house)
   if (land) {
-    const { gates, exit } = groundsOf(house)
-    if (!land.frontAt(exit) || gates.some(({ from, to }) => !land.frontAt(from) || !land.frontAt(to))) out.push({ key: "problem.plotGate" })
+    const { gates, farExit } = groundsOf(house)
+    if (!land.frontAt(farExit) || gates.some(({ from, to }) => !land.frontAt(from) || !land.frontAt(to))) out.push({ key: "problem.plotGate" })
     const spots = [...(house.items ?? []).filter(({ room }) => !room).map(({ at }) => at), ...Object.values(house.outside.places ?? {}), ...(house.outside.garages ?? []).flatMap(cornersOf)]
     if (spots.some(([x, z]) => !land.within(wx(x), wz(z)))) out.push({ key: "problem.plotThings" })
   }

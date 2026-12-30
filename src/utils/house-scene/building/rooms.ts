@@ -290,8 +290,9 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
     if (!does && !gate) return null
     const [near, far] = [Math.abs(z - discEdge(x)), Math.abs(z - landEdge(x))]
     if (Math.min(near, far) > 1.2) return null
-    const beside = gate && x > gate.from - 1.5 && x < gate.to + 1.5
-    return { rim: far < near ? landEdge : discEdge, aside: beside ? gate.disc.at - (gate.from + gate.to) / 2 : 0 }
+    const { wicket, exit, farExit } = GROUNDS
+    const [from, to, aside] = gate ? [gate.from, gate.to, gate.disc.at - (gate.from + gate.to) / 2] : [...wicket, exit - farExit] as const
+    return { rim: far < near ? landEdge : discEdge, aside: x > from - 1.5 && x < to + 1.5 ? aside : 0 }
   }
   const buttons = new Map(BUTTONS.map(({ id, room: inside, level, view, lamp, does, at: [x, h, z] }) => {
     const room = roomOf(inside)

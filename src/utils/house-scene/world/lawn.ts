@@ -1,7 +1,7 @@
 import * as THREE from "three"
 import { LIBRARY } from "../building/items"
 import { CM, ENTRY_STEP, FOOTPRINT, GROUNDS, H, ITEMS, LAND, PATIO, PATIO_TOP, PLAIN_PATIO, placed, TERRACES, wx, wy, wz } from "../building/plan"
-import { BUSHES, CAR_SIZE, CAR_TURN, CAR_X, CAR_Z, DRIVE_START, DRIVEWAY, edgeZ, gateZ, HOUSE_X, ISLAND_RADIUS, ISLAND_Z, SEDAN_TURN, SEDAN_X, SEDAN_Z, STATION, TREES, WICKET, WIDER } from "../constants"
+import { BUSHES, CAR_SIZE, CAR_TURN, CAR_X, CAR_Z, DRIVE_START, DRIVEWAY, edgeZ, gateZ, HOUSE_X, ISLAND_RADIUS, ISLAND_Z, SEDAN_TURN, SEDAN_X, SEDAN_Z, TREES, WICKET, WIDER } from "../constants"
 import { clearOf } from "../house/paving"
 import { SEPTIC } from "../devices/septic"
 import type { YardMemory } from "../resident/yard"
@@ -15,7 +15,7 @@ import type { SeasonLook } from "./season"
 
 const PAVED = [
   ...[...FOOTPRINT, ...PATIO, ...(ENTRY_STEP ? [ENTRY_STEP] : [])].map(([x0, x1, z0, z1]) => [wx(x0!), wx(x1!), wz(z0!), wz(z1!)] as const),
-  ...(GROUNDS.last ? [...GROUNDS.path, [GROUNDS.last[0], GROUNDS.last[1], GROUNDS.last[2], 999] as const] : [[HOUSE_X - 0.53, HOUSE_X + 0.53, 2.5, 999] as const]),
+  ...(GROUNDS.last ? [...GROUNDS.path, [GROUNDS.last[0], GROUNDS.last[1], GROUNDS.last[2], 999] as const] : GROUNDS.trail ? [[HOUSE_X - 0.53, HOUSE_X + 0.53, 2.5, 999] as const] : []),
   ...(!GROUNDS.paved ? [] : [GROUNDS.own.drive ? [DRIVEWAY[0] - 0.02, DRIVEWAY[1] + 0.02, DRIVE_START, 999] as const : [-4.6, -1.62, 0, 999] as const]),
 ]
 const LAWN_OBSTACLES: readonly Obstacle[] = [
@@ -24,10 +24,12 @@ const LAWN_OBSTACLES: readonly Obstacle[] = [
   ...ITEMS.filter(({ room }) => !room).map(({ item, at: [x, z] }): Obstacle => [wx(x), wz(z), (Math.max(...(LIBRARY[item]?.size.slice(0, 2) ?? [60])) / 2) * CM]),
   [5.25 + WIDER, -0.05, 0.75], ...GROUNDS.lamps.filter(([x]) => GROUNDS.last || x > HOUSE_X).map(([x, z]): Obstacle => [x, z, 0.1]),
   ...(GROUNDS.own.drive ? [...(placed("suv") ? [[CAR_X, CAR_Z, CAR_TURN]] : []), ...(placed("sedan") ? [[SEDAN_X, SEDAN_Z, SEDAN_TURN]] : [])].flatMap(([x, z, turn]) => [-1, 0, 1].map((k): Obstacle => [x! + (Math.sin(turn!) * k * CAR_SIZE[1]) / 3, z! + (Math.cos(turn!) * k * CAR_SIZE[1]) / 3, 0.55])) : []),
-  ...(placed("station") ? [[...STATION, 0.38] as const] : []), ...(placed("septic") ? [[SEPTIC.x, SEPTIC.z, SEPTIC.radius + 0.05] as const] : []), ...[...GROUNDS.gates.flatMap(({ disc: { from, to } }) => [from, to]).filter((x) => Math.abs(x) < ISLAND_RADIUS - 0.5), ...WICKET].map((x): Obstacle => [x, gateZ(x), 0.08]),
+  ...(placed("station") ? [[...GROUNDS.outposts.station.disc, 0.38] as const] : []), ...(placed("septic") ? [[...GROUNDS.outposts.septic.disc, SEPTIC.radius + 0.05] as const] : []), ...[...GROUNDS.gates.flatMap(({ disc: { from, to } }) => [from, to]).filter((x) => Math.abs(x) < ISLAND_RADIUS - 0.5), ...WICKET].map((x): Obstacle => [x, gateZ(x), 0.08]),
 ]
 
-const inSeptic = (x: number, z: number) => placed("septic") && Math.hypot(x - SEPTIC.x, z - SEPTIC.z) < SEPTIC.radius
+const { disc: NEAR, land: FAR } = GROUNDS.outposts.septic
+const inSeptic = ([a, b]: readonly [number, number], x: number, z: number) => placed("septic") && Math.hypot(x - a, z - b) < SEPTIC.radius
+const vacated = (x: number, z: number) => !!LAND && NEAR !== FAR && inSeptic(NEAR, x, z)
 
 const DRY = 0xb8bcc2
 
@@ -114,8 +116,8 @@ export function createLawn(stage: Stage, parts: { yard: YardMemory; season: Seas
       if (one === GROUNDS.last) lay(one[0], one[1], one[2], 0.07, slabStone, -0.005)
       else mesh(box(one[1] - one[0], 0.07, one[3] - one[2]), slabStone, spread.patchAt((one[0] + one[1]) / 2, (one[2] + one[3]) / 2), (one[0] + one[1]) / 2, 0.03 - 0.002 * GROUNDS.path.indexOf(one), (one[2] + one[3]) / 2)
     }
-  } else for (let i = 0; i < SLABS; i++) mesh(box(1, 0.07, 0.44), slabStone, spread.patchAt(HOUSE_X, 3.4 + i * 0.56), HOUSE_X, 0.03, 3.08 + i * 0.56)
-  if (!GROUNDS.last) lay(HOUSE_X - 0.5, HOUSE_X + 0.5, 2.86 + SLABS * 0.56, 0.07, slabStone, -0.005)
+  } else if (GROUNDS.trail) for (let i = 0; i < SLABS; i++) mesh(box(1, 0.07, 0.44), slabStone, spread.patchAt(HOUSE_X, 3.4 + i * 0.56), HOUSE_X, 0.03, 3.08 + i * 0.56)
+  if (GROUNDS.trail) lay(HOUSE_X - 0.5, HOUSE_X + 0.5, 2.86 + SLABS * 0.56, 0.07, slabStone, -0.005)
 
   const driveStone = mat(snowy ? DRY : look.paving, { bumpMap: plasterBump, bumpScale: 1.5 })
   if (GROUNDS.paved) lay(...DRIVEWAY, DRIVE_START, 0.06, driveStone, -0.01)
@@ -194,13 +196,13 @@ export function createLawn(stage: Stage, parts: { yard: YardMemory; season: Seas
       dummy.scale.set((0.8 + Math.random() * 0.5) * wide, height, height)
       dummy.updateMatrix()
       return {
-        span: spread.spanOf(x, z),
+        span: vacated(x, z) ? [0.05, 2] : spread.spanOf(x, z),
         matrix: dummy.matrix.clone(),
         color: new THREE.Color().setHSL(look.grass[0] + patch * 0.012 + Math.random() * 0.035, look.grass[1] + Math.random() * 0.1, look.grass[2] + patch * 0.018 + Math.random() * 0.06),
         mow: mowMap ? [Math.min(mowMap.whenAt(x, z), 1e6), mowMap.wayAt(x, z)] : [0, 0],
       }
     }
-    const bare = (x: number, z: number) => PAVED.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1) || inSeptic(x, z) || !clearOf(GROUNDS.surfaces, x, z, 0) || !clearOf(GROUNDS.garages, x, z, 0)
+    const bare = (x: number, z: number) => PAVED.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1) || inSeptic(FAR, x, z) || (!LAND && inSeptic(NEAR, x, z)) || !clearOf(GROUNDS.surfaces, x, z, 0) || !clearOf(GROUNDS.garages, x, z, 0)
     for (let i = 0; i < count;) {
       const angle = Math.random() * Math.PI * 2
       const radius = Math.sqrt(Math.random()) * (ISLAND_RADIUS - 0.04)
@@ -273,7 +275,7 @@ export function createLawn(stage: Stage, parts: { yard: YardMemory; season: Seas
         const x = (outer ? outer.centre[0] : 0) + Math.cos(angle) * radius
         const z = (outer ? outer.centre[1] : ISLAND_Z) + Math.sin(angle) * radius
         const span = outer && (outer.inDisc(x, z) || !outer.within(x, z, 0.3)) ? [2, -1] : spread.spanOf(x, z)
-        if (PAVED.some(([x0, x1, z0, z1]) => x > x0 - 0.05 && x < x1 + 0.05 && z > z0 - 0.05 && z < z1 + 0.05) || inSeptic(x, z) || !clearOf(GROUNDS.surfaces, x, z, 0.05) || !clearOf(GROUNDS.garages, x, z, 0.05)) continue
+        if (PAVED.some(([x0, x1, z0, z1]) => x > x0 - 0.05 && x < x1 + 0.05 && z > z0 - 0.05 && z < z1 + 0.05) || inSeptic(FAR, x, z) || (!LAND && inSeptic(NEAR, x, z)) || !clearOf(GROUNDS.surfaces, x, z, 0.05) || !clearOf(GROUNDS.garages, x, z, 0.05)) continue
         spans.push(...span)
         dummy.position.set(x, 0.17 + Math.random() * 0.06, z)
         dummy.rotation.set(0, 0, 0)

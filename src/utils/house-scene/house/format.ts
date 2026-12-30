@@ -277,6 +277,9 @@ export interface HouseEntities {
   /** Czujniki stacji pogodowej, ważniejsze niż wiatr z `weather`. Kierunek = skąd wieje: stopnie albo N, NNE… */
   wind_speed?: string
   wind_bearing?: string
+  /** Wilgotność i ciśnienie ze stacji, ważniejsze niż te z `weather`. */
+  outdoor_humidity?: string
+  outdoor_pressure?: string
   /** Według pokoi: termometr, termostat (`climate`) albo oba. `na_dworze`: według niego topnieje śnieg, a bez niego według `weather`. */
   temperatures?: Record<string, Ids>
   /** Urządzenia i czujniki w panelu pokoju. */
@@ -409,6 +412,10 @@ export interface House {
     turns?: Partial<Record<"suv" | "sedan", number>>
     /** Ścieżka z prostokątów, które się stykają. Najbliższy ulicy dochodzi do niej i ma furtkę. Bez wpisu biegnie prosto od drzwi. */
     path?: Rect[]
+    /** Czego karta nie dokłada sama, bo rysuje to użytkownik: podjazdu, ścieżki albo obu. Bez wpisu dokłada, tak jak w starszych plikach. */
+    drawn?: ("driveway" | "path")[]
+    /** Środek furtki na planie (x). Bez wpisu stoi na końcu ścieżki albo na wprost drzwi. Domofon wisi zawsze obok niej. */
+    wicket?: number
     /** Z tej liczby losują się drzewa i krzewy, zawsze tak samo. Omijają dom, podjazd, ścieżkę i rzeczy na działce. */
     seed?: number
     /** Oczka w podsufitce daszków. */

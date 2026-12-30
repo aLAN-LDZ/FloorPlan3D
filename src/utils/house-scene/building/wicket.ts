@@ -9,13 +9,16 @@ const SECONDS = 1.1
 const SWING = 1.5
 const NEAR = 2.2
 
-const middle = GROUNDS.intercom
+const middle = GROUNDS.discIntercom
 const angleOf = (x: number) => Math.asin(x / GATE_RADIUS)
 
 
 export type Wicket = ReturnType<typeof createWicket>
 export function createWicket({ spread, shared, options }: Stage, parts: { walkers: () => readonly THREE.Object3D[] }) {
-  const world = spread.frontGroup((Math.min(WICKET[0], GROUNDS.panel[0]) + Math.max(WICKET[1], GROUNDS.panel[1])) / 2)
+  const spanOf = (wicket: readonly [number, number], [from, to]: readonly [number, number]) => [Math.min(wicket[0], from), Math.max(wicket[1], to)] as const
+  const [left, right] = spanOf(GROUNDS.wicket, GROUNDS.panel)
+  const [first, last] = spanOf(WICKET, GROUNDS.discPanel).map(angleOf) as [number, number]
+  const world = spread.frontGroup((left + right) / 2, Math.sin((first + last) / 2) * GATE_RADIUS, (right - left) / ((last - first) * GATE_RADIUS))
   const black = mat(0x0b0c0e, { metalness: 0.45, roughness: 0.45 })
   function panel(parent: THREE.Object3D, x0: number, x1: number, low: number) {
     const [from, to] = [angleOf(x0), angleOf(x1)]
@@ -30,7 +33,7 @@ export function createWicket({ spread, shared, options }: Stage, parts: { walker
   }
   const still = new THREE.Group()
   world.add(still)
-  if (GROUNDS.panel[1] - GROUNDS.panel[0] > 0.1) panel(still, ...GROUNDS.panel, 0.09)
+  if (GROUNDS.discPanel[1] - GROUNDS.discPanel[0] > 0.1) panel(still, ...GROUNDS.discPanel, 0.09)
   for (const x of WICKET) mesh(box(0.08, HEIGHT + 0.06, 0.08), black, still, x, (HEIGHT + 0.06) / 2, gateZ(x)).rotation.y = angleOf(x)
 
   const intercom = new THREE.Group()
@@ -55,7 +58,7 @@ export function createWicket({ spread, shared, options }: Stage, parts: { walker
   spread.unbend(world)
   const at = { open: 0, fresh: true, moving: false }
   const spot = { x: GROUNDS.exit, z: gateZ(GROUNDS.exit) }
-  spread.onMove((value) => { spot.z = value ? spread.rimZ(spot.x) : gateZ(spot.x) })
+  spread.onMove((value) => { spot.x = THREE.MathUtils.lerp(GROUNDS.exit, GROUNDS.farExit, value); spot.z = value ? spread.rimZ(spot.x) : gateZ(spot.x) })
   function moveWicket(dt: number, expected = false, leap = false) {
     const passing = expected || parts.walkers().some(({ visible, position }) => visible && Math.abs(position.x - spot.x) < 0.7 && Math.abs(position.z - spot.z) < NEAR)
     const goal = passing || shared.state.wicketOpen ? 1 : 0

@@ -10,7 +10,7 @@ export const triangulate = (shape: Shape): Shape[] => THREE.ShapeUtils.triangula
 
 export function layPaving({ world, spread }: Stage, shapes: readonly Shape[], material: THREE.Material, y: number, thick: number) {
   const build = (value: number) => {
-    const [cx, cz] = spread.centre()
+    const [cx, cz] = spread.middle()
     const region = value && LAND ? LAND.outline(value).map(([x, z]) => { const far = Math.hypot(x - cx, z - cz) || 1; return [x - ((x - cx) / far) * RIM, z - ((z - cz) / far) * RIM] as const }) : DISC
     const positions = shapes.flatMap((shape) => slab(shape, region, triangulate))
     const geometry = new THREE.BufferGeometry()

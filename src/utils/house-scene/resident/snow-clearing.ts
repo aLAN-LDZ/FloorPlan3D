@@ -33,7 +33,7 @@ export const PARKED: Spot = GROUNDS.own.drive ? [THREE.MathUtils.clamp(DRIVEWAY[
 const [PARKED_X, PARKED_Z] = planAt(...PARKED)
 export const STORED = HOUSE.garage !== "none" && HOUSE.garage !== "free" && !!GARAGE_DOOR?.between.some((id) => roomOf(id)?.inside.some(([x0, x1, z0, z1]) => PARKED_X > x0 && PARKED_X < x1 && PARKED_Z > z0 && PARKED_Z < z1))
 export const PLOWABLE = STORED && LANED && (!GROUNDS.own.drive || (WIDE > 2.7 && Math.min(...DRIVE_END) > DRIVE_FREE + 1.4))
-export const SHOVELABLE = !GROUNDS.last && GROUNDS.exit === HOUSE_X
+export const SHOVELABLE = GROUNDS.trail && GROUNDS.exit === HOUSE_X
 
 export const covered = ({ left, depth }: SnowCover) => depth > 0.95 && Math.max(...left) > 0.3
 

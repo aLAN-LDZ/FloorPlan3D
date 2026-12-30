@@ -72,7 +72,7 @@ export function createAnimation(
     residents: readonly THREE.Object3D[]
   },
 ) {
-  const { shared, options, sunLight, moonLight, fill, scene, ambient, world, spread } = stage
+  const { shared, options, sunLight, moonLight, fitShadows, fill, scene, ambient, world, spread } = stage
   const { wind: grassClock, thinGrass } = parts.lawn
   const { wind, blow } = createWind()
   const { trees } = parts.plants
@@ -124,8 +124,12 @@ export function createAnimation(
   function apply(time: number) {
     const p = progress
     const dt = Math.min(Math.max(time - lastTime, 0), 0.1)
-    const spreading = spread.move(dt)
-    if (spreading) resizeHalos()
+    const moving = spread.move(dt)
+    const spreading = spread.look(view.zoom) || moving
+    if (spreading) {
+      resizeHalos()
+      fitShadows()
+    }
     blow(shared.state, dt)
     lastTime = time
     const { past } = shared.state
@@ -329,7 +333,7 @@ export function createAnimation(
       tree.rotation.z = -wind.x * lean
     })
     world.position.y = Math.sin(shared.sway * 0.8) * 0.07 * shared.swing
-    world.rotation.y = BASE_YAW + shared.yaw + Math.sin(shared.sway * 0.25) * 0.22 * shared.swing / view.zoom * outdoors
+    world.rotation.y = BASE_YAW + shared.yaw + Math.sin(shared.sway * 0.25) * 0.22 * shared.swing / Math.max(view.zoom, 1) * outdoors
     const [middleX, middleZ] = spread.centre()
     const [turnSin, turnCos, size] = [Math.sin(world.rotation.y), Math.cos(world.rotation.y), world.scale.x]
     world.position.x = -(turnSin * middleZ + turnCos * middleX) * size

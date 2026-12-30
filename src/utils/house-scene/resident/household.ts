@@ -37,13 +37,14 @@ function toCar([x, z]: Spot, [otherX, otherZ]: Spot): Spot[] {
   return between ? [[otherX + side * 0.7, 2.6], [otherX + side * 0.55, otherZ + 1.5], [beside, otherZ + 1.5], [beside, z + 0.14]] : [[x + side * 0.85, Math.min(z + 0.3, 2.6)], [beside, z - 0.06]]
 }
 const ownWay = (key: CarKey) => freeRoute(key) && REARRANGED
+const onFoot = (route: readonly Spot[]): readonly Spot[] => (HOUSE.outside.wicket === undefined || GROUNDS.last || route.length < 3 ? route : [route[0]!, ...walkTo(route.at(-2)!), route.at(-1)!])
 const ROUTES: Record<CarKey | "foot", Outing> = {
   suv: planOuting(ownWay("suv") ? there([HOUSE_X, 0.2], ...walkTo(doorOf("suv"))) : MOVED ? there([HOUSE_X, 0.2], [HOUSE_X, 2.45], ...toCar([CAR_X, CAR_Z], [SEDAN_X, SEDAN_Z])) : there([HOUSE_X, 0.2], [HOUSE_X, 2.45], [-1.4, 2.45], [-1.62, 2.1]), null),
   sedan: planOuting(ownWay("sedan") ? there([HOUSE_X, 0.2], ...walkTo(doorOf("sedan"))) : MOVED ? there([HOUSE_X, 0.2], [HOUSE_X, 2.45], ...toCar([SEDAN_X, SEDAN_Z], [CAR_X, CAR_Z])) : there([HOUSE_X, 0.2], [HOUSE_X, 2.5], [-1.45, 2.95], [-1.75, 3.62], [-2.7, 3.7], [-2.85, 3.3], [-2.85, 2.3]), null),
-  foot: planOuting(there(...GROUNDS.route), null),
+  foot: planOuting(there(...onFoot(GROUNDS.route)), null),
 }
 
-const FAR_FOOT = LAND ? planOuting(there(...GROUNDS.farRoute), null) : null
+const FAR_FOOT = LAND ? planOuting(there(...onFoot(GROUNDS.farRoute)), null) : null
 
 export type HouseholdMoves = ReturnType<typeof createHousehold>
 export function createHousehold(stage: Stage, { car, drivewayGate, garages, wicket }: { car: Car; drivewayGate: DrivewayGate; garages: Garages; wicket: Wicket }) {

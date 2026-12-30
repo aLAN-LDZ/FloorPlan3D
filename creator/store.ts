@@ -18,7 +18,7 @@ export interface Underlay { file: string; x: number; z: number; width: number; h
 export interface Extra { auto: boolean; plans: Partial<Record<LevelId | "plot", Underlay>>; kept?: Kept[]; items?: Record<string, Item> }
 export type Claude = { kind: "furnish" | "item" } | { kind: "own"; id: string } | null
 export type Tool = "select" | "build" | "opening" | "room" | "split" | "stairs" | "plot" | "roof" | "kitchen" | "item" | "light" | "device" | "people" | "plan" | "house" | "setup"
-export type Yard = "plot" | "paving" | "gate" | "path" | "garage"
+export type Yard = "plot" | "paving" | "gate" | "path" | "wicket" | "garage"
 export type Build = "wall" | PartSpec["kind"]
 export type Selected = { type: "panels" | "kitchen" | "part" | "roof" | "road" | "corner" | "paving" | "gate" | "garage" | "wall" | "opening" | "room" | "item" | "button" | "thing"; id: string } | { type: "stairs" } | null
 
@@ -111,11 +111,11 @@ export const redo = () => go(future, past)
 type Fence = Record<NonNullable<ButtonSpec["does"]>, readonly [number, number]>
 export function fence(): Fence {
   const now = result()
-  const { drive, exit, gates, intercom } = groundsOf(now)
+  const { drive, farExit, gates, intercom } = groundsOf(now)
   const { land, toPlan, size } = plotOf(now)
   const at = (x: number) => (Math.abs(x) < size.radius - 0.5 ? toPlan(x, size.middle + Math.sqrt((size.radius - 0.24) ** 2 - x ** 2)) : toPlan(x, (land?.frontAt(x)?.z ?? size.middle) - 0.24))
   const [first] = gates
-  return { gate: at(first ? (first.from + first.to) / 2 : (drive[0] + drive[1]) / 2), wicket: at(exit), doorbell: at(intercom) }
+  return { gate: at(first ? (first.from + first.to) / 2 : (drive[0] + drive[1]) / 2), wicket: at(farExit), doorbell: at(intercom) }
 }
 export function commitRoads(before: Fence) {
   const after = fence()
@@ -247,7 +247,7 @@ export async function openFile(file: File) {
 export const blank = (): House => ({
   version: VERSION, name: "", heights: { terrain: -30, ceiling: 270, garage: -15 },
   levels: [{ id: "ground", name: "Parter", walls: [], openings: [], rooms: [] }],
-  items: [], devices: [], outside: { seed: Math.floor(Math.random() * 1e6), patio: [], buttons: { przed_domem: [0, 300, 0], lampki_ogrodowe: [0, 100, 0], taras: [0, 300, 0] } },
+  items: [], devices: [], outside: { seed: Math.floor(Math.random() * 1e6), patio: [], drawn: ["driveway", "path"], buttons: { przed_domem: [0, 300, 0], lampki_ogrodowe: [0, 100, 0], taras: [0, 300, 0] } },
   equipment: { inverter: { wall: 0, at: 0, battery: 0 }, wallbox: [0, 0], powerBox: 0, heatPump: 0, heatPumpRoom: "", water: [0, 0] },
 })
 export function addOwn(items: Record<string, Item>) {

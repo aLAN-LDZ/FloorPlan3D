@@ -3,7 +3,6 @@ import { LAND } from "../building/plan"
 import { ISLAND_RADIUS } from "../constants"
 import { insetOf } from "../house/land"
 import type { Stage } from "../stage"
-import { LARGEST } from "./spread"
 
 const LAYERS = [[0, 0.28, 0, 0.05], [-0.27, 0.5, 0.05, 0.25], [-0.77, 0.1, 0.25, 0.4]] as const
 const DEEPEST = LAYERS[2][3]
@@ -31,6 +30,7 @@ export function createTerrain(stage: Stage, discs: readonly THREE.Mesh[], land: 
     world.add(one)
     return { one, geometry, caps, walls, layer }
   })
+  spread.onLook((size) => { for (const { one } of layers) one.scale.y = 1 / size })
   spread.onMove((value) => {
     discs.forEach((one) => { one.visible = !value })
     for (const { one } of layers) one.visible = value > 0
@@ -41,10 +41,9 @@ export function createTerrain(stage: Stage, discs: readonly THREE.Mesh[], land: 
       const long = Math.hypot(bx - x, bz - z) || 1
       return [(bz - z) / long, (x - bx) / long] as const
     })
-    const thick = Math.max(LARGEST ** -value, 1)
-    const inner = insetOf(outline, shares, DEEPEST * thick)
+    const inner = insetOf(outline, shares, DEEPEST)
     for (const { geometry, caps, walls, layer } of layers) {
-      const [y, high, upper, lower] = layer.map((one) => one * thick) as [number, number, number, number]
+      const [y, high, upper, lower] = layer
       const [at, normal, uv] = ["position", "normal", "uv"].map((name) => geometry.getAttribute(name) as THREE.BufferAttribute) as [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute]
       const put = (index: number, x: number, h: number, z: number, nx: number, ny: number, nz: number, u: number, v: number) => {
         at.setXYZ(index, x, h, z)
@@ -60,7 +59,7 @@ export function createTerrain(stage: Stage, discs: readonly THREE.Mesh[], land: 
         const [[ax, az], [cx, cz]] = [inner[i]!, inner[next]!]
         const long = Math.hypot(bx - x, bz - z)
         const k = caps + i * 4
-        const [from, to] = [along / 6, (along + long) / 6].map((one) => one / thick) as [number, number]
+        const [from, to] = [along / 6, (along + long) / 6]
         put(k, x + ax * upper, y, z + az * upper, ox, 0, oz, from, 1)
         put(k + 1, x + ax * lower, y - high, z + az * lower, ox, 0, oz, from, 0)
         put(k + 2, bx + cx * upper, y, bz + cz * upper, ox, 0, oz, to, 1)

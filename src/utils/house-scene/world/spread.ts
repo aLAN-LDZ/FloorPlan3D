@@ -1,10 +1,10 @@
 import * as THREE from "three"
-import { LAND } from "../building/plan"
+import { GROUNDS, LAND } from "../building/plan"
 import { edgeZ, ISLAND_RADIUS, ISLAND_Z, WORLD_SCALE } from "../constants"
 
 const SECONDS = 1.6
 const SHARE = 0.18
-export const LARGEST = LAND ? Math.min(ISLAND_RADIUS / LAND.radius, 1.2) : 1
+export const LARGEST = LAND ? Math.min(ISLAND_RADIUS / LAND.radius, 1) : 1
 const RIM = 0.1
 export const GATE_IN = 0.24
 
@@ -21,6 +21,7 @@ export type Spread = ReturnType<typeof createSpread>
 export function createSpread(world: THREE.Group, wide: () => boolean, still: boolean, quick: boolean) {
   const uniform = { value: 0 }
   const patches: { patch: THREE.Group; x: number; z: number; span: Span }[] = []
+  const listeners: ((spread: number) => void)[] = []
   let progress = 0
   let first = quick
   let outline: readonly (readonly [number, number])[] = []
@@ -42,6 +43,16 @@ export function createSpread(world: THREE.Group, wide: () => boolean, still: boo
     const size = Math.max(share, 0.001)
     patch.scale.setScalar(size)
     patch.position.set(x * (1 - size), 0, z * (1 - size))
+  }
+  function whereIs(key: "septic" | "station") {
+    const { disc, land } = GROUNDS.outposts[key]
+    return [THREE.MathUtils.lerp(disc[0], land[0], uniform.value), THREE.MathUtils.lerp(disc[1], land[1], uniform.value)] as const
+  }
+  function outpost(key: "septic" | "station", group: THREE.Object3D) {
+    world.add(group)
+    const settle = () => { [group.position.x, group.position.z] = whereIs(key) }
+    settle()
+    listeners.push(settle)
   }
   const growing = (shader: { vertexShader: string; uniforms: Record<string, unknown> }) => {
     if (!LAND) return
@@ -65,7 +76,6 @@ export function createSpread(world: THREE.Group, wide: () => boolean, still: boo
     const front = LAND?.frontAt(x)
     return { x, built, wider, before, z: ISLAND_Z + Math.cos(before) * (ISLAND_RADIUS - GATE_IN), end: front?.z ?? 0, after: front?.angle ?? before, present: !LAND || !!front }
   }
-  const listeners: ((spread: number) => void)[] = []
   const moved: { group: THREE.Group; at: ReturnType<typeof frontage> }[] = []
   const [lean, turn, stretch, back] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()]
   function frontGroup(x: number, built = x, wider = 1) {
@@ -141,7 +151,6 @@ export function createSpread(world: THREE.Group, wide: () => boolean, still: boo
     patches.forEach(settle)
     moved.forEach(placeFront)
     listeners.forEach((one) => one(spread))
-    world.scale.setScalar(WORLD_SCALE * LARGEST ** spread)
   }
   function move(dt: number) {
     if (!LAND) return false
@@ -156,14 +165,31 @@ export function createSpread(world: THREE.Group, wide: () => boolean, still: boo
     place(THREE.MathUtils.smootherstep(progress, 0, 1))
     return true
   }
-  const centre = () => {
+  const between = (share: number) => {
     const [x, z] = LAND?.centre ?? [0, ISLAND_Z]
-    return [x * uniform.value, THREE.MathUtils.lerp(ISLAND_Z, z, uniform.value)] as const
+    return [x * share, THREE.MathUtils.lerp(ISLAND_Z, z, share)] as const
+  }
+  let size = 1
+  const lookers: ((size: number) => void)[] = []
+  const centre = (zoom = size) => between(LARGEST < 1 ? THREE.MathUtils.clamp((1 - zoom) / (1 - LARGEST), 0, 1) : 0)
+  function look(zoom: number) {
+    const now = Math.min(zoom, 1)
+    if (now === size) return false
+    size = now
+    world.scale.setScalar(WORLD_SCALE * size)
+    lookers.forEach((one) => one(size))
+    return true
+  }
+  function reach() {
+    if (!LAND) return 0
+    const [x, z] = centre()
+    return (LAND.radius + Math.hypot(LAND.centre[0] - x, LAND.centre[1] - z)) * WORLD_SCALE * size
   }
   return {
     share: (span: Span) => (LAND ? shareOf(span, uniform.value) : 1),
-    uniform, spanOf, shown, patchAt, growing, rimZ, frontGroup, unbend, move, centre,
+    uniform, spanOf, shown, patchAt, whereIs, outpost, growing, rimZ, frontGroup, unbend, move, centre, look, reach, middle: () => between(uniform.value),
     onMove: (one: (spread: number) => void) => { listeners.push(one) },
+    onLook: (one: (size: number) => void) => { lookers.push(one) },
     outline: () => outline,
     wide: () => !!LAND && wide(),
     busy: () => !!LAND && progress !== Number(wide()),

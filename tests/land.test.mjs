@@ -105,3 +105,51 @@ test("brama we wnęce mieści się między ogrodzeniami", () => {
   assert.deepEqual(land.between(3, 6), [3, 6])
   assert.deepEqual(land.between(-1.5, 1.5).map((x) => +x.toFixed(2)), [-1.46, 1.54])
 })
+
+test("łącznik furtki sięga bramy w kole i ogrodzenia na działce", () => {
+  const one = house([[-20, -22], [12, -21], [12, 9], [-1.67, 9], [-1.67, 6.3], [-4.53, 6.3]])
+  const { toPlan } = plotOf(one)
+  one.outside.gates = [{ id: "a", at: toPlan(-3.1, 0)[0], width: 500 }]
+  const { gates, panel, discPanel } = groundsOf(one)
+  assert.ok(gates[0].to - gates[0].from < gates[0].disc.to - gates[0].disc.from + 1e-9)
+  assert.ok(Math.abs(discPanel[0] - gates[0].disc.to - 0.05) < 1e-9)
+  assert.ok(Math.abs(panel[0] - gates[0].to - 0.05) < 1e-9)
+})
+
+test("furtka stoi tam, gdzie ją ustawiono, a domofon obok niej", () => {
+  const ring = [[-20, -22], [22, -21], [22, 12], [-20, 9]]
+  for (const x of [-12, 3, 15]) {
+    const one = house(ring)
+    one.outside.wicket = plotOf(one).toPlan(x, 0)[0]
+    const { size } = plotOf(one)
+    const { wicket, discWicket, intercom, discIntercom, gates } = groundsOf(one)
+    assert.ok(Math.abs((wicket[0] + wicket[1]) / 2 - x) < 0.01)
+    assert.ok(Math.abs(intercom - x) < 1.3 && Math.abs(discIntercom - (discWicket[0] + discWicket[1]) / 2) < 1.3)
+    assert.ok(discWicket[0] > -size.radius + 1 && discWicket[1] < size.radius - 0.5)
+    for (const { disc } of gates) assert.ok(disc.to < discWicket[0] || disc.from > discWicket[1])
+  }
+})
+test("szambo i stacja spoza koła stają na jego obrzeżu", () => {
+  const one = house([[-25, -40], [30, -35], [25, 14], [-20, 8]])
+  const { toPlan, land, size } = plotOf(one)
+  one.outside.places = { septic: toPlan(16, 2), station: toPlan(-14, -20) }
+  const { outposts } = groundsOf(one)
+  for (const { disc, land: far } of Object.values(outposts)) {
+    const away = Math.hypot(disc[0], disc[1] - size.middle)
+    assert.ok(away < size.radius - 0.5 && away > size.radius - 2)
+    assert.ok(land.within(...far) && !land.inDisc(...far))
+  }
+  one.outside.places = { septic: toPlan(5, 4), station: toPlan(5.5, -5) }
+  for (const { disc, land: far } of Object.values(groundsOf(one).outposts)) assert.deepEqual(disc, far)
+})
+test("podjazd i ścieżka nie powstają same, gdy rysuje je użytkownik", () => {
+  const one = house([[-20, -22], [22, -21], [22, 12], [-20, 9]])
+  const usual = groundsOf(one)
+  assert.ok(usual.paved && usual.trail && usual.gates.length === 1)
+  one.outside.drawn = ["driveway", "path"]
+  const { paved, trail, gates } = groundsOf(one)
+  assert.ok(!paved && !trail && gates.length === 0)
+  const { toPlan } = plotOf(one)
+  one.outside.paving = [{ id: "a", ring: [[-4.6, 0.8], [-1.6, 0.8], [-1.6, 13], [-4.6, 13]].map((at) => toPlan(...at)) }]
+  assert.equal(groundsOf(one).gates.length, 1)
+})

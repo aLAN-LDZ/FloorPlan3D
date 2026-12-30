@@ -31,7 +31,7 @@ export function follow(before: Snow, conditions: Step<string>[], temperatures: S
   return { ...now, checkedAt: until }
 }
 
-const outdoorId = ({ temperatures }: CardConfig) => [temperatures?.na_dworze].flat()[0]
+export const outdoorId = ({ temperatures }: CardConfig) => [temperatures?.na_dworze].flat()[0]
 
 export function createSnow(hass: () => Hass, config: CardConfig, remember: boolean) {
   const key = `floorplan3d.snow.v1.${config.weather}`

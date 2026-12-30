@@ -11,6 +11,7 @@ const BUSHES = [[-5.8, 1.9, 0.28], [-6, 0.9, 0.24], [0.7, 5.8, 0.26], [-1.42, 3.
 const LEAF = 0.43
 const POST = 0.05
 const PANEL = 0.48
+const REACH = 0.8
 const JOIN = 0.17
 const NARROWEST = 0.9
 const WIDEST = 3.4
@@ -53,8 +54,10 @@ export function groundsOf(house: House) {
   const drive = lane ?? usual
   const own = { drive: !!outside.driveway || replaced, path: !!last }
   const ground = house.levels.find(({ id }) => id === "ground")
-  const paved = house.kind !== "apartment" && !replaced && (own.drive || !house.devices || house.devices.some((id) => id === "suv" || id === "sedan") || !!ground?.openings.some(({ kind }) => kind === "garage")
-    || !!house.entities?.driveway_gate || !!house.entities?.driveway_gate_control || !!house.buttons?.some(({ does }) => does === "gate"))
+  const auto = (one: "driveway" | "path") => !outside.drawn?.includes(one)
+  const trail = !last && auto("path")
+  const paved = house.kind !== "apartment" && !replaced && (own.drive || (auto("driveway") && (!house.devices || house.devices.some((id) => id === "suv" || id === "sedan") || !!ground?.openings.some(({ kind }) => kind === "garage")
+    || !!house.entities?.driveway_gate || !!house.entities?.driveway_gate_control || !!house.buttons?.some(({ does }) => does === "gate"))))
 
   function laneOf(): readonly [number, number] | null {
     const cars = (["suv", "sedan"] as const).filter((key) => !house.devices || house.devices.includes(key)).map((key) => { const [[x, z], [w, d]] = [placeOf(key), halfOf(key)]; return [wx(x) - w, wx(x) + w, wz(z) + d] as const })
@@ -90,24 +93,40 @@ export function groundsOf(house: House) {
   const real: Gate[] = (house.kind === "apartment" ? [] : outside.gates?.map(({ id, at, width, button }) => ({ id, button, from: wx(at - width / 2) - POST, to: wx(at + width / 2) + POST }))
     ?? entries()).filter(reachable).map(fenced)
   const gate = real[0] ? [real[0].from, real[0].to] as const : [drive[0] - POST, drive[1] + POST] as const
-  let wicket: readonly [number, number] = last ? [(last[0] + last[1]) / 2 - LEAF, (last[0] + last[1]) / 2 + LEAF] : WICKET
-  const meets = ([x0, x1]: readonly [number, number]) => real.some(({ from, to }) => x0 < to + 0.2 && x1 > from - 0.2)
-  if ((own.drive || own.path || surfaces.length || outside.gates) && meets(wicket)) {
-    const at = (wicket[0] + wicket[1]) / 2
-    const free = real.flatMap(({ from, to }) => [to + PANEL + LEAF, from - PANEL - LEAF]).filter((x) => x > 1.9 - ISLAND_RADIUS && x < ISLAND_RADIUS - 1 && !meets([x - LEAF, x + LEAF])).sort((a, b) => Math.abs(a - at) - Math.abs(b - at))
+  const lined = (drive[0] + drive[1]) / 2
+  const mine = house.kind !== "apartment" && outside.wicket !== undefined ? wx(outside.wicket) : null
+  const inDisc = (x: number) => x > 1.9 - ISLAND_RADIUS && x < ISLAND_RADIUS - 1
+  const middleOf = ([from, to]: readonly [number, number]) => (from + to) / 2
+  const meets = ([x0, x1]: readonly [number, number], all: readonly Slot[]) => all.some(({ from, to }) => x0 < to + 0.2 && x1 > from - 0.2)
+  const asideFrom = (all: readonly Slot[], span: readonly [number, number], fits: (x: number) => boolean): readonly [number, number] => {
+    if (!meets(span, all)) return span
+    const at = middleOf(span)
+    const free = all.flatMap(({ from, to }) => [to + PANEL + LEAF, from - PANEL - LEAF]).filter((x) => fits(x) && !meets([x - LEAF, x + LEAF], all)).sort((a, b) => Math.abs(a - at) - Math.abs(b - at))
     const x = free[0] ?? gate[1] + PANEL + LEAF
-    wicket = [x - LEAF, x + LEAF]
+    return [x - LEAF, x + LEAF]
   }
+  const placed: readonly [number, number] = mine !== null ? land?.between(mine - LEAF, mine + LEAF) ?? [mine - LEAF, mine + LEAF] : last ? [(last[0] + last[1]) / 2 - LEAF, (last[0] + last[1]) / 2 + LEAF] : WICKET
+  const wicket = own.drive || own.path || surfaces.length || outside.gates || mine !== null ? asideFrom(real, placed, (x) => (mine !== null && land ? !!land.frontAt(x - LEAF) && !!land.frontAt(x + LEAF) : inDisc(x))) : placed
+  const apart = mine !== null && !!land
+  const main = real.filter(({ from, to }) => (paved || !!lane) && lined > from && lined < to).map(({ from, to }): Slot => ({ from: lined - (to - from) / 2, to: lined + (to - from) / 2 }))
+  const held = Math.min(Math.max(middleOf(wicket), 2 - ISLAND_RADIUS), ISLAND_RADIUS - 1.4)
+  const discWicket = apart ? asideFrom(main, [held - LEAF, held + LEAF], inDisc) : wicket
   const moved = wicket !== WICKET
-  const exit = moved ? (wicket[0] + wicket[1]) / 2 : DOOR_X
-  const before = Math.max(-Infinity, ...real.map(({ to }) => to).filter((to) => to < wicket[0]))
-  const behind = Math.min(Infinity, ...real.map(({ from }) => from).filter((from) => from >= wicket[0]))
-  const toLeft = behind === Infinity || before > -Infinity
-  const post = toLeft ? Math.max(before, wicket[0] - PANEL) : Math.min(behind, wicket[1] + PANEL)
-  const intercom = (post + (toLeft ? wicket[0] : wicket[1])) / 2
-  const panel: readonly [number, number] = toLeft ? [post + 0.05, wicket[0] - 0.04] : [wicket[1] + 0.04, post - 0.05]
+  const [exit, farExit] = moved ? [middleOf(discWicket), middleOf(wicket)] : [DOOR_X, DOOR_X]
+  const beside = (all: readonly Slot[], leaf: readonly [number, number]) => [Math.max(-Infinity, ...all.map(({ to }) => to).filter((to) => to < leaf[0])), Math.min(Infinity, ...all.map(({ from }) => from).filter((from) => from >= leaf[0]))] as const
+  const toLeft = beside(real, wicket)[1] === Infinity || beside(real, wicket)[0] > -Infinity
+  const postOf = (all: readonly Slot[], leaf: readonly [number, number]) => {
+    const [before, behind] = beside(all, leaf)
+    return toLeft ? (before > leaf[0] - REACH ? before : leaf[0] - PANEL) : behind < leaf[1] + REACH ? behind : leaf[1] + PANEL
+  }
+  const panelOf = (post: number, leaf: readonly [number, number]): readonly [number, number] => (toLeft ? [post + 0.05, leaf[0] - 0.04] : [leaf[1] + 0.04, post - 0.05])
+  const bellOf = (post: number, leaf: readonly [number, number]) => (post + leaf[toLeft ? 0 : 1]) / 2
+  const panel = panelOf(postOf(real, wicket), wicket)
+  const intercom = bellOf(postOf(real, wicket), wicket)
 
   const [slots, passage] = onDisc()
+  const discPanel = panelOf(postOf(slots, discWicket), discWicket)
+  const discIntercom = bellOf(postOf(slots, discWicket), discWicket)
   const gates = real.map((one, i): PlacedGate => ({ ...one, disc: slots[i]! }))
   const exits: Exit[] = [...gates.map(({ from, to, disc }, gate) => ({ from, to, disc, gate })), ...entries().filter(reachable).filter((one) => !gates.some((gate) => one.from < gate.to && one.to > gate.from)).map((one) => ({ ...one, disc: passage(one), gate: -1 }))]
 
@@ -130,7 +149,6 @@ export function groundsOf(house: House) {
       }
       return found
     })
-    const lined = (drive[0] + drive[1]) / 2
     const wish = (one: Gate): DiscSlot => {
       const [at, wide] = [(one.from + one.to) / 2, one.to - one.from]
       if ((paved || lane) && lined > one.from && lined < one.to && Math.abs(lined) + wide / 2 < edge) return straight({ from: lined - wide / 2, to: lined + wide / 2 })
@@ -142,7 +160,8 @@ export function groundsOf(house: House) {
       const [a, b] = spans.reduce((best, span) => (Math.abs(span[0] + span[1] - 2 * angleOf(at)) < Math.abs(best[0] + best[1] - 2 * angleOf(at)) ? span : best))
       return bent((a + b) / 2, Math.min(Math.max((b - a) / 2 + POST / round, half * 0.6), half * 1.8))
     }
-    const taken: Slot[] = [{ from: Math.min(wicket[0], panel[0]), to: Math.max(wicket[1], panel[1]) }]
+    const near = apart ? panelOf(postOf(main, discWicket), discWicket) : panel
+    const taken: Slot[] = [{ from: Math.min(discWicket[0], near[0]), to: Math.max(discWicket[1], near[1]) }]
     const isFree = (slot: Slot) => taken.every(({ from, to }) => slot.to < from + 1e-6 || slot.from > to - 1e-6)
     const slots: DiscSlot[] = []
     const order = real.map((one, i) => ({ one, i, slot: wish(one) })).sort((a, b) => Math.abs(a.slot.at - (a.one.from + a.one.to) / 2) - Math.abs(b.slot.at - (b.one.from + b.one.to) / 2))
@@ -173,17 +192,17 @@ export function groundsOf(house: House) {
     route.push(x1 - x0 > z1 - z0 ? [Math.min(Math.max(DOOR_X, x0 + 0.2), x1 - 0.2), (z0 + z1) / 2] : [(x0 + x1) / 2, z0 + 0.15])
     for (let i = 1; i < chain.length; i++) route.push(middle(chain[i - 1]!, chain[i]!))
   }
-  const front = land?.frontAt(exit)
+  const front = land?.frontAt(farExit)
   const farRoute = [...route.filter(([, z], i) => !front || !i || z < front.z - 0.5)]
   if (moved) route.push([exit, edgeZ(exit) - 1])
   route.push([exit, edgeZ(exit) - 0.15])
-  if (front) farRoute.push(...(moved && front.z > 2.5 ? [[exit, front.z - 1] as Spot] : []), [exit, front.z - 0.25])
+  if (front) farRoute.push(...(moved && front.z > 2.5 ? [[farExit, front.z - 1] as Spot] : []), [farExit, front.z - 0.25])
 
   const lampAt = last ? [last[0] - 0.25, last[1] + 0.25] : [DOOR_X - 0.75, DOOR_X + 0.75]
   const lampZ = last ? [edgeZ(exit) - 3.6, edgeZ(exit) - 2.3].map((z) => Math.max(z, last[2] + 0.3)) : [3, 4.3]
   const lamps = lampZ.flatMap((z) => lampAt.map((x): Spot => [x, z])).filter(([x, z]) => !own.drive || x < drive[0] - 0.1 || x > drive[1] + 0.1 || z < from).filter(([x, z]) => !onShapes(surfaces, x, z) && clearOf(garages, x, z, 0.15))
 
-  const strips: Area[] = [...(paved ? [[drive[0], drive[1], from, 99] as Area] : []), ...(last ? [...path, [last[0], last[1], last[2], 99] as Area] : [[DOOR_X - 0.53, DOOR_X + 0.53, 2.5, 99] as Area])]
+  const strips: Area[] = [...(paved ? [[drive[0], drive[1], from, 99] as Area] : []), ...(last ? [...path, [last[0], last[1], last[2], 99] as Area] : trail ? [[DOOR_X - 0.53, DOOR_X + 0.53, 2.5, 99] as Area] : [])]
   function sites() {
     const home = (ground?.rooms ?? []).flatMap(({ inside }) => inside.map(([x0, x1, z0, z1]) => areaOf([x0 - 44, x1 + 44, z0 - 44, z1 + 44])))
     const hard = [...strips, ...[...outside.patio, ...(outside.step ? [outside.step] : []), ...(house.parts ?? []).flatMap(copiesOf)].map(areaOf), ...(["suv", "sedan"] as const).map((key): Area => { const [[x, z], [w, d]] = [placeOf(key), halfOf(key)]; return [wx(x) - w, wx(x) + w, wz(z) - d, wz(z) + d] })]
@@ -231,5 +250,24 @@ export function groundsOf(house: House) {
     }
     return far
   }
-  return { garages, surfaces, gates, exits, lane, farRoute, far: plantFar(), own, paved, drive, from, gate, wicket, exit, intercom, panel, path, last, route, lamps, trees, bushes }
+  const far = plantFar()
+  function outposts() {
+    const free = sites()
+    const front: Slot[] = [...gates.map(({ disc }) => disc), { from: Math.min(discWicket[0], discPanel[0]), to: Math.max(discWicket[1], discPanel[1]) }]
+    const taken: Spot[] = []
+    const all = (["septic", "station"] as const).map((key) => { const [x, z] = placeOf(key); return { key, at: [wx(x), wz(z)] as Spot } })
+    const inside = ([x, z]: Spot) => Math.hypot(x, z - ISLAND_Z) < ISLAND_RADIUS - 0.45
+    taken.push(...all.filter(({ at }) => inside(at)).map(({ at }) => at))
+    const spotFor = (at: Spot): Spot => {
+      if (inside(at)) return at
+      const towards = Math.atan2(at[0], at[1] - ISLAND_Z)
+      const fits = ([x, z]: Spot) => free(x, z, 0.45, 0.5) && [...trees, ...bushes].every(([a, b]) => Math.hypot(a - x, b - z) > 0.8) && taken.every(([a, b]) => Math.hypot(a - x, b - z) > 1.2)
+        && (z < ISLAND_Z || front.every(({ from, to }) => x < from - 0.6 || x > to + 0.6))
+      const on = (angle: number, away: number): Spot => [Math.sin(angle) * (ISLAND_RADIUS - away), ISLAND_Z + Math.cos(angle) * (ISLAND_RADIUS - away)]
+      for (let turn = 0; turn <= Math.PI; turn += 0.05) for (const away of [0.85, 1.5]) for (const side of [1, -1]) { const spot = on(towards + side * turn, away); if (fits(spot)) return spot }
+      return on(towards, 0.85)
+    }
+    return Object.fromEntries(all.map(({ key, at }) => { const disc = spotFor(at); taken.push(disc); return [key, { disc, land: at }] })) as Record<"septic" | "station", { disc: Spot; land: Spot }>
+  }
+  return { garages, surfaces, gates, exits, lane, farRoute, far, own, paved, trail, drive, from, gate, wicket, discWicket, exit, farExit, intercom, discIntercom, panel, discPanel, outposts: outposts(), path, last, route, lamps, trees, bushes }
 }

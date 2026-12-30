@@ -1,7 +1,6 @@
 import * as THREE from "three"
 import type { Festive } from "./building/festive-lights"
-import { BASE_YAW, CAR_MOVED, CAR_X, CAR_Z, EQUIPMENT, HEAT_PUMP_Z, ISLAND_Z, POWER_BOX, STATION, WALLBOX, WALL_X, WORLD_SCALE } from "./constants"
-import { SEPTIC } from "./devices/septic"
+import { BASE_YAW, CAR_MOVED, CAR_X, CAR_Z, EQUIPMENT, HEAT_PUMP_Z, ISLAND_Z, POWER_BOX, WALLBOX, WALL_X, WORLD_SCALE } from "./constants"
 import { WATER } from "./devices/water"
 import { APARTMENT, FIELDS, HOUSE, ROOF, ROOMS, floorOf, placed, roofAt, STANDS, WALLS_BOX, wx, wy, wz } from "./building/plan"
 import type { Rooms } from "./building/rooms"
@@ -34,9 +33,9 @@ const FOCUS: Record<SceneLabel, { at: THREE.Vector3; zoom: number; yaw?: number 
   grid: { at: new THREE.Vector3(WALL_X + 0.3, 0.65, POWER_BOX.z), zoom: 3 },
   car: { at: placed("suv") ? new THREE.Vector3(CAR_MOVED ? CAR_X : CAR_X - 0.4, 0.5, CAR_Z + 0.24) : new THREE.Vector3(WALLBOX.x, 0.6, WALLBOX.z), zoom: 2.8, yaw: 0.75 },
   inverter: { at: new THREE.Vector3(wx(EQUIPMENT.inverter), 0.5, wz(EQUIPMENT.wall)), zoom: 3 },
-  weather: { at: new THREE.Vector3(STATION[0], 0.95, STATION[1]), zoom: 3.3 },
+  weather: { at: new THREE.Vector3(0, 0.95, 0), zoom: 3.3 },
   water: { at: new THREE.Vector3(WATER.x, WATER.y, WATER.z), zoom: 2.8 },
-  septic: { at: new THREE.Vector3(SEPTIC.x, 0.2, SEPTIC.z), zoom: 3.6 },
+  septic: { at: new THREE.Vector3(0, 0.2, 0), zoom: 3.6 },
 }
 const FOLLOW = 10
 const GLIDE = 4.2
@@ -74,20 +73,23 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     aside.y += (y - aside.y) * step
     aimCamera()
   }
-  function aimAt(which: THREE.PerspectiveCamera, zoom: number) {
+  const lens = () => Math.max(view.zoom, 1)
+  function aimAt(which: THREE.PerspectiveCamera, zoom: number, shift = zoom) {
     const { width, height, left, top, w, h } = layout
     which.setViewOffset(
       width * zoom, height * zoom,
-      zoom * (width / 2 + view.x * height) - width / 2 + left + aside.x, zoom * (height / 2 + view.y * height) - height / 2 + top + aside.y, w, h,
+      zoom * width / 2 + shift * view.x * height - width / 2 + left + aside.x, zoom * height / 2 + shift * view.y * height - height / 2 + top + aside.y, w, h,
     )
   }
   function aimCamera() {
     const { height, h } = layout
-    aimAt(camera, view.zoom)
-    const pointScale = height * view.zoom / h / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+    aimAt(camera, lens(), view.zoom)
+    const pointScale = height * lens() / h / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
     for (const { halos } of lightStrings) halos.material.size = 0.24 * world.scale.x * pointScale
   }
-  const maxZoom = () => (shared.state.room ? ROOM_ZOOM : shared.state.plan ? PLAN_ZOOM : stage.spread.wide() ? Math.max(MAX_ZOOM, MAX_ZOOM / LARGEST) : MAX_ZOOM)
+  const maxZoom = () => (shared.state.room ? ROOM_ZOOM : shared.state.plan ? PLAN_ZOOM : MAX_ZOOM)
+  const minZoom = () => (stage.spread.wide() && !chosen() && (shared.state.view ?? "outside") === "outside" ? LARGEST : 1)
+  const roomAt = (zoom: number) => Math.max(1 / minZoom() - 1 / zoom, 0) / 2
   const holdTouch = () => { frame.style.touchAction = goalView.zoom > 1 || chosen() ? "none" : "" }
   let pace = FOLLOW
   let gliding = RUN_UP
@@ -95,8 +97,8 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
   function limitView() {
     pace = FOLLOW
     gliding = RUN_UP
-    goalView.zoom = THREE.MathUtils.clamp(goalView.zoom, 1, maxZoom())
-    const room = (1 - 1 / goalView.zoom) / 2
+    goalView.zoom = THREE.MathUtils.clamp(goalView.zoom, minZoom(), maxZoom())
+    const room = roomAt(goalView.zoom)
     const [wide, high] = panned ? [room + PAN[0], room + PAN[1]] : [room * 1.25, room]
     goalView.x = THREE.MathUtils.clamp(goalView.x, -wide, wide)
     goalView.y = THREE.MathUtils.clamp(goalView.y, -high, high)
@@ -107,7 +109,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
   function settlePad() {
     if (!pad || padAt.idle !== undefined) return
     padAt.room = pad.scrollHeight - pad.clientHeight
-    const rest = Math.round(goalView.zoom > 1 ? padAt.room / 2 : padAt.room)
+    const rest = Math.round(goalView.zoom > minZoom() ? padAt.room / 2 : padAt.room)
     if (Math.abs(pad.scrollTop - rest) > 1) pad.scrollTop = rest
     padAt.top = pad.scrollTop
   }
@@ -123,6 +125,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     }, 200)
     zoomAt(Math.exp(-THREE.MathUtils.clamp(moved, -120, 120) * 0.0022), cursor.x, cursor.y)
   }
+  const [pivot, look, upright] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(0, 1, 0)]
   let shrunk = 1
   function zoomAt(factor: number, clientX?: number, clientY?: number) {
     if (shared.intro < 1 || !(factor > 0 && Number.isFinite(factor))) return
@@ -138,8 +141,15 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
         return
       }
     }
-    goalView.zoom = THREE.MathUtils.clamp(before * factor, 1, maxZoom())
-    if (factor < 1 && goalView.zoom === 1) panned = false
+    goalView.zoom = THREE.MathUtils.clamp(before * factor, minZoom(), maxZoom())
+    if (factor < 1 && goalView.zoom === minZoom()) panned = false
+    if (clientX !== undefined) {
+      const [from, to] = [stage.spread.centre(before), stage.spread.centre(goalView.zoom)]
+      pivot.set(to[0] - from[0], 0, to[1] - from[1]).multiplyScalar(WORLD_SCALE).applyAxisAngle(upright, world.rotation.y).applyQuaternion(look.copy(outer.quaternion).invert())
+      const high = outer.position.distanceTo(CENTRE) * Math.tan(THREE.MathUtils.degToRad(skyCamera.fov / 2)) * 2
+      goalView.x -= pivot.x / high
+      goalView.y += pivot.y / high
+    }
     goalView.x += x / before - x / goalView.zoom
     goalView.y += y / before - y / goalView.zoom
     limitView()
@@ -185,8 +195,8 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     upper.position.setFromSpherical(over).add(MIDDLE)
     upper.lookAt(MIDDLE)
   }
+  let least = minZoom()
   let shownView: HouseView = "outside"
-  const upright = new THREE.Vector3(0, 1, 0)
   const aboveTurn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(ABOVE, MIDDLE, upright))
   function easeInside(dt: number) {
     const wanted = shared.state.view ?? "outside"
@@ -279,7 +289,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     backdrop.position.lerp(camera.position, t)
     backdrop.quaternion.slerp(camera.quaternion, t)
     backdrop.fov = THREE.MathUtils.lerp(outsideFov, camera.fov, t)
-    aimAt(backdrop, THREE.MathUtils.lerp(Math.max(view.zoom, INSIDE_ZOOM), view.zoom, t))
+    aimAt(backdrop, THREE.MathUtils.lerp(Math.max(view.zoom, INSIDE_ZOOM), lens(), t))
     backdrop.updateMatrixWorld()
   }
   function placeCamera() {
@@ -345,6 +355,11 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
       shared.yaw += (goalYaw - shared.yaw) * Math.min(1, dt * GLIDE * speed)
       if (Math.abs(goalYaw - shared.yaw) < 0.001) goalYaw = null
     }
+    if (least !== minZoom()) {
+      least = minZoom()
+      if (goalView.zoom < least) limitView()
+      settlePad()
+    }
     const gap = Math.abs(goalView.zoom - view.zoom) + Math.abs(goalView.x - view.x) + Math.abs(goalView.y - view.y)
     if (!gap) return
     const step = gap < 0.0005 ? 1 : Math.min(1, dt * pace * speed)
@@ -357,6 +372,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     panned = false
     const target = device && !APARTMENT && FOCUS[device]
     if (target) {
+      if (device === "weather" || device === "septic") [target.at.x, target.at.z] = stage.spread.whereIs(device === "weather" ? "station" : device)
       straighten()
       const point = target.at.clone().setZ(target.at.z - ISLAND_Z).multiplyScalar(WORLD_SCALE).applyAxisAngle(new THREE.Vector3(0, 1, 0), BASE_YAW + (target.yaw ?? 0))
       point.applyMatrix4(shownView === "outside" ? skyCamera.matrixWorldInverse : new THREE.Matrix4().compose(ABOVE, aboveTurn, new THREE.Vector3(1, 1, 1)).invert())
@@ -410,7 +426,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     shared.yaw = now.yaw
     const { zoom, x, y } = same ? now : { zoom: lastRoom || shownView === "outside" ? 1 : INSIDE_ZOOM, x: 0, y: 0 }
     Object.assign(goalView, { zoom, x, y })
-    const room = (1 - 1 / zoom) / 2
+    const room = roomAt(zoom)
     panned = Math.abs(x) > room * 1.25 + 1e-6 || Math.abs(y) > room + 1e-6
     limitView()
     Object.assign(view, goalView)
@@ -428,7 +444,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
   }
   const onWheel = (e: WheelEvent) => {
     if (!overScene(e) || (pad && !e.cancelable)) return
-    if (shared.intro < 1 || (e.deltaY > 0 && goalView.zoom <= 1 && !panned && !e.ctrlKey && !shared.state.plan)) return
+    if (shared.intro < 1 || (e.deltaY > 0 && goalView.zoom <= minZoom() && !panned && !e.ctrlKey && !shared.state.plan)) return
     e.preventDefault()
     const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : 1) * (e.ctrlKey ? 4 : 1)
     zoomAt(Math.exp(-THREE.MathUtils.clamp(pixels, -120, 120) * 0.0022), e.clientX, e.clientY)
@@ -565,10 +581,10 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
       }
       return
     }
-    drag.velocity = (e.clientX - drag.x) * 0.008 / view.zoom
+    drag.velocity = (e.clientX - drag.x) * 0.008 / lens()
     shared.yaw += drag.velocity
     drag.x = e.clientX
-    if (!APARTMENT && shared.state.view === "outside" && goalView.zoom === 1) {
+    if (!APARTMENT && shared.state.view === "outside" && goalView.zoom <= 1) {
       leans.outside.goal = THREE.MathUtils.clamp(leans.outside.goal + (e.clientY - last.y) * 0.0035, LOWEST, TOP_DOWN)
       if (options.reducedMotion) easeLean(1)
     } else if (goalView.zoom > 1) {

@@ -7,12 +7,10 @@ export const GREEN = 0x34d399
 export const FLOW = { pv: AMBER, home: 0x60a5fa, battery: GREEN, grid: 0xf87171, car: 0xa78bfa, heatPump: 0xfb923c }
 
 export const HOUSE_X = DOOR_X
-export const { drive: DRIVEWAY, from: DRIVE_START, wicket: WICKET, gate: GATE_POSTS, trees: TREES, bushes: BUSHES } = GROUNDS
+export const { drive: DRIVEWAY, from: DRIVE_START, discWicket: WICKET, gate: GATE_POSTS, trees: TREES, bushes: BUSHES } = GROUNDS
 const placeOf = (key: Placed) => { const [x, z] = PLOT.placeOf(key); return [wx(x), wz(z)] as const }
 export const [CAR_X, CAR_Z] = placeOf("suv")
 export const [SEDAN_X, SEDAN_Z] = placeOf("sedan")
-export const [SEPTIC_X, SEPTIC_Z] = placeOf("septic")
-export const STATION = placeOf("station")
 const turnOf = (key: "suv" | "sedan") => ((HOUSE.outside.turns?.[key] ?? 0) * Math.PI) / 180
 export const CAR_TURN = turnOf("suv")
 export const SEDAN_TURN = turnOf("sedan")

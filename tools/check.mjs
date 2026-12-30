@@ -66,6 +66,8 @@ for (const path of houses) {
     if (what === "brama" ? !(Number.isFinite(one.at) && one.width > 0) : !numbers(one.at, 2) || !numbers(one.size, 2) || !(one.size[0] >= 200 && one.size[1] >= 200)) bad(`${what} ${one.id}: złe miejsce albo rozmiar`)
     if (one.button && !house.buttons?.some(({ id }) => id === one.button)) bad(`${what} ${one.id}: nie ma przycisku „${one.button}”`)
   }
+  if (yard.wicket !== undefined && !Number.isFinite(yard.wicket)) bad("furtka: miejsce to liczba")
+  if (yard.drawn && !(Array.isArray(yard.drawn) && yard.drawn.every((one) => ["driveway", "path"].includes(one)))) bad("rysowane samemu: tylko driveway albo path")
   for (const [car, turn] of Object.entries(yard.turns ?? {})) if (!["suv", "sedan"].includes(car) || !Number.isFinite(turn)) bad(`auto ${car}: obrót to liczba stopni`)
   for (const { id: level, walls, openings, rooms: all } of house.levels ?? []) {
     const byId = new Map(walls.map((one) => [one.id, one]))
