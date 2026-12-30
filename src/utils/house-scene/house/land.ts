@@ -1,13 +1,16 @@
 import type { Point } from "./format"
 
 type Spot = readonly [x: number, z: number]
-export interface Rim { from: Spot; to: Spot; out: Spot }
+export interface Rim { from: Spot; to: Spot; out: Spot; share: number }
 export interface Front { z: number; angle: number }
 export type LandProblem = "few" | "cross" | "house"
 export type Land = NonNullable<ReturnType<typeof landOf>>
 
 const STEP = Math.PI / 90
 const LONGEST = 0.6
+const SHARPEST = 3
+const BENT = Math.cos(Math.PI / 12)
+export const FENCE_IN = 0.24
 
 const cross = (a: Spot, b: Spot, c: Spot) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 export const areaOf = (ring: readonly Spot[]) => ring.reduce((sum, [x, z], i) => { const [a, b] = ring[(i + 1) % ring.length]!; return sum + x * b - a * z }, 0) / 2
@@ -33,6 +36,40 @@ export function rimAway(ring: readonly Spot[], x: number, z: number) {
     least = Math.min(least, Math.hypot(ax + dx * t - x, az + dz * t - z))
   })
   return least
+}
+export function insetOf(outline: readonly Spot[], shares: readonly number[], depth: number): Spot[] {
+  const count = outline.length
+  const sides = outline.map(([x, z], i) => {
+    const [bx, bz] = outline[(i + 1) % count]!
+    const long = Math.hypot(bx - x, bz - z)
+    return { long, along: [(bx - x) / (long || 1), (bz - z) / (long || 1)] as Spot }
+  })
+  const starts = shares.flatMap((share, i) => (share ? [] : [i]))
+  const edges = starts.map((from, i) => {
+    const size = (starts[(i + 1) % starts.length]! - from + count) % count || count
+    return { from, size, long: sides.slice(from, from + size).reduce((sum, one) => sum + one.long, 0) }
+  })
+  const bends = edges.map(({ from, long }, i) => {
+    const before = edges[(i + edges.length - 1) % edges.length]!
+    const [[ax, az], [bx, bz]] = [sides[(from + count - 1) % count]!.along, sides[from]!.along]
+    const open = Math.max(1 + ax * bx + az * bz, 1e-3)
+    const slide = (ax * bz - az * bx) / open
+    const fit = Math.min(1, SHARPEST / Math.hypot(1, slide), slide > 0 ? (0.45 * Math.min(long, before.long)) / (slide * depth) : 1)
+    return { slide: slide * fit, deep: fit }
+  })
+  return edges.flatMap(({ from, size }, i) => {
+    const [start, end] = [bends[i]!, bends[(i + 1) % bends.length]!]
+    return Array.from({ length: size }, (_, k): Spot => {
+      const share = shares[from + k]!
+      const [ax, az] = sides[k ? from + k - 1 : from]!.along
+      const [bx, bz] = sides[from + k]!.along
+      const long = Math.hypot(ax + bx, az + bz) || 1
+      const [dx, dz] = [(ax + bx) / long, (az + bz) / long]
+      const slide = start.slide * (1 - share) - end.slide * share
+      const deep = start.deep * (1 - share) + end.deep * share
+      return [dx * slide - dz * deep, dz * slide + dx * deep]
+    })
+  })
 }
 export function landProblem(ring: readonly Spot[], corners: readonly Spot[]): LandProblem | null {
   if (ring.length < 3) return "few"
@@ -85,7 +122,7 @@ export function landOf(points: readonly Point[] | undefined, corners: readonly S
       const far = Math.hypot(to[0] - pivot[0], to[1] - pivot[1]) || 1
       const [dx, dz] = [(to[0] - pivot[0]) / far, (to[1] - pivot[1]) / far]
       const reach = toDisc(dx, dz)
-      return { from: [pivot[0] + dx * reach, pivot[1] + dz * reach], to, out }
+      return { from: [pivot[0] + dx * reach, pivot[1] + dz * reach], to, out, share: k / count }
     })
   })
   const outline = (spread: number): Spot[] => rim.map(({ from, to }) => [from[0] + (to[0] - from[0]) * spread, from[1] + (to[1] - from[1]) * spread])
@@ -110,6 +147,29 @@ export function landOf(points: readonly Point[] | undefined, corners: readonly S
     })
     return best
   }
+  function between(from: number, to: number, inset = FENCE_IN): readonly [from: number, to: number] {
+    const middle = (from + to) / 2
+    const front = frontAt(middle)
+    const outOf = (i: number) => rim.find(({ to: [x, z] }) => x === ring[i]![0] && z === ring[i]![1])!.out
+    const side = ring.findIndex(([ax, az], i) => {
+      const [bx, bz] = ring[(i + 1) % ring.length]!
+      return !!front && Math.abs(bx - ax) > 1e-6 && (middle - ax) * (middle - bx) <= 0 && Math.abs(az + ((bz - az) * (middle - ax)) / (bx - ax) - front.z) < 1e-6
+    })
+    if (side < 0) return [from, to]
+    let [low, high] = [-Infinity, Infinity]
+    for (const corner of [side, (side + 1) % ring.length]) {
+      const [out, before] = [outOf(corner), outOf((corner + ring.length - 1) % ring.length)]
+      const same = out[0] * before[0] + out[1] * before[1]
+      if (same > BENT) continue
+      const x = ring[corner]![0] - ((out[0] + before[0]) * inset) / Math.max(1 + same, 0.5)
+      if (x < middle) low = x
+      else high = x
+    }
+    if ((from >= low && to <= high) || high - low < (to - from) * 0.6) return [from, to]
+    const wide = Math.min(to - from, high - low)
+    const start = Math.min(Math.max(from, low), high - wide)
+    return [start, start + wide]
+  }
   const whole = around(ring)
-  return { ring, rim, outline, spanOf, frontAt, within, inDisc, centre: [whole.x, whole.z] as Spot, radius: whole.radius, area: Math.abs(areaOf(ring)), away: (x: number, z: number) => rimAway(ring, x, z) * (isInside(ring, x, z) ? -1 : 1) }
+  return { ring, rim, outline, spanOf, frontAt, between, within, inDisc, centre: [whole.x, whole.z] as Spot, radius: whole.radius, area: Math.abs(areaOf(ring)), away: (x: number, z: number) => rimAway(ring, x, z) * (isInside(ring, x, z) ? -1 : 1) }
 }

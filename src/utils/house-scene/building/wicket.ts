@@ -52,6 +52,7 @@ export function createWicket({ spread, shared, options }: Stage, parts: { walker
   panel(bent, WICKET[0] + 0.05, WICKET[1] - 0.05, GROUND + 0.05)
   fuse(leaf)
 
+  spread.unbend(world)
   const at = { open: 0, fresh: true, moving: false }
   const spot = { x: GROUNDS.exit, z: gateZ(GROUNDS.exit) }
   spread.onMove((value) => { spot.z = value ? spread.rimZ(spot.x) : gateZ(spot.x) })

@@ -15,13 +15,27 @@ export function frontOf(x: number) {
   return Math.abs(at) < size.radius - 1 ? toPlan(at, size.middle + Math.sqrt((size.radius - WALL) ** 2 - at ** 2))[1] : null
 }
 export function gateLine({ at, width }: GateSpec): [Point, Point] | null {
-  const ends = [at - width / 2, at + width / 2].map((x): Point | null => { const z = frontOf(x); return z === null ? null : [x, z] })
-  return ends[0] && ends[1] ? [ends[0], ends[1]] : null
+  const [from, to] = [at - width / 2, at + width / 2]
+  const { land, wx, toPlan } = plotOf(doc.house!)
+  if (!land) {
+    const [left, right] = [frontOf(from), frontOf(to)]
+    return left === null || right === null ? null : [[from, left], [to, right]]
+  }
+  const front = land.frontAt(wx(at))
+  if (!front) return null
+  const [low, high] = land.between(wx(from), wx(to), 0)
+  if (!land.frontAt(low) || !land.frontAt(high)) return null
+  const end = (x: number): Point => toPlan(x, front.z - Math.tan(front.angle) * (x - wx(at)))
+  return [end(low), end(high)]
+}
+export function gateAt(x: number, width: number) {
+  const line = gateLine({ id: "", at: x, width })
+  return line && Math.round((line[0][0] + line[1][0]) / 2)
 }
 export function addGate(x: number) {
   const width = 400
-  const at = Math.round(x)
-  if (!gateLine({ id: "", at, width })) return void (ui.notice = t("yard.gateHere"))
+  const at = gateAt(x, width)
+  if (at === null) return void (ui.notice = t("yard.gateHere"))
   if (gatesNow().some((one) => Math.abs(one.at - at) < (one.width + width) / 2 + 20)) return void (ui.notice = t("yard.gateClose"))
   const before = fence()
   const all = ownGates()

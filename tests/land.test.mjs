@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import test from "node:test"
 import { load } from "../tools/load.mjs"
 
-const { landOf, landProblem, crosses, areaOf } = await load("src/utils/house-scene/house/land.ts")
+const { insetOf, isInside, landOf, landProblem, crosses, areaOf } = await load("src/utils/house-scene/house/land.ts")
 const { plotOf, plotProblem } = await load("src/utils/house-scene/house/plot.ts")
 const { groundsOf } = await load("src/utils/house-scene/house/grounds.ts")
 const { upgrade } = await load("src/utils/house-scene/house/upgrade.ts")
@@ -75,4 +75,33 @@ test("koło wygląda tak samo z działką i bez, a drzewa, szambo i stacja miesz
     for (const key of ["septic", "station"]) { const [x, z] = placeOf(key); assert.ok(land.within(wx(x), wz(z), 0.45) && land.inDisc(wx(x), wz(z), 0.5), key) }
     assert.ok(land.within(...farRoute.at(-1)))
   }
+})
+
+const BENT = {
+  ...RINGS,
+  "z ostrym rogiem": [[-15, -11], [30, -20], [16, 11], [-16, 9]],
+  "z zaokrąglonym rogiem": [[-20, -20], [20, -20], [20, 8], [19.8, 9], [19.2, 9.7], [18.3, 10], [-20, 10]],
+  "z wcięciem": [[-20, -20], [8, -20], [10, -12], [12, -20], [28, -24], [20, 12], [-20, 12]],
+}
+for (const [name, ring] of Object.entries(BENT)) for (const depth of [0.05, 0.4, 1]) test(`warstwy ziemi pod działką ${name} nie zawijają się na rogach (${depth} m)`, () => {
+  const land = landOf(ring, HOME, DISC)
+  const shares = land.rim.map(({ share }) => share)
+  for (const spread of name.includes("L") ? [1] : [0.5, 1]) {
+    const outline = land.outline(spread)
+    const inner = insetOf(outline, shares, depth).map(([x, z], i) => [outline[i][0] + x * depth, outline[i][1] + z * depth])
+    assert.ok(!crosses(spread < 1 ? inner : inner.filter((_, i) => !shares[i])))
+    assert.ok(inner.every(([x, z]) => isInside(outline, x, z)))
+    inner.forEach(([x, z], i) => {
+      const [a, b, c, d] = [outline[i], outline[(i + 1) % outline.length], [x, z], inner[(i + 1) % inner.length]]
+      assert.ok((b[0] - a[0]) * (d[0] - c[0]) + (b[1] - a[1]) * (d[1] - c[1]) > 0)
+    })
+  }
+})
+
+test("brama we wnęce mieści się między ogrodzeniami", () => {
+  const land = landOf([[-20, -22], [12, -21], [12, 9], [-1.7, 9], [-1.7, 6.3], [-4.5, 6.3]], HOME, DISC)
+  const [from, to] = land.between(-4.6, -1.6)
+  assert.ok(from > -4.5 && to <= -1.7 + 0.24 + 1e-9 && to - from > 2.7)
+  assert.deepEqual(land.between(3, 6), [3, 6])
+  assert.deepEqual(land.between(-1.5, 1.5).map((x) => +x.toFixed(2)), [-1.46, 1.54])
 })

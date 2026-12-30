@@ -4,10 +4,10 @@ import { fuse } from "../fuse"
 import { box, mat, mesh, type Stage } from "../stage"
 import type { SeasonLook } from "../world/season"
 import { BAR_GAP, GATE_HEIGHT as HEIGHT, GROUND } from "./driveway-gate"
+import { FENCE_IN } from "../house/land"
 import { GROUNDS, HOUSE, LAND } from "./plan"
 
 const POST_EVERY = 1.45
-const INSET = 0.24
 const RISES = 0.55
 
 type Run = readonly [from: THREE.Vector2, to: THREE.Vector2]
@@ -23,7 +23,7 @@ function runsOf(): Run[] {
   })
   const corners = lines.map(({ a, out }, i) => {
     const before = lines[(i + lines.length - 1) % lines.length]!.out
-    const share = INSET / Math.max(1 + out[0] * before[0] + out[1] * before[1], 0.5)
+    const share = FENCE_IN / Math.max(1 + out[0] * before[0] + out[1] * before[1], 0.5)
     return new THREE.Vector2(a[0] - (out[0] + before[0]) * share, a[1] - (out[1] + before[1]) * share)
   })
   return lines.flatMap(({ a, b }, i): Run[] => {

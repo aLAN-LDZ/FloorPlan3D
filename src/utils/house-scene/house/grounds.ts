@@ -86,8 +86,9 @@ export function groundsOf(house: House) {
     const first = paved ? [{ from: drive[0] - POST, to: drive[1] + POST }] : []
     return spans.flatMap(crossing).reduce<Gate[]>((all, one) => (all.some(({ from, to }) => one.from < to + 0.2 && one.to > from - 0.2) ? all : [...all, one]), first)
   }
+  const fenced = (one: Gate): Gate => { const [from, to] = land?.between(one.from, one.to) ?? [one.from, one.to]; return { ...one, from, to } }
   const real: Gate[] = (house.kind === "apartment" ? [] : outside.gates?.map(({ id, at, width, button }) => ({ id, button, from: wx(at - width / 2) - POST, to: wx(at + width / 2) + POST }))
-    ?? entries()).filter(reachable)
+    ?? entries()).filter(reachable).map(fenced)
   const gate = real[0] ? [real[0].from, real[0].to] as const : [drive[0] - POST, drive[1] + POST] as const
   let wicket: readonly [number, number] = last ? [(last[0] + last[1]) / 2 - LEAF, (last[0] + last[1]) / 2 + LEAF] : WICKET
   const meets = ([x0, x1]: readonly [number, number]) => real.some(({ from, to }) => x0 < to + 0.2 && x1 > from - 0.2)
@@ -132,7 +133,7 @@ export function groundsOf(house: House) {
     const lined = (drive[0] + drive[1]) / 2
     const wish = (one: Gate): DiscSlot => {
       const [at, wide] = [(one.from + one.to) / 2, one.to - one.from]
-      if ((paved || lane) && lined > one.from && lined < one.to && Math.abs(at) + wide / 2 < edge) return straight(one)
+      if ((paved || lane) && lined > one.from && lined < one.to && Math.abs(lined) + wide / 2 < edge) return straight({ from: lined - wide / 2, to: lined + wide / 2 })
       const half = wide / 2 / round
       const z = (land.frontAt(at)?.z ?? 0) - 0.3
       const own = crossings.filter((_, i) => onShapes([surfaces[i]!], at, z)).flat()

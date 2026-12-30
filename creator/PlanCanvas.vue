@@ -19,7 +19,7 @@ import { boundsOf, moveSide, ringsOf } from "../src/utils/house-scene/house/ring
 import { copiesOf, lookOf, narrowOf, ringOf } from "../src/utils/house-scene/house/parts"
 import { OVERHANG, roofOf } from "../src/utils/house-scene/house/roofs"
 import { cornersOf, doorWide, inGarage } from "../src/utils/house-scene/house/garages"
-import { addGarage, addGate, addPaving, dropCovered, dropYard, garageFits, gateLine, movedRing, moveMover, turnCar } from "./yard"
+import { addGarage, addGate, addPaving, dropCovered, dropYard, garageFits, gateAt, gateLine, movedRing, moveMover, turnCar } from "./yard"
 import { apartment, commit, commitRoads, devices, doc, fence, fresh, gatesNow, level, ownGates, library, plan, planUrl, removeThing, result, roadAt, ui } from "./store"
 import { frameOf, lowFirst, topView } from "./topview"
 
@@ -569,10 +569,12 @@ function moveYard({ what, id, dx, dz, from }: Extract<Drag, { kind: "yard" }>, a
     one.ring = movedRing(one, x - one.ring[0]![0], z - one.ring[0]![1])
   } else if (what === "gate") {
     const one = ownGates().find((gate) => gate.id === id)!
-    const [old, line] = [gateLine(one), gateLine({ ...one, at: x })]
-    if (!line || ownGates().some((other) => other !== one && Math.abs(other.at - x) < (other.width + one.width) / 2 + 20)) return
-    moveMover(one, x - one.at, old ? line[0][1] - old[0][1] : 0)
-    one.at = x
+    const to = gateAt(x, one.width)
+    if (to === null) return
+    const [old, line] = [gateLine(one), gateLine({ ...one, at: to })]
+    if (!line || ownGates().some((other) => other !== one && Math.abs(other.at - to) < (other.width + one.width) / 2 + 20)) return
+    moveMover(one, to - one.at, old ? line[0][1] - old[0][1] : 0)
+    one.at = to
   } else {
     const one = outside.garages!.find((garage) => garage.id === id)!
     if (!garageFits({ ...one, at: [x, z] }, onPlot)) return

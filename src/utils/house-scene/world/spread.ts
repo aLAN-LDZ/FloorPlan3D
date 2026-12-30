@@ -65,6 +65,7 @@ export function createSpread(world: THREE.Group, wide: () => boolean, still: boo
     const front = LAND?.frontAt(x)
     return { x, built, wider, before, z: ISLAND_Z + Math.cos(before) * (ISLAND_RADIUS - GATE_IN), end: front?.z ?? 0, after: front?.angle ?? before, present: !LAND || !!front }
   }
+  const listeners: ((spread: number) => void)[] = []
   const moved: { group: THREE.Group; at: ReturnType<typeof frontage> }[] = []
   const [lean, turn, stretch, back] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()]
   function frontGroup(x: number, built = x, wider = 1) {
@@ -75,6 +76,49 @@ export function createSpread(world: THREE.Group, wide: () => boolean, still: boo
     moved.push({ group, at: frontage(x, built, wider) })
     return group
   }
+  function unbend(group: THREE.Group) {
+    const own = moved.find((one) => one.group === group)
+    if (!own) return
+    const { before } = own.at
+    const round = ISLAND_RADIUS - GATE_IN
+    const [toGroup, toLocal, spot, flat] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Vector3(), new THREE.Vector3()]
+    const outOf = new THREE.Matrix4()
+    const straight = (at: THREE.Vector3, to: THREE.Vector3) => {
+      const angle = Math.atan2(at.x, at.z - ISLAND_Z)
+      const [along, away] = [(angle - before) * round, Math.hypot(at.x, at.z - ISLAND_Z)]
+      to.set(Math.sin(before) * away + Math.cos(before) * along, at.y, ISLAND_Z + Math.cos(before) * away - Math.sin(before) * along)
+      return before - angle
+    }
+    group.updateWorldMatrix(true, true)
+    outOf.copy(group.matrixWorld).invert()
+    const upright = new THREE.Vector3(0, 1, 0)
+    const steps: ((spread: number) => void)[] = []
+    group.traverse((one) => {
+      if (one instanceof THREE.Sprite) {
+        const from = one.position.clone()
+        const to = new THREE.Vector3()
+        straight(from, to)
+        steps.push((spread) => { one.position.lerpVectors(from, to, spread) })
+      }
+      if (!(one instanceof THREE.Mesh)) return
+      const geometry: THREE.BufferGeometry = one.geometry = one.geometry.clone()
+      toGroup.multiplyMatrices(outOf, one.matrixWorld)
+      toLocal.copy(toGroup).invert()
+      const [position, normal] = [geometry.getAttribute("position"), geometry.getAttribute("normal")] as [THREE.BufferAttribute, THREE.BufferAttribute]
+      const bent = [position.array.slice(), normal.array.slice()] as const
+      const ends = [position.array.slice(), normal.array.slice()] as const
+      for (let i = 0; i < position.count; i++) {
+        const turned = straight(spot.fromBufferAttribute(position, i).applyMatrix4(toGroup), flat)
+        flat.applyMatrix4(toLocal).toArray(ends[0], i * 3)
+        spot.fromBufferAttribute(normal, i).transformDirection(toGroup).applyAxisAngle(upright, turned).transformDirection(toLocal).toArray(ends[1], i * 3)
+      }
+      steps.push((spread) => [position, normal].forEach((attribute, k) => {
+        for (let i = 0; i < attribute.array.length; i++) attribute.array[i] = bent[k]![i]! + (ends[k]![i]! - bent[k]![i]!) * spread
+        attribute.needsUpdate = true
+      }))
+    })
+    listeners.push((spread) => steps.forEach((step) => step(spread)))
+  }
   function placeFront({ group, at }: (typeof moved)[number]) {
     const spread = uniform.value
     group.visible = at.present || spread < 0.5
@@ -82,7 +126,7 @@ export function createSpread(world: THREE.Group, wide: () => boolean, still: boo
     else {
       const angle = THREE.MathUtils.lerp(at.before, at.after, spread)
       const x = THREE.MathUtils.lerp(at.built, at.x, spread)
-      const long = at.wider === 1 ? THREE.MathUtils.clamp(Math.cos(at.before) / Math.cos(angle), 0.6, 1.8) : THREE.MathUtils.lerp(1, THREE.MathUtils.clamp((at.wider * Math.cos(at.before)) / Math.cos(at.after), 0.3, 3), spread)
+      const long = at.wider === 1 ? THREE.MathUtils.clamp(Math.cos(at.before) / Math.cos(angle), 0.6, 1.8) : THREE.MathUtils.lerp(1, THREE.MathUtils.clamp(at.wider / Math.cos(at.after), 0.3, 3), spread)
       lean.makeTranslation(x, 0, (rimAt(x) ?? THREE.MathUtils.lerp(at.z + GATE_IN, at.end, spread)) - GATE_IN / Math.max(Math.cos(angle), 0.5))
       turn.makeRotationY(angle)
       stretch.makeScale(long, 1, 1)
@@ -91,7 +135,6 @@ export function createSpread(world: THREE.Group, wide: () => boolean, still: boo
     }
     group.matrixWorldNeedsUpdate = true
   }
-  const listeners: ((spread: number) => void)[] = []
   function place(spread: number) {
     uniform.value = spread
     outline = LAND && spread ? LAND.outline(spread) : []
@@ -119,7 +162,7 @@ export function createSpread(world: THREE.Group, wide: () => boolean, still: boo
   }
   return {
     share: (span: Span) => (LAND ? shareOf(span, uniform.value) : 1),
-    uniform, spanOf, shown, patchAt, growing, rimZ, frontGroup, move, centre,
+    uniform, spanOf, shown, patchAt, growing, rimZ, frontGroup, unbend, move, centre,
     onMove: (one: (spread: number) => void) => { listeners.push(one) },
     outline: () => outline,
     wide: () => !!LAND && wide(),

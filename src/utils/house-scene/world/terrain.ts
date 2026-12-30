@@ -1,15 +1,18 @@
 import * as THREE from "three"
 import { LAND } from "../building/plan"
 import { ISLAND_RADIUS } from "../constants"
+import { insetOf } from "../house/land"
 import type { Stage } from "../stage"
 import { LARGEST } from "./spread"
 
 const LAYERS = [[0, 0.28, 0, 0.05], [-0.27, 0.5, 0.05, 0.25], [-0.77, 0.1, 0.25, 0.4]] as const
+const DEEPEST = LAYERS[2][3]
 
 export function createTerrain(stage: Stage, discs: readonly THREE.Mesh[], land: THREE.Texture) {
   if (!LAND) return
   const { world, spread } = stage
   const { rim } = LAND
+  const shares = rim.map(({ share }) => share)
   const ground = land.clone()
   ground.wrapS = ground.wrapT = THREE.MirroredRepeatWrapping
   stage.textures.push(ground)
@@ -38,12 +41,8 @@ export function createTerrain(stage: Stage, discs: readonly THREE.Mesh[], land: 
       const long = Math.hypot(bx - x, bz - z) || 1
       return [(bz - z) / long, (x - bx) / long] as const
     })
-    const inner = outs.map(([x, z], i) => {
-      const [bx, bz] = outs[(i + outs.length - 1) % outs.length]!
-      const share = 1 / Math.max(1 + x * bx + z * bz, 0.5)
-      return [(x + bx) * share, (z + bz) * share] as const
-    })
     const thick = Math.max(LARGEST ** -value, 1)
+    const inner = insetOf(outline, shares, DEEPEST * thick)
     for (const { geometry, caps, walls, layer } of layers) {
       const [y, high, upper, lower] = layer.map((one) => one * thick) as [number, number, number, number]
       const [at, normal, uv] = ["position", "normal", "uv"].map((name) => geometry.getAttribute(name) as THREE.BufferAttribute) as [THREE.BufferAttribute, THREE.BufferAttribute, THREE.BufferAttribute]
@@ -62,10 +61,10 @@ export function createTerrain(stage: Stage, discs: readonly THREE.Mesh[], land: 
         const long = Math.hypot(bx - x, bz - z)
         const k = caps + i * 4
         const [from, to] = [along / 6, (along + long) / 6].map((one) => one / thick) as [number, number]
-        put(k, x - ax * upper, y, z - az * upper, ox, 0, oz, from, 1)
-        put(k + 1, x - ax * lower, y - high, z - az * lower, ox, 0, oz, from, 0)
-        put(k + 2, bx - cx * upper, y, bz - cz * upper, ox, 0, oz, to, 1)
-        put(k + 3, bx - cx * lower, y - high, bz - cz * lower, ox, 0, oz, to, 0)
+        put(k, x + ax * upper, y, z + az * upper, ox, 0, oz, from, 1)
+        put(k + 1, x + ax * lower, y - high, z + az * lower, ox, 0, oz, from, 0)
+        put(k + 2, bx + cx * upper, y, bz + cz * upper, ox, 0, oz, to, 1)
+        put(k + 3, bx + cx * lower, y - high, bz + cz * lower, ox, 0, oz, to, 0)
         along += long
       })
       const faces = caps ? THREE.ShapeUtils.triangulateShape(outline.map(([x, z]) => new THREE.Vector2(x, z)), []).flatMap(([a, b, c]) => [a!, c!, b!]) : []

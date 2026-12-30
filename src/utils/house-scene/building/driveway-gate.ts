@@ -34,8 +34,8 @@ export function createDrivewayGate(stage: Stage): DrivewayGate {
 }
 function createGate({ spread, shared, options, glowSprite }: Stage, { from: left, to: right, disc, button }: PlacedGate, main: boolean) {
   const posts = [disc.from, disc.to]
-  const world = spread.frontGroup((left + right) / 2, disc.at, (right - left) / (disc.to - disc.from))
   const [from, to] = posts.map((x) => Math.asin(x / GATE_RADIUS)) as [number, number]
+  const world = spread.frontGroup((left + right) / 2, Math.sin((from + to) / 2) * GATE_RADIUS, (right - left) / ((to - from) * GATE_RADIUS))
   const strip = (depth: number, height: number) => archStrip(from, to, depth, height)
   const black = mat(0x0b0c0e, { metalness: 0.45, roughness: 0.45 })
   const still = new THREE.Group()
@@ -68,6 +68,7 @@ function createGate({ spread, shared, options, glowSprite }: Stage, { from: left
   fuse(bars)
   bars.position.y = GROUND
 
+  spread.unbend(world)
   const at = { open: 0, fresh: true, riding: false }
   function move(time: number, dt: number, needed: boolean, leap = false) {
     const gate = main ? shared.state.drivewayGate : button ? shared.state.gates?.[button] : undefined

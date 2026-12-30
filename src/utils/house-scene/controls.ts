@@ -20,6 +20,7 @@ const HOP_SECONDS = 1.6
 const HOP_RISE = 0.36
 const EYES = 162
 const ROOM_ZOOM = 3
+const PAN = [0.7, 0.4] as const
 const PLAN_ZOOM = 4
 const LEAVE_ZOOM = 0.8
 const panels = HOUSE.solar?.find((one) => "side" in one)
@@ -59,6 +60,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
 
   const drag = { x: null as number | null, velocity: 0 }
   const goalView = { zoom: 1, x: 0, y: 0 }
+  let panned = false
   const view = { zoom: 1, x: 0, y: 0 }
   const layout = { width: 1, height: 1, left: 0, top: 0, w: 1, h: 1 }
   const aside = { x: 0, y: 0 }
@@ -95,8 +97,9 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     gliding = RUN_UP
     goalView.zoom = THREE.MathUtils.clamp(goalView.zoom, 1, maxZoom())
     const room = (1 - 1 / goalView.zoom) / 2
-    goalView.x = THREE.MathUtils.clamp(goalView.x, -room * 1.25, room * 1.25)
-    goalView.y = THREE.MathUtils.clamp(goalView.y, -room, room)
+    const [wide, high] = panned ? [room + PAN[0], room + PAN[1]] : [room * 1.25, room]
+    goalView.x = THREE.MathUtils.clamp(goalView.x, -wide, wide)
+    goalView.y = THREE.MathUtils.clamp(goalView.y, -high, high)
     holdTouch()
   }
   const padAt = { top: 0, room: 0, idle: undefined as ReturnType<typeof setTimeout> | undefined }
@@ -136,6 +139,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
       }
     }
     goalView.zoom = THREE.MathUtils.clamp(before * factor, 1, maxZoom())
+    if (factor < 1 && goalView.zoom === 1) panned = false
     goalView.x += x / before - x / goalView.zoom
     goalView.y += y / before - y / goalView.zoom
     limitView()
@@ -188,6 +192,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     const wanted = shared.state.view ?? "outside"
     if (wanted !== shownView) {
       if (wanted === "outside" || shownView === "outside") {
+        panned = false
         Object.assign(goalView, { zoom: wanted === "outside" ? 1 : INSIDE_ZOOM, x: 0, y: 0 })
         holdTouch()
         pace = GLIDE
@@ -241,6 +246,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     const at = chosen()
     if (at !== lastRoom) {
       lastRoom = at
+      panned = false
       Object.assign(goalView, { zoom: at || shared.state.view === "outside" ? 1 : INSIDE_ZOOM, x: 0, y: 0 })
       holdTouch()
       pace = GLIDE
@@ -348,6 +354,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
   function focus(device: SceneLabel | null, covered: Covered = { right: 0, bottom: 0 }) {
     shownView = shared.state.view ?? "outside"
     lastRoom = chosen()
+    panned = false
     const target = device && !APARTMENT && FOCUS[device]
     if (target) {
       straighten()
@@ -378,7 +385,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     redraw()
   }
   function goHome() {
-    const away = Math.abs(Math.sin(shared.yaw / 2)) > 0.001 || goalView.zoom !== 1 || Math.abs(view.zoom - 1) > 0.001
+    const away = Math.abs(Math.sin(shared.yaw / 2)) > 0.001 || goalView.zoom !== 1 || panned || Math.abs(view.zoom - 1) > 0.001
     drag.velocity = 0
     const start = Math.round(shared.yaw / (Math.PI * 2)) * Math.PI * 2
     if (options.reducedMotion) shared.yaw = start
@@ -403,6 +410,8 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     shared.yaw = now.yaw
     const { zoom, x, y } = same ? now : { zoom: lastRoom || shownView === "outside" ? 1 : INSIDE_ZOOM, x: 0, y: 0 }
     Object.assign(goalView, { zoom, x, y })
+    const room = (1 - 1 / zoom) / 2
+    panned = Math.abs(x) > room * 1.25 + 1e-6 || Math.abs(y) > room + 1e-6
     limitView()
     Object.assign(view, goalView)
     framing.value = 0
@@ -419,7 +428,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
   }
   const onWheel = (e: WheelEvent) => {
     if (!overScene(e) || (pad && !e.cancelable)) return
-    if (shared.intro < 1 || (e.deltaY > 0 && goalView.zoom <= 1 && !e.ctrlKey && !shared.state.plan)) return
+    if (shared.intro < 1 || (e.deltaY > 0 && goalView.zoom <= 1 && !panned && !e.ctrlKey && !shared.state.plan)) return
     e.preventDefault()
     const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : 1) * (e.ctrlKey ? 4 : 1)
     zoomAt(Math.exp(-THREE.MathUtils.clamp(pixels, -120, 120) * 0.0022), e.clientX, e.clientY)
@@ -480,7 +489,19 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     const [a, b] = [...pointers.values()]
     return a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, apart: Math.max(Math.hypot(a.x - b.x, a.y - b.y), 1) } : null
   }
+  let sliding: number | null = null
+  const onWheelPress = (e: MouseEvent) => { if (e.button === 1) e.preventDefault() }
   const onDown = (e: PointerEvent) => {
+    if (e.button === 1 && options.zoomable && !shared.state.room && shared.intro === 1 && !pointers.size) {
+      sliding = e.pointerId
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      drag.x = tap = swipe = null
+      drag.velocity = 0
+      goalYaw = null
+      frame.style.cursor = "grabbing"
+      frame.setPointerCapture(e.pointerId)
+      return
+    }
     if (e.button) return
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
     drag.x = pointers.size === 1 ? e.clientX : null
@@ -509,6 +530,18 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
       goalView.x -= (after.x - before.x) / layout.height / goalView.zoom
       goalView.y -= (after.y - before.y) / layout.height / goalView.zoom
       zoomAt(after.apart / before.apart, after.x, after.y)
+      return
+    }
+    if (sliding === e.pointerId) {
+      panned = true
+      goalView.x -= (e.clientX - last.x) / layout.height / goalView.zoom
+      goalView.y -= (e.clientY - last.y) / layout.height / goalView.zoom
+      limitView()
+      if (options.reducedMotion) {
+        Object.assign(view, goalView)
+        aimCamera()
+        redraw()
+      }
       return
     }
     if (drag.x === null) return
@@ -566,8 +599,13 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
       pointAt(null)
     }
     pointers.delete(e.pointerId)
+    if (sliding === e.pointerId) {
+      sliding = null
+      frame.style.cursor = ""
+    }
     drag.x = pointers.size === 1 ? [...pointers.values()][0]!.x : null
   }
+  frame.addEventListener("mousedown", onWheelPress)
   frame.addEventListener("pointerdown", onDown)
   frame.addEventListener("pointermove", onMove)
   frame.addEventListener("pointerup", onUp)
@@ -592,6 +630,7 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
     }
     frame.removeEventListener("touchstart", onTouch)
     frame.removeEventListener("touchmove", onTouch)
+    frame.removeEventListener("mousedown", onWheelPress)
     frame.removeEventListener("pointerdown", onDown)
     frame.removeEventListener("pointermove", onMove)
     frame.removeEventListener("pointerup", onUp)
