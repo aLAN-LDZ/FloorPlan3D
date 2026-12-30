@@ -30,12 +30,20 @@ export function addGate(x: number) {
   ui.selected = { type: "gate", id }
   commitRoads(before)
 }
+export function dropCovered() {
+  const { outside } = doc.house!
+  const { driveway } = outside
+  if (!driveway) return
+  delete outside.driveway
+  if (!plotOf(doc.house!).replaced) outside.driveway = driveway
+}
 export function addPaving(ring: Point[]) {
   if (crosses(ring)) return void (ui.notice = t("yard.cross"))
   const before = fence()
   const all = (doc.house!.outside.paving ??= [])
   const id = freeItemId(all, "paving")
   all.push({ id, ring })
+  dropCovered()
   ui.shape = id
   ui.selected = { type: "paving", id }
   commitRoads(before)

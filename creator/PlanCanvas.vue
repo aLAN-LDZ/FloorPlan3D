@@ -19,7 +19,7 @@ import { boundsOf, moveSide, ringsOf } from "../src/utils/house-scene/house/ring
 import { copiesOf, lookOf, narrowOf, ringOf } from "../src/utils/house-scene/house/parts"
 import { OVERHANG, roofOf } from "../src/utils/house-scene/house/roofs"
 import { cornersOf, doorWide, inGarage } from "../src/utils/house-scene/house/garages"
-import { addGarage, addGate, addPaving, dropYard, garageFits, gateLine, movedRing, moveMover, turnCar } from "./yard"
+import { addGarage, addGate, addPaving, dropCovered, dropYard, garageFits, gateLine, movedRing, moveMover, turnCar } from "./yard"
 import { apartment, commit, commitRoads, devices, doc, fence, fresh, gatesNow, level, ownGates, library, plan, planUrl, removeThing, result, roadAt, ui } from "./store"
 import { frameOf, lowFirst, topView } from "./topview"
 
@@ -613,6 +613,10 @@ function down(event: PointerEvent) {
       fenceWas = fence()
       return void (drag = { kind: "corner", index: Number(id), insert: type === "side", from: at })
     }
+    if (type === "road" && ui.yard === "paving") {
+      ui.selected = null
+      return addCorner()
+    }
     if (holdYard(type!, id, at)) return
     const idle = !ui.selected
     ui.selected = null
@@ -898,9 +902,13 @@ function up() {
   if (!was || was.kind === "pan") return
   if (was.kind === "corner") {
     guides.value = {}
+    if (ui.yard === "paving") dropCovered()
     if (fenceWas) return commitRoads(fenceWas)
   }
-  if (was.kind === "yard" && fenceWas) return commitRoads(fenceWas)
+  if (was.kind === "yard" && fenceWas) {
+    if (was.what === "paving") dropCovered()
+    return commitRoads(fenceWas)
+  }
   if (was.kind === "thing" && (was.id === "suv" || was.id === "sedan")) {
     const place = doc.house!.outside.places?.[was.id]
     const home = place && doc.house!.outside.garages?.find((one) => inGarage(one, place))
