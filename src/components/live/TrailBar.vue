@@ -4,7 +4,7 @@ import type { TrailKind } from "~/composables/useTrail"
 
 const props = defineProps<{ run: TrailRun; view: TrailView; kind: TrailKind; loading: boolean; older?: TrailRun; newer?: TrailRun }>()
 const emit = defineEmits<{ pick: [run: TrailRun]; kind: [kind: TrailKind] }>()
-const KINDS = [{ key: "all", label: "Oba" }, { key: "vacuum", label: "Odkurzanie", dot: "bg-sky-400" }, { key: "mop", label: "Mopowanie", dot: "bg-violet-400" }] as const
+const KINDS = [{ key: "all", label: "Oba" }, { key: "vacuum", label: "Odkurzanie", dot: "bg-[repeating-linear-gradient(90deg,#fff_0_3px,#7c8798_3px_6px)]" }, { key: "mop", label: "Mopowanie", dot: "bg-[#1d7dff]" }] as const
 const DAY_MS = 24 * 3_600_000
 const when = computed(() => {
   const { at, busy } = props.run
@@ -24,7 +24,7 @@ const when = computed(() => {
       v-for="one in KINDS" :key="one.key" class="rounded-2xl px-2.5 py-2" :color="kind === one.key ? 'primary' : 'neutral'" :variant="kind === one.key ? 'solid' : 'ghost'"
       :aria-pressed="kind === one.key" :data-kind="one.key" @click="emit('kind', one.key)"
     >
-      <span v-if="'dot' in one" aria-hidden="true" class="size-2.5 rounded-full ring-1 ring-black/20" :class="one.dot" />{{ one.label }}
+      <span v-if="'dot' in one" aria-hidden="true" class="size-3 rounded-full ring-1 ring-black/20" :class="one.dot" />{{ one.label }}
     </UButton>
   </div>
 </template>

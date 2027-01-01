@@ -5,11 +5,31 @@ import { BOUNDS, CM, floorOf, wx, wy, wz } from "./plan"
 
 const FADE_SECONDS = 0.5
 const CELL = 3
-const [WIDE, NARROW] = [26, 13]
+const WIDE = 26
 const STRENGTH = 0.62
 const [LEFT, , BACK] = BOUNDS
 const [WIDTH, DEPTH] = [BOUNDS[1] - LEFT, BOUNDS[3] - BACK]
-const COLORS = { vacuum: "#38bdf8", mop: "#a78bfa" }
+const [THERE, BACK_AGAIN] = ["#ffffff", "#7c8798"]
+const MOP = "#1d7dff"
+const MOP_OVER_STRIPES = 0.72
+const NAP = [Math.cos(0.6), Math.sin(0.6)] as const
+
+type Track = SceneTrail["tracks"][number]
+function stripes(pen: CanvasRenderingContext2D, points: Track["points"]) {
+  let tone = ""
+  points.slice(1).forEach(([x, z], i) => {
+    const [fromX, fromZ] = points[i]!
+    const next = (x - fromX) * NAP[0] + (z - fromZ) * NAP[1] >= 0 ? THERE : BACK_AGAIN
+    if (next !== tone) {
+      if (tone) pen.stroke()
+      pen.strokeStyle = tone = next
+      pen.beginPath()
+      pen.moveTo(fromX, fromZ)
+    }
+    pen.lineTo(x, z)
+  })
+  if (tone) pen.stroke()
+}
 
 export function createTrail({ world, shared, options }: Stage) {
   let sheet: { canvas: HTMLCanvasElement; map: THREE.CanvasTexture; floor: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> } | null = null
@@ -32,16 +52,16 @@ export function createTrail({ world, shared, options }: Stage) {
     pen.clearRect(0, 0, canvas.width, canvas.height)
     pen.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / DEPTH, (-LEFT * canvas.width) / WIDTH, (-BACK * canvas.height) / DEPTH)
     pen.lineCap = pen.lineJoin = "round"
-    for (const layer of ["vacuum", "mop"] as const) {
-      if (kind !== "all" && kind !== layer) continue
-      pen.strokeStyle = COLORS[layer]
-      pen.lineWidth = layer === "mop" && kind === "all" ? NARROW : WIDE
+    pen.lineWidth = WIDE
+    const swept = kind === "mop" ? [] : tracks.filter((one) => one.kind !== "mop")
+    for (const { points } of swept) stripes(pen, points)
+    if (kind !== "vacuum") {
+      pen.strokeStyle = MOP
+      pen.globalAlpha = swept.length ? MOP_OVER_STRIPES : 1
       pen.beginPath()
-      for (const { kind: done, points } of tracks) {
-        if (done !== layer && done !== "both") continue
-        points.forEach(([x, z], i) => (i ? pen.lineTo(x, z) : pen.moveTo(x, z)))
-      }
+      for (const { points } of tracks.filter((one) => one.kind !== "vacuum")) points.forEach(([x, z], i) => (i ? pen.lineTo(x, z) : pen.moveTo(x, z)))
       pen.stroke()
+      pen.globalAlpha = 1
     }
     map.needsUpdate = true
     floor.position.set(wx(LEFT + WIDTH / 2), wy(floorOf(level) + 4), wz(BACK + DEPTH / 2))

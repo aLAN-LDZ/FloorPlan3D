@@ -155,7 +155,7 @@ const warmth = computed(() => {
 const inDegrees = (value: number) => `${value.toLocaleString("pl", { maximumFractionDigits: 1 })}°`
 const LAYERS = [
   { id: "presence", label: "Obecność", icon: "i-lucide-person-standing", ready: () => hasPresence.value, show: () => warmUp(), hide: coolDown },
-  { id: "vacuum", label: "Odkurzacz", icon: "i-lucide-route", ready: () => hasTrails.value, show: findTrail, hide: hideTrail },
+  { id: "vacuum", label: "Odkurzacz", icon: "i-lucide-vacuum", ready: () => hasTrails.value, show: findTrail, hide: hideTrail },
   { id: "temperature", label: "Temperatura", icon: "i-lucide-thermometer", ready: () => Object.keys(temperatures.value).length > 0, show: () => {}, hide: () => {} },
 ] as const
 type LayerId = (typeof LAYERS)[number]["id"]

@@ -282,4 +282,4 @@ doorbell_quiet_to: "07:00"
 
 ## Licencja
 
-Kod jest na licencji MIT: możesz go używać, zmieniać i rozpowszechniać, także komercyjnie, byle z zachowaniem informacji o autorze i licencji. Przedmioty w `library/` są na CC0, czyli można je brać bez żadnych warunków.
+Kod jest na licencji MIT: możesz go używać, zmieniać i rozpowszechniać, także komercyjnie, byle z zachowaniem informacji o autorze i licencji. Przedmioty w `library/` są na CC0, czyli można je brać bez żadnych warunków. Ikona odkurzacza pochodzi z [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache 2.0).
