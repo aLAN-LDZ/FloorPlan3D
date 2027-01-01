@@ -17,6 +17,7 @@ import { currentChoice, previewSky, SCENE_CHORES, sceneOverrides, type SceneChoi
 import { DOES_ICONS, ITEM_ICONS } from "~/utils/item-icons"
 import { newYearShow } from "~/utils/new-year"
 import { seasonOf } from "~/utils/year-season"
+import BarMenu from "~/components/house/BarMenu.vue"
 import CameraPanel from "./CameraPanel.vue"
 import DetailsPanel from "./DetailsPanel.vue"
 import HeatBar from "./HeatBar.vue"
@@ -850,7 +851,7 @@ onBeforeUnmount(() => {
       />
     </template>
     <template #tools>
-      <div v-if="!opened" role="group" aria-label="Narzędzia" data-tools class="glass flex flex-col gap-1 rounded-2xl p-1">
+      <BarMenu v-if="!opened" id="tools" home label="Narzędzia" :icon="past ? 'i-lucide-history' : 'i-lucide-wrench'" :active="!!past" :loading="travelLoading">
         <UButton
           v-if="view === 'outside'" data-eye :icon="labelsShown ? 'i-lucide-eye' : 'i-lucide-eye-off'" color="neutral" variant="ghost" class="rounded-xl"
           :aria-label="labelsShown ? 'Ukryj liczby przy urządzeniach' : 'Pokaż liczby przy urządzeniach'" :aria-pressed="!labelsShown" @click="toggleLabels()"
@@ -863,15 +864,15 @@ onBeforeUnmount(() => {
           v-if="cameras.length" :disabled="!!moment" icon="i-lucide-cctv" color="neutral" variant="ghost" class="rounded-xl"
           aria-label="Pokaż kamery" title="Kamery" @click="openCamera(cameras[0]?.id)"
         />
-      </div>
+      </BarMenu>
     </template>
     <template #layers>
-      <div v-if="!opened && layers.length" role="group" aria-label="Warstwy mapy" data-layers class="glass flex flex-col gap-1 rounded-2xl p-1">
+      <BarMenu v-if="!opened && layers.length" id="layers" label="Mapy" :icon="shownLayer?.icon ?? 'i-lucide-layers'" :active="!!layer" :loading="layerLoading">
         <UButton
           v-for="one in layers" :key="one.id" :data-layer="one.id" :disabled="!!moment" :icon="one.icon" :color="layer === one.id ? 'primary' : 'neutral'" :variant="layer === one.id ? 'solid' : 'ghost'" class="rounded-xl"
           :loading="layer === one.id && layerLoading" :aria-label="`Mapa: ${one.label}`" :title="`Mapa: ${one.label}`" :aria-pressed="layer === one.id" @click="pickLayer(one.id)"
         />
-      </div>
+      </BarMenu>
     </template>
   </HouseScene>
   <Transition enter-active-class="transition duration-500" leave-active-class="transition duration-300" enter-from-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8" leave-to-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8">
