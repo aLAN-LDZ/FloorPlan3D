@@ -157,3 +157,45 @@ export function shareIn(tracks: readonly Track[], rooms: readonly Rect[]) {
   const points = tracks.flatMap((one) => one.points)
   return points.length ? points.filter(([x, z]) => rooms.some(([x0, x1, z0, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1)).length / points.length : 0
 }
+
+export interface Segment { id: number; name: string; box?: Rect }
+export interface SweepRoom { key: string; ids: number[]; name: string; room?: string; rooms: string[] }
+export function segmentsOf(attributes: Attributes | undefined, fit?: MapFit | null): Segment[] {
+  return Object.entries<any>(attributes?.rooms ?? {}).flatMap(([key, one]): Segment[] => {
+    const id = Number(one?.room_id ?? key)
+    if (!Number.isInteger(id) || id <= 0 || wordOf(one?.visibility) === "hidden") return []
+    const [box] = fit ? roomsOf({ rooms: { one } }) : []
+    return [{ id, name: String(one?.custom_name ?? one?.name ?? id), ...(box && fit ? { box: boxIn(fit, box) } : {}) }]
+  })
+}
+const SAME_ROOM = 0.15
+const INSIDE = 0.6
+const COVERED = 0.7
+const shareOf = (a: Rect, b: Rect) => (Math.max(Math.min(a[1], b[1]) - Math.max(a[0], b[0]), 0) * Math.max(Math.min(a[3], b[3]) - Math.max(a[2], b[2]), 0)) / areaOf(a)
+export function sweepRooms(segments: readonly Segment[], rooms: readonly { id: string; name: string; box: Rect; space?: number }[]): SweepRoom[] {
+  const pairs = segments.flatMap((segment) => rooms.flatMap((room) => (segment.box ? [{ segment, room, score: likeness(segment.box, room.box) }] : []))).filter(({ score }) => score >= SAME_ROOM).sort((a, b) => b.score - a.score)
+  const owners = new Map<number, string>()
+  const taken = new Set<string>()
+  for (const { segment, room } of pairs) {
+    if (owners.has(segment.id) || taken.has(room.id)) continue
+    owners.set(segment.id, room.id)
+    taken.add(room.id)
+  }
+  const parts = new Map<string, number[]>()
+  for (const { id, box } of segments) {
+    const whole = owners.has(id) || !box ? undefined : rooms.find((room) => taken.has(room.id) && shareOf(box, room.box) >= INSIDE)
+    if (whole) parts.set(whole.id, [...parts.get(whole.id) ?? [], id])
+  }
+  const joined = new Set([...parts.values()].flat())
+  return segments.filter(({ id }) => !joined.has(id)).map(({ id, name, box }) => {
+    const own = rooms.find((room) => room.id === owners.get(id))
+    if (!own) return { key: String(id), ids: [id], name, rooms: [] }
+    const more = rooms.filter((room) => !taken.has(room.id) && room.space !== undefined && room.space === own.space && shareOf(room.box, box!) >= COVERED)
+    return { key: String(id), ids: [id, ...parts.get(own.id) ?? []], name: [own, ...more].map((one) => one.name).join(", "), room: own.id, rooms: [own, ...more].map((one) => one.id) }
+  })
+}
+export function sequenceFor(ids: readonly number[], saved: unknown): number[] | null {
+  if (!Array.isArray(saved) || !saved.length || ids.length < 2) return null
+  const now = saved.map(Number)
+  return now.filter((id) => ids.includes(id)).join() === ids.join() ? null : [...ids, ...now.filter((id) => !ids.includes(id))]
+}

@@ -142,7 +142,7 @@ Ikony przeciągniesz na planie i w podglądzie 3D. Wysokość zmienia niebieska 
 | narzędzie **Ludzie** | po czym widać, że ktoś jest w domu, i bateria jego telefonu |
 | narzędzie **Ustawienia** | energia, pogoda, kalendarz, wywóz śmieci, świąteczne ozdoby oraz to, czy do pokoi wchodzi się w 3D i czy na karcie widać licznik FPS i przycisk „Warunki” |
 
-**Odkurzacz.** Wejdź w **Urządzenia → Sprzęt domowy → Odkurzacz**, wybierz robota i kliknij **Ustaw wszystko samo**. Kreator pobierze mapy i dopasuje je do pokoi, a Ty tylko sprawdź, czy się zgadzają. Jeśli nie, przesuń mapę na planie albo ją obróć. Na karcie zobaczysz, gdzie robot jest, czy odkurza, czy mopuje, i ile ma baterii. Możesz go też uruchomić, zatrzymać i odesłać do stacji. Potrzebna jest integracja, która daje w Home Assistancie kamerę z mapą robota. Sprawdzone na odkurzaczu Dreame, inne marki mogą nie działać.
+**Odkurzacz.** Wejdź w **Urządzenia → Sprzęt domowy → Odkurzacz**, wybierz robota i kliknij **Ustaw wszystko samo**. Kreator pobierze mapy i dopasuje je do pokoi, a Ty tylko sprawdź, czy się zgadzają. Jeśli nie, przesuń mapę na planie albo ją obróć. Na karcie zobaczysz, gdzie robot jest, czy odkurza, czy mopuje, i ile ma baterii. Możesz go też uruchomić, zatrzymać i odesłać do stacji. Z integracją Dreame Vacuum wybierzesz także, czy ma odkurzać, czy mopować, oraz które pokoje ma posprzątać i w jakiej kolejności. Potrzebna jest integracja, która daje w Home Assistancie kamerę z mapą robota. Sprawdzone na odkurzaczu Dreame, inne marki mogą nie działać.
 
 **Mapy domu.** Po prawej stronie karty, pod ikoną warstw, są mapy, które pojawiają się, gdy jest z czego je zrobić:
 

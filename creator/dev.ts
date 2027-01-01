@@ -1,5 +1,6 @@
 import { DEMO_CONFIG, demoHass, demoPicture, type Devices } from "../card/demo"
 import type { CreatorHost, Hass } from "../card/types"
+import { pretendVacuum } from "../card/demo-vacuum"
 
 const IDS = /"((?:light|switch|input_boolean|fan|media_player|cover|climate|scene|script|button|input_button|camera|sensor|binary_sensor|person|device_tracker|lock|weather|number|input_number|vacuum)\.[a-z0-9_]+)"/g
 const nameOf = (id: string) => { const name = id.split(".")[1]!.replaceAll("_", " "); return name[0]!.toUpperCase() + name.slice(1) }
@@ -27,7 +28,16 @@ const refresh = () => {
   now = { ...hass, states: { ...hass.states } }
   frame.creatorHost?.changed?.()
 }
-const hass = demoHass(undefined, () => refresh(), own)
+const robot = pretendVacuum(own, () => refresh())
+const base = demoHass(undefined, () => refresh(), own)
+const hass: Hass = {
+  ...base, services: robot.services,
+  get states() { return base.states },
+  async callService(domain, service, data) {
+    await base.callService(domain, service, data)
+    await robot.callService(domain, service, data)
+  },
+}
 let now: Hass = { ...hass, states: { ...hass.states } }
 const dialog = document.querySelector("dialog")!
 const picture = document.createElement("img")
@@ -37,7 +47,9 @@ frame.creatorHost = {
   async fetch(path, init: RequestInit = {}) {
     const answer = await fetch(`/api/${path}`, { ...init, headers: { ...init.headers as Record<string, string>, "x-floorplan3d": "1" } })
     if (path === "house" && !init.method) {
-      learn(await answer.clone().text())
+      const text = await answer.clone().text()
+      learn(text)
+      robot.learn(JSON.parse(text).house ?? undefined)
       now = { ...hass, states: { ...hass.states } }
     }
     return answer
@@ -62,6 +74,7 @@ frame.creatorHost = {
     if (!body) return
     const before = Object.keys(own).length
     learn(body)
+    robot.learn(JSON.parse(body).house ?? JSON.parse(body))
     if (Object.keys(own).length !== before) refresh()
   },
 }

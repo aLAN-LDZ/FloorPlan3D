@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { load } from "../tools/load.mjs"
 
-const { careOf, fitOf, guessFit, layOf, levelIn, modeOf, placeIn, roomsOf, scoreOf, shareIn, sightOf, through, tracksOf } = await load("src/utils/house-scene/house/vacuum.ts")
+const { careOf, fitOf, guessFit, layOf, levelIn, modeOf, placeIn, roomsOf, scoreOf, segmentsOf, sequenceFor, shareIn, sightOf, sweepRooms, through, tracksOf } = await load("src/utils/house-scene/house/vacuum.ts")
 const near = (a, b, by = 0.5) => a.forEach((one, i) => assert.ok(Math.abs(one - b[i]) <= by, `${a} ≠ ${b}`))
 const home = [[20, 500, 20, 420], [520, 900, 20, 300], [520, 900, 320, 700], [20, 500, 440, 700], [920, 1500, 20, 700]]
 const real = (turn, x, z) => { const [c, s] = [Math.cos(turn * Math.PI / 180) * 0.1, Math.sin(turn * Math.PI / 180) * 0.1]; return [c, s, s, -c, x, z] }
@@ -83,4 +83,26 @@ test("trasa robota trafia na plan z podziałem na odkurzanie i mopowanie", () =>
   assert.deepEqual(tracksOf(fit, undefined), [])
   assert.equal(shareIn(tracks.slice(0, 1), [[90, 150, 400, 600]]), 0.5)
   assert.equal(shareIn([], [[0, 1, 0, 1]]), 0)
+})
+test("pokoje z mapy robota dostają nazwy z planu", () => {
+  const fit = real(90, 640, 380)
+  const plan = [["salon", 0], ["kuchnia", 1], ["łazienka", 2], ["gabinet", 3]].map(([id, i]) => ({ id, name: id, box: home[i], space: i < 2 ? 0 : i }))
+  const rooms = { 3: seenIn(fit, home[0]), 7: { ...seenIn(fit, home[2]), name: "Room 7" }, 9: { ...seenIn(fit, home[4]), name: "Taras" }, 12: { ...seenIn(fit, home[3]), visibility: "Hidden" } }
+  assert.deepEqual(sweepRooms(segmentsOf({ rooms }, fit), plan), [
+    { key: "3", ids: [3], name: "salon", room: "salon", rooms: ["salon"] }, { key: "7", ids: [7], name: "łazienka", room: "łazienka", rooms: ["łazienka"] }, { key: "9", ids: [9], name: "Taras", rooms: [] },
+  ])
+  assert.deepEqual(sweepRooms(segmentsOf({ rooms: { 7: rooms[7] } }), plan), [{ key: "7", ids: [7], name: "Room 7", rooms: [] }])
+})
+test("pokój podzielony w robocie sprząta się w całości, a otwarta strefa ma wspólną nazwę", () => {
+  const fit = real(0, 640, 380)
+  const plan = [{ id: "a", name: "Salon", box: [0, 600, 0, 400], space: 0 }, { id: "b", name: "Jadalnia", box: [600, 900, 0, 400], space: 0 }, { id: "c", name: "Schowek", box: [620, 700, 20, 90], space: 1 }]
+  const split = { 1: seenIn(fit, [0, 420, 0, 400]), 2: seenIn(fit, [430, 600, 0, 400]), 4: seenIn(fit, [600, 900, 0, 400]) }
+  assert.deepEqual(sweepRooms(segmentsOf({ rooms: split }, fit), plan).map(({ name, ids }) => [name, ids]), [["Salon", [1, 2]], ["Jadalnia", [4]]])
+  assert.deepEqual(sweepRooms(segmentsOf({ rooms: { 5: seenIn(fit, [0, 900, 0, 400]) } }, fit), plan), [{ key: "5", ids: [5], name: "Salon, Jadalnia", room: "a", rooms: ["a", "b"] }])
+})
+test("zapisana w robocie kolejność zmienia się tylko wtedy, gdy przeczy wybranej", () => {
+  assert.equal(sequenceFor([3, 1], null), null)
+  assert.equal(sequenceFor([3, 1], [3, 2, 1]), null)
+  assert.equal(sequenceFor([1], [3, 2, 1]), null)
+  assert.deepEqual(sequenceFor([1, 3], [3, 2, 1]), [1, 3, 2])
 })

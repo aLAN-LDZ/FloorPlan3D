@@ -2,6 +2,7 @@ import type { Button } from "../src/utils/house-scene/building/plan"
 import type { OldSettings } from "../src/utils/house-scene/house/adopt"
 import type { House, HouseEntities, PersonSpec, PlacedItem, Triple, VacuumSpec } from "../src/utils/house-scene/house/format"
 import type { ItemIcon } from "../src/utils/house-scene/house/item"
+import type { Segment } from "../src/utils/house-scene/house/vacuum"
 import type { Household, Presence, RoomDevice, SceneCamera, VacuumPose } from "../src/utils/house-scene/types"
 import type { CalendarNews } from "./calendar"
 import type { Past } from "./past"
@@ -12,6 +13,7 @@ export interface Hass {
   config: { latitude: number; longitude: number }
   callWS: <T>(message: Record<string, unknown>) => Promise<T>
   callService: (domain: string, service: string, data: Record<string, unknown>) => Promise<unknown>
+  services?: Record<string, Record<string, unknown> | undefined>
   /** Stany są wymyślone: to nie jest prawdziwy Home Assistant. */
   samples?: boolean
 }
@@ -41,7 +43,7 @@ export interface CardConfig extends ScreenConfig, HouseEntities {
   vacuum?: VacuumSpec
 }
 /** Polecenie z domku; `value` = jasność 0–1 albo temperatura. `gate` = brama wjazdowa: otwórz, zamknij albo zatrzymaj w ruchu. `wicket` = otwórz furtkę. `clean`, `pause`, `dock` = odkurzacz: sprzątaj, wstrzymaj, wróć do stacji. */
-export interface RoomCommand { ids: string[]; do: "on" | "off" | "brightness" | "open" | "close" | "stop" | "temperature" | "run" | "gate" | "wicket" | "clean" | "pause" | "dock"; value?: number }
+export interface RoomCommand { ids: string[]; do: "on" | "off" | "brightness" | "open" | "close" | "stop" | "temperature" | "run" | "gate" | "wicket" | "clean" | "pause" | "dock" | "mode"; value?: number; mode?: string; segments?: number[] }
 /** `battery`: telefon, w procentach; null = nieznana. */
 export interface FamilyMember { who: string; person: PersonSpec; name: string; battery: number | null }
 /** Bateria tabletu: procenty i czy się ładuje. */
@@ -49,7 +51,11 @@ export interface TabletBattery { level: number; charging: boolean }
 /** `operable`: brak = nie ma czym otworzyć, false = zamek nie odpowiada. */
 export interface WicketView { open: boolean; operable?: boolean }
 /** `battery` w procentach; null = nieznana. `pose`: gdzie robot i stacja stoją na planie. */
-export interface VacuumView { id: string; name: string; text: string; available: boolean; battery: number | null; pose: VacuumPose }
+export interface VacuumView { id: string; name: string; text: string; available: boolean; battery: number | null; pose: VacuumPose; modes?: VacuumModes; rooms?: VacuumRooms }
+/** Tryby sprzątania. `by`: co teraz decyduje o trybie zamiast nas; wybór trybu to wyłącza. */
+export interface VacuumModes { now: string | null; all: string[]; ready: boolean; by?: "genius" | "rooms" }
+/** Pokoje z mapy, na której robot teraz stoi. `queue`: co sprząta, po kolei, a `now`: gdzie jest. */
+export interface VacuumRooms { level: "ground" | "upper" | null; all: Segment[]; ready: boolean; queue: number[]; now: number | null }
 /** Jedno sprzątanie na liście: `at` to początek, a `null` oznacza trasę z mapy na żywo. */
 export interface TrailRun { id: string; at: number | null; busy?: boolean }
 /** Trasa robota w centymetrach planu. */

@@ -10,6 +10,7 @@ import type { ButtonView } from "../../../card/types"
 import type { Triple } from "~/utils/house-scene/house/format"
 import { APARTMENT, BUTTON, HAS_UPPER, HOUSE, LAND, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, SPACES, TECH_ID, YARD, type RoomKind } from "~/utils/house-scene/building/plan"
 import { spreadTemperatures } from "~/utils/house-scene/house/temperature"
+import { sweepRooms } from "~/utils/house-scene/house/vacuum"
 import type { Chore, Covered, HouseView, RoomDevice, SceneCamera, SceneLabel, SceneState, SceneWeather, SceneWind, Yard } from "~/utils/house-scene"
 import type { WaterNow } from "../../../card/water"
 import { litres, SEPTIC_FULL, septicTone, useDeviceDetails, watts } from "~/composables/useDeviceDetails"
@@ -199,13 +200,30 @@ const gateButton = computed(() => {
 const camera = ref<string | null>(null)
 const robot = computed(() => (moment.value ? undefined : vacuum.value))
 const robotOpen = ref(false)
+const PLAN_ROOMS = ROOMS.filter(({ kind }) => kind !== "garage").map(({ id, name, level, inside }) => ({
+  id, name, level, space: SPACES.findIndex((all) => all.some((one) => one.id === id)),
+  box: [Math.min(...inside.map(([x]) => x)), Math.max(...inside.map(([, x]) => x)), Math.min(...inside.map(([, , z]) => z)), Math.max(...inside.map(([, , , z]) => z))] as [number, number, number, number],
+}))
+const sweepable = computed(() => {
+  const found = robot.value?.rooms
+  return found ? sweepRooms(found.all, PLAN_ROOMS.filter(({ level }) => level === found.level)) : []
+})
+const sweepKeys = ref<string[]>([])
+const sweepPicks = computed(() => sweepKeys.value.flatMap((key) => sweepable.value.find((one) => one.key === key) ?? []))
+function toggleSweep(key: string) {
+  sweepKeys.value = sweepKeys.value.includes(key) ? sweepKeys.value.filter((one) => one !== key) : [...sweepKeys.value, key]
+}
+const picksRooms = computed(() => robotOpen.value && !!robot.value?.rooms?.ready && robot.value.rooms.level === view.value && !room.value && !opened.value && sweepable.value.some((one) => one.room))
+const sweepTags = computed(() => (picksRooms.value ? sweepPicks.value.flatMap(({ key, name, room: at }, i) => (at ? [{ key, name, at, turn: i + 1 }] : [])) : []))
+const picking = computed(() => (picksRooms.value ? { rooms: sweepable.value.flatMap(({ rooms }) => rooms), picked: sweepPicks.value.flatMap(({ rooms }) => rooms) } : null))
+watch(() => robot.value?.rooms?.ready, (ready) => { if (!ready) sweepKeys.value = [] })
 function openRobot() {
   camera.value = asked.value = picks.value = null
   robotOpen.value = true
 }
 const cameraWide = ref(false)
 const ownButtons = computed(() => {
-  if (opened.value || resting.value || layer.value || (view.value === "outside" && !labelsWanted.value && !host?.draft)) return []
+  if (opened.value || resting.value || layer.value || picksRooms.value || (view.value === "outside" && !labelsWanted.value && !host?.draft)) return []
   return buttons.value.filter((one) => one.view === view.value).flatMap((one): ButtonView[] => {
     const known = one.device.temperature && one.room ? rooms.value[one.room]?.find(({ id }) => id === one.device.id) : undefined
     if (moment.value) return known ? [{ ...one, device: known }] : []
@@ -471,6 +489,7 @@ const state = computed<SceneState | null>(() => info.value && ({
   trail: trail.value,
   heat: warmth.value ?? heat.value,
   heatBlend: !!warmth.value,
+  picking: picking.value,
   alerts: alerts.value.map(({ device }) => device),
   household: household.value,
   live: flowing.value,
@@ -630,6 +649,11 @@ onBeforeUnmount(() => window.removeEventListener("resize", measureRoom))
 watch(opened, (now) => { if (!now && !room.value) view.value = cameFrom }, { flush: "sync" })
 watch(room, (id) => { if (marked.value && !rooms.value[id ?? ""]?.some((one) => one.id === marked.value!.id)) marked.value = null })
 function enter(id: string | null) {
+  if (id && picksRooms.value) {
+    const own = sweepable.value.find(({ rooms }) => rooms.includes(id))
+    if (own) toggleSweep(own.key)
+    return
+  }
   if (opened.value || dismissed || moment.value) return
   closeMaps()
   room.value = id
@@ -829,9 +853,9 @@ onBeforeUnmount(() => {
     </div>
     <button
       v-if="robot && !opened && !resting && (!layer || layer === 'vacuum')" type="button" data-vacuum :aria-label="`${robot.name}: ${robot.text}${robot.battery === null ? '' : `, bateria ${robot.battery}%`}`" :title="robot.name" :aria-pressed="robotOpen"
-      class="invisible absolute left-0 top-0 pointer-events-auto cursor-pointer select-none" @pointerdown.stop @click="robotOpen ? (robotOpen = false) : openRobot()"
+      class="invisible absolute left-0 top-0 pointer-events-none select-none" @pointerdown.stop @click="robotOpen ? (robotOpen = false) : openRobot()"
     >
-      <span class="flex h-9 min-w-9 -translate-y-8 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gray-950/75 px-2 text-sm font-semibold text-white tabular-nums ring-1 hover:bg-gray-800" :class="robot.pose.state === 'error' ? 'ring-red-400' : robot.pose.state === 'cleaning' ? (robot.pose.mode === 'mop' ? 'ring-violet-400' : 'ring-sky-400') : 'ring-white/25'">
+      <span class="flex cursor-pointer h-9 min-w-9 -translate-y-8 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gray-950/75 px-2 text-sm font-semibold text-white tabular-nums ring-1 hover:bg-gray-800" :class="[picksRooms ? 'pointer-events-none' : 'pointer-events-auto', robot.pose.state === 'error' ? 'ring-red-400' : robot.pose.state === 'cleaning' ? (robot.pose.mode === 'mop' ? 'ring-violet-400' : 'ring-sky-400') : 'ring-white/25']">
         <UIcon v-if="robot.pose.mode !== 'mop'" name="i-lucide-disc-3" class="size-4" :class="[VACUUM_TONES[robot.pose.state], robot.pose.state === 'cleaning' && 'animate-spin motion-reduce:animate-none']" /><UIcon v-if="robot.pose.mode === 'mop' || robot.pose.mode === 'both'" name="i-lucide-droplets" data-mopping class="size-4 text-violet-400" /><template v-if="robot.battery !== null">{{ robot.battery }}%</template>
       </span>
     </button>
@@ -839,6 +863,10 @@ onBeforeUnmount(() => {
       v-for="one in heatTags" :key="`ruch ${one.id}`" :data-room="one.id" :title="`${one.name}: ${one.text}`"
       class="invisible absolute left-0 top-0 flex h-8 items-center whitespace-nowrap rounded-full bg-gray-950/75 px-3 text-sm font-semibold text-white tabular-nums ring-1 ring-white/25 transition-[opacity,visibility] duration-300"
     >{{ one.text }}</span>
+    <span
+      v-for="one in sweepTags" :key="`sprzątanie ${one.key}`" :data-room="one.at" :data-sweep="one.key"
+      class="invisible absolute left-0 top-0 flex h-10 min-w-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-3 text-sm font-semibold text-gray-950 ring-2 ring-white/70 max-sm:px-0"
+    ><span class="text-lg tabular-nums">{{ one.turn }}</span><span class="max-sm:sr-only">{{ one.name }}</span></span>
     <HomeCorner v-if="!opened && !room" :now="time" :past="!!moment" :told="told?.text" :weather="weatherText || null" :trouble="trouble" @weather="openDetails('weather')" :household="household" :family="reported?.family ?? []" :waste="waste" :plans="moment ? [] : plans" @person="moment || host?.showPerson($event)" />
     <template #view>
       <UButton
@@ -897,7 +925,7 @@ onBeforeUnmount(() => {
     <ItemPanel v-if="item && !opened && !camera" :key="item.id" ref="itemPanel" :item="item" :about="itemPlace" @close="closeItem()" @toggle="toggle" @act="act" @more="host?.showMore($event)" />
   </Transition>
   <Transition enter-active-class="transition duration-500" leave-active-class="transition duration-300" enter-from-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8" leave-to-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8">
-    <VacuumPanel v-if="robotOpen && robot && !opened && !camera && !item" :robot="robot" @close="robotOpen = false" @act="act({ ids: [], do: $event })" @more="host?.showMore(robot.id)" />
+    <VacuumPanel v-if="robotOpen && robot && !opened && !camera && !item" :robot="robot" @close="robotOpen = false" :rooms="sweepable" :picks="sweepPicks" :on-plan="picksRooms" @toggle="toggleSweep" @clear="sweepKeys = []" @act="act({ ids: [], ...$event })" @more="host?.showMore(robot.id)" />
   </Transition>
   <Transition enter-active-class="transition duration-500" leave-active-class="transition duration-300" enter-from-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8" leave-to-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8">
     <CameraPanel v-if="camera" :id="camera" v-model:wide="cameraWide" :cameras="cameras" @close="camera = null" @open="openCamera" />
