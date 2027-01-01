@@ -1,5 +1,5 @@
 import { BUTTON_DOMAINS, ITEM_DOMAINS } from "../src/utils/house-scene/house/item"
-import { BUTTON, DOORS, GARAGE_ID, HOUSE, ITEM, ROOMS, TREE_ID, YARD } from "../src/utils/house-scene/building/plan"
+import { BUTTON, DOORS, GARAGE_ID, HOUSE, ITEM, ROOMS, TREE_ID, YARD, ZONES } from "../src/utils/house-scene/building/plan"
 import type { Presence, RoomDevice } from "../src/utils/house-scene/types"
 import type { ButtonView, CardConfig, Hass, HassState, RoomCommand, SceneView } from "./types"
 
@@ -9,6 +9,8 @@ const KINDS: Record<string, RoomDevice["kind"]> = {
 }
 const domainOf = (id: string) => id.split(".")[0]!
 export const ROOM_IDS = ROOMS.map(({ id }) => id)
+/** Wszystko, co ma czujniki obecności: pokoje i strefy na działce. */
+export const PLACE_IDS = [...ROOM_IDS, ...ZONES.map(({ id }) => id).filter((id) => !ROOM_IDS.includes(id))]
 const LIGHT_IDS = [...YARD.map(({ id }) => id as string), ...ROOM_IDS]
 
 const lightIds = (config: CardConfig, room: string) => [config.lights?.[room] ?? []].flat()
@@ -33,7 +35,7 @@ export const roomEntities = (config: CardConfig) => [...new Set([...LIGHT_IDS.fl
 export const sceneEntities = (config: CardConfig) => [config.scenes ?? []].flat().filter((id) => ["scene", "script"].includes(domainOf(id)))
 export const doorEntities = (config: CardConfig) => DOORS.flatMap(({ id }) => config.doors?.[id] || [])
 export const presenceIds = (config: CardConfig, room: string) => [config.presence?.[room] ?? []].flat().filter(Boolean)
-export const presenceEntities = (config: CardConfig) => ROOM_IDS.flatMap((room) => presenceIds(config, room))
+export const presenceEntities = (config: CardConfig) => PLACE_IDS.flatMap((room) => presenceIds(config, room))
 const GATE_DOMAINS = ["cover", "switch", "input_boolean", "button", "input_button", "script"]
 const gateControl = (config: CardConfig) => [config.driveway_gate_control, config.driveway_gate].find((id) => id && GATE_DOMAINS.includes(domainOf(id)))
 export const gateEntities = (config: CardConfig) => [...new Set([config.driveway_gate, gateControl(config)])].filter((id): id is string => !!id && !!KINDS[domainOf(id)])
@@ -113,6 +115,7 @@ export function createRooms(hass: () => Hass, config: CardConfig, draft = false)
       })
     }
     for (const [room, { on, since }] of Object.entries(presence())) {
+      if (!ROOM_IDS.includes(room)) continue
       const from = new Date(since)
       const time = from.toDateString() === new Date().toDateString() ? from.toLocaleTimeString("pl", { hour: "2-digit", minute: "2-digit" }) : from.toLocaleDateString("pl", { day: "numeric", month: "short" })
       ;(all[room] ??= []).unshift({ id: `presence.${room}`, name: "Obecność", kind: "sensor", on, available: true, value: on ? "ktoś jest" : since ? `pusto od ${time}` : "pusto" })
@@ -146,7 +149,7 @@ export function createRooms(hass: () => Hass, config: CardConfig, draft = false)
   }
   function presence(): Record<string, Presence> {
     const { states } = hass()
-    return Object.fromEntries(ROOM_IDS.flatMap((room) => {
+    return Object.fromEntries(PLACE_IDS.flatMap((room) => {
       const known = presenceIds(config, room).map((id) => states[id]).filter((one): one is HassState => !!one && !["unavailable", "unknown"].includes(one.state))
       if (!known.length) return []
       const on = known.some((one) => one.state === "on")

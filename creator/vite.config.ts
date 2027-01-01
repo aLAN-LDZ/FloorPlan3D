@@ -25,5 +25,5 @@ export default defineConfig({
     outDir: `${FRONTEND}/creator`, emptyOutDir: true, target: "safari16", chunkSizeWarningLimit: 3000,
     rollupOptions: { input: [here("index.html"), here("preview.html")] },
   },
-  server: { port: 5190, hmr: false, open: !process.env.NO_OPEN, fs: { allow: [here("..")] } },
+  server: { port: 5190, hmr: false, open: !process.env.NO_OPEN && "/dev.html", fs: { allow: [here("..")] } },
 })

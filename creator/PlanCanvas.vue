@@ -20,7 +20,7 @@ import { boundsOf, moveSide, ringsOf } from "../src/utils/house-scene/house/ring
 import { copiesOf, lookOf, narrowOf, ringOf } from "../src/utils/house-scene/house/parts"
 import { OVERHANG, roofOf } from "../src/utils/house-scene/house/roofs"
 import { cornersOf, doorsOf, inGarage } from "../src/utils/house-scene/house/garages"
-import { addGarage, addGate, addPaving, dropCovered, dropMovers, dropYard, garageFits, garageMovers, drawOwn, gateAt, gateLine, movedRing, moveMover, placeWicket, turnCar, wicketLine } from "./yard"
+import { addGarage, addGate, addPaving, dropCovered, dropMovers, dropYard, garageFits, garageMovers, drawOwn, gateAt, gateLine, movedRing, moveMover, placeWicket, turnCar, wicketLine, addZone, dropZone } from "./yard"
 import { apartment, commit, commitRoads, devices, doc, fence, fresh, gatesNow, level, ownGates, library, plan, planUrl, removeThing, result, roadAt, ui } from "./store"
 import { frameOf, lowFirst, topView } from "./topview"
 
@@ -36,7 +36,7 @@ const turn = ref<Turn>(0)
 const calibration = ref<Point[]>([])
 const emit = defineEmits<{ calibrate: [points: [Point, Point]] }>()
 type Drag = { kind: "layPanels"; from: Point } | { kind: "kitchen"; from: Point; id: string } | { kind: "panels" | "moveKitchen"; id: string; dx: number; dz: number } | { kind: "kitchenEdge"; id: string; side: number } | { kind: "kitchenSpot"; id: string; key: "sink" | "hob" } | { kind: "part"; id: string; dx: number; dz: number } | { kind: "partEdge"; id: string; side: number } | { kind: "roof"; from: Point; id: string } | { kind: "roofEdge"; id: string; side: number } | { kind: "pan"; px: number; pz: number; x: number; z: number; moved: boolean } | { kind: "wall"; id: string; last: number } | { kind: "end"; id: string; end: "from" | "to" }
-  | { kind: "opening"; id: string; grab: number } | { kind: "edge"; id: string; start: boolean; off: number; was: OpeningSpec; all: string; turned: boolean; origin?: Point } | { kind: "item" | "button" | "lamp" | "thing"; id: string; dx: number; dz: number } | { kind: "plan"; dx: number; dz: number } | { kind: "stairs" | "road"; from: Point } | { kind: "moveRoad"; id: string; dx: number; dz: number } | { kind: "wicket"; dx: number; dz: number } | { kind: "yard"; what: "paving" | "gate" | "garage"; id: string; dx: number; dz: number; from: Point }
+  | { kind: "opening"; id: string; grab: number } | { kind: "edge"; id: string; start: boolean; off: number; was: OpeningSpec; all: string; turned: boolean; origin?: Point } | { kind: "item" | "button" | "lamp" | "thing"; id: string; dx: number; dz: number } | { kind: "plan"; dx: number; dz: number } | { kind: "stairs" | "road"; from: Point } | { kind: "moveRoad"; id: string; dx: number; dz: number } | { kind: "wicket"; dx: number; dz: number } | { kind: "yard"; what: "paving" | "zone" | "gate" | "garage"; id: string; dx: number; dz: number; from: Point }
 let drag: Drag | { kind: "corner"; index: number; insert: boolean; from: Point } | null = null
 let fenceWas: ReturnType<typeof fence> | null = null
 
@@ -84,12 +84,13 @@ function addPart(part: Omit<PartSpec, "id" | "level">) {
 const sketch = ref<Point[]>([])
 const plotRing = computed(() => (doc.house && !apartment.value && ui.level === "ground" ? doc.house.outside.plot?.ring ?? null : null))
 const plotting = computed(() => ui.tool === "plot" && ui.level === "ground")
-const tracing = computed(() => plotting.value && !ui.laying && !ui.scaling && (ui.yard === "plot" || ui.yard === "paving"))
-const shapeRing = computed(() => (ui.yard === "paving" ? doc.house?.outside.paving?.find(({ id }) => id === ui.shape)?.ring ?? null : plotRing.value))
+const tracing = computed(() => plotting.value && !ui.laying && !ui.scaling && (ui.yard === "plot" || ui.yard === "paving" || ui.yard === "zone"))
+const shapeRing = computed(() => (ui.yard === "paving" || ui.yard === "zone" ? doc.house?.outside[ui.yard === "zone" ? "zones" : "paving"]?.find(({ id }) => id === ui.shape)?.ring ?? null : plotRing.value))
+const shapeOf = () => (ui.yard === "paving" || ui.yard === "zone" ? { type: ui.yard, id: ui.shape } : null)
 const landmarks = computed<Point[]>(() => {
   const { outside, levels } = doc.house!
   const home = around(levels[0]!.walls.map(rectOf))
-  return [...(levels[0]!.walls.length ? [[home[0], home[2]], [home[1], home[3]]] as Point[] : []), ...(ui.yard === "paving" ? [...outside.plot?.ring ?? [], ...(outside.garages ?? []).flatMap(cornersOf), ...levels[0]!.openings.flatMap((one): Point[] => { const wall = one.kind === "garage" && levels[0]!.walls.find(({ id }) => id === one.wall); if (!wall) return []; const [a, b, , d] = openingRect(one, wall); return [[a, d], [b, d]] })] : []), ...(outside.paving ?? []).filter(({ id }) => id !== ui.shape).flatMap(({ ring }) => ring)]
+  return [...(levels[0]!.walls.length ? [[home[0], home[2]], [home[1], home[3]]] as Point[] : []), ...(ui.yard === "paving" || ui.yard === "zone" ? [...outside.plot?.ring ?? [], ...(outside.garages ?? []).flatMap(cornersOf), ...levels[0]!.openings.flatMap((one): Point[] => { const wall = one.kind === "garage" && levels[0]!.walls.find(({ id }) => id === one.wall); if (!wall) return []; const [a, b, , d] = openingRect(one, wall); return [[a, d], [b, d]] })] : []), ...(outside.paving ?? []).filter(({ id }) => id !== ui.shape).flatMap(({ ring }) => ring)]
 })
 const mapped = computed(() => plotting.value && !!plan.value)
 const plotBad = computed(() => !!doc.house && !!plotProblem(doc.house))
@@ -124,8 +125,8 @@ function addCorner() {
 }
 function closePlot() {
   if (sketch.value.length < 3) return
-  if (ui.yard === "paving") {
-    if (addPaving(sketch.value)) [sketch.value, typed.value, guides.value] = [[], "", {}]
+  if (ui.yard === "paving" || ui.yard === "zone") {
+    if ((ui.yard === "zone" ? addZone : addPaving)(sketch.value)) [sketch.value, typed.value, guides.value] = [[], "", {}]
     return
   }
   if (crosses(sketch.value)) return void (ui.notice = t("problem.plotCross"))
@@ -349,8 +350,10 @@ function remove() {
     if (ring && ring.length > 3) ring.splice(Number(at.id), 1)
     else ui.notice = t("plot.least")
     const before = fence()
-    ui.selected = ui.yard === "paving" ? { type: "paving", id: ui.shape } : null
+    ui.selected = shapeOf()
     return commitRoads(before)
+  } else if (at.type === "zone") {
+    return dropZone(at.id)
   } else if (at.type === "paving" || at.type === "gate" || at.type === "garage") {
     return dropYard(at.type, at.id)
   } else if (at.type === "thing") removeThing(at.id as DeviceId)
@@ -487,6 +490,7 @@ const ownRoads = computed(() => {
   const { driveway, path = [] } = doc.house!.outside
   return ui.level === "ground" ? [...(driveway ? [{ id: "driveway", rect: road.value[0] ?? driveway }] : []), ...path.map((rect, i) => ({ id: String(i), rect }))] : []
 })
+const zones = computed(() => (ui.level === "ground" && !apartment.value ? doc.house?.outside.zones ?? [] : []))
 const pavings = computed(() => (ui.level === "ground" && !apartment.value ? doc.house?.outside.paving ?? [] : []))
 const garages = computed(() => (ui.level === "ground" && !apartment.value ? doc.house?.outside.garages ?? [] : []))
 const gateLines = computed(() => (plot.value && !BUILDING.includes(ui.tool) ? gatesNow() : []).flatMap((one) => { const line = gateLine(one); return line ? [{ one, line }] : [] }))
@@ -581,10 +585,11 @@ function holdYard(type: string, id: string, at: Point) {
     drag = { kind: "wicket", dx: line ? (line[0][0] + line[1][0]) / 2 - at[0] : 0, dz: line ? (line[0][1] + line[1][1]) / 2 - at[1] : 0 }
     return true
   }
-  if (type !== "paving" && type !== "gate" && type !== "garage") return false
+  if (type === "zone" && !(plotting.value && ui.yard === "zone")) return false
+  if (type !== "paving" && type !== "zone" && type !== "gate" && type !== "garage") return false
   const { outside } = doc.house!
-  const spot = type === "paving" ? outside.paving!.find((one) => one.id === id)!.ring[0]! : type === "garage" ? outside.garages!.find((one) => one.id === id)!.at : [gatesNow().find((one) => one.id === id)!.at, 0] as Point
-  if (type === "paving") ui.shape = id
+  const spot = type === "zone" ? outside.zones!.find((one) => one.id === id)!.ring[0]! : type === "paving" ? outside.paving!.find((one) => one.id === id)!.ring[0]! : type === "garage" ? outside.garages!.find((one) => one.id === id)!.at : [gatesNow().find((one) => one.id === id)!.at, 0] as Point
+  if (type === "paving" || type === "zone") ui.shape = id
   if (plotting.value) ui.yard = type
   ui.selected = { type, id }
   drag = { kind: "yard", what: type, id, dx: spot[0] - at[0], dz: spot[1] - at[1], from: at }
@@ -594,8 +599,8 @@ function moveYard({ what, id, dx, dz, from }: Extract<Drag, { kind: "yard" }>, a
   if (Math.hypot(at[0] - from[0], at[1] - from[1]) < 4 * view.k) return
   const { outside } = doc.house!
   const [x, z] = [grid(at[0] + dx), grid(at[1] + dz)]
-  if (what === "paving") {
-    const one = outside.paving!.find((paving) => paving.id === id)!
+  if (what === "paving" || what === "zone") {
+    const one = outside[what === "zone" ? "zones" : "paving"]!.find((shape) => shape.id === id)!
     one.ring = movedRing(one, x - one.ring[0]![0], z - one.ring[0]![1])
   } else if (what === "gate") {
     const one = ownGates().find((gate) => gate.id === id)!
@@ -642,7 +647,7 @@ function down(event: PointerEvent) {
     if (ui.laying && plan.value) return void (drag = { kind: "plan", dx: plan.value.x - at[0], dz: plan.value.z - at[1] })
     if (sketch.value.length || (ui.yard === "plot" && !plotRing.value)) return addCorner()
     if (type === "corner" || type === "side") {
-      ui.selected = type === "corner" ? { type, id } : ui.yard === "paving" ? { type: "paving", id: ui.shape } : null
+      ui.selected = type === "corner" ? { type, id } : shapeOf()
       fenceWas = fence()
       return void (drag = { kind: "corner", index: Number(id), insert: type === "side", from: at })
     }
@@ -650,7 +655,7 @@ function down(event: PointerEvent) {
       ui.selected = null
       return addCorner()
     }
-    if (holdYard(type!, id, at)) return
+    if (!(ui.yard === "zone" && type !== "zone") && holdYard(type!, id, at)) return
     const before = fence()
     const idle = !ui.selected
     ui.selected = null
@@ -1171,6 +1176,10 @@ const arrow = computed(() => {
     />
     <rect v-for="{ id, rect } in ownRoads" :key="`q${id}`" v-bind="box(rect)" clip-path="url(#plot)" :data-hit="`road:${id}`" class="cursor-move" :class="{ grip: plotting }" fill="#94a3b8" fill-opacity=".45" :stroke="picked('road', id) ? '#fbbf24' : '#e2e8f0'" :stroke-width="view.k * 1.5" />
     <polygon v-for="one in pavings" :key="`w${one.id}`" :points="one.ring.join(' ')" clip-path="url(#plot)" :data-hit="`paving:${one.id}`" class="cursor-move" :class="{ grip: plotting }" fill="#94a3b8" fill-opacity=".5" stroke-linejoin="round" :stroke="picked('paving', one.id) || (tracing && ui.yard === 'paving' && ui.shape === one.id) ? '#fbbf24' : '#e2e8f0'" :stroke-width="view.k * 1.5" />
+    <g v-for="one in zones" :key="`sf${one.id}`" :opacity="plotting && ui.yard === 'zone' ? 1 : 0.55">
+      <polygon :points="one.ring.join(' ')" :data-hit="`zone:${one.id}`" :class="plotting && ui.yard === 'zone' ? 'grip cursor-move' : 'pointer-events-none'" fill="#2dd4bf" fill-opacity=".16" stroke-linejoin="round" :stroke-dasharray="`${view.k * 8} ${view.k * 5}`" :stroke="picked('zone', one.id) || (tracing && ui.yard === 'zone' && ui.shape === one.id) ? '#fbbf24' : '#2dd4bf'" :stroke-width="view.k * 1.5" />
+      <text :x="one.ring.reduce((sum, at) => sum + at[0], 0) / one.ring.length" :y="one.ring.reduce((sum, at) => sum + at[1], 0) / one.ring.length" text-anchor="middle" dominant-baseline="middle" :font-size="view.k * 12" fill="#99f6e4" pointer-events="none">{{ one.name }}</text>
+    </g>
     <g v-for="{ one, line } in gateLines" :key="`j${one.id}`" :data-hit="`gate:${one.id}`" class="cursor-ew-resize" :class="{ grip: plotting }">
       <title>{{ t("yard.gate") }}</title>
       <line :x1="line[0][0]" :y1="line[0][1]" :x2="line[1][0]" :y2="line[1][1]" stroke="#0b1220" stroke-linecap="round" :stroke-width="view.k * 10" />

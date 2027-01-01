@@ -2,13 +2,19 @@ import { host } from "../../app/shims"
 
 export type HeatSpan = "today" | "day" | "week"
 const DAY_MS = 24 * 3_600_000
-const since = (span: HeatSpan) => (span === "today" ? new Date().setHours(0, 0, 0, 0) : Date.now() - (span === "day" ? 1 : 7) * DAY_MS)
+const since = (span: HeatSpan, until: number) => (span === "today" ? new Date(until).setHours(0, 0, 0, 0) : until - (span === "day" ? 1 : 7) * DAY_MS)
 
 const REFRESH_MS = 5 * 60_000
+type Visits = (from: number, until: number) => Record<string, number>
 
-export function useHeat() {
+/**
+ * Mapa ruchu. `then` = chwila z wehikułu czasu: okno kończy się na niej, nie na teraz.
+ * `apart` = miejsca liczone osobno (strefy na działce), żeby ruchliwy ogród nie gasił pokoi.
+ */
+export function useHeat(then: () => number | null = () => null, apart: (id: string) => boolean = () => false) {
   const span = ref<HeatSpan>("day")
-  const traffic = shallowRef<Record<string, number> | null>(null)
+  const visits = shallowRef<Visits | null>(null)
+  const loaded = ref(0)
   const loading = ref(false)
   const problem = ref("")
   let timer: ReturnType<typeof setInterval> | undefined
@@ -19,9 +25,12 @@ export function useHeat() {
     const mine = ++turn
     loading.value = true
     try {
-      const found = await host.traffic(since(span.value))
+      const now = Date.now()
+      const from = since(span.value, then() === null ? now : now - DAY_MS)
+      const found = host.visits ? await host.visits(from) : await host.traffic(from).then((all): Visits => () => all)
       if (mine !== turn) return
-      traffic.value = found
+      loaded.value = now
+      visits.value = found
       problem.value = ""
     } catch {
       if (mine !== turn) return
@@ -41,14 +50,22 @@ export function useHeat() {
     turn++
     clearInterval(timer)
     loading.value = false
-    traffic.value = null
+    visits.value = null
   }
   onBeforeUnmount(hide)
 
+  const traffic = computed<Record<string, number> | null>((before) => {
+    if (!visits.value) return null
+    const until = then() ?? loaded.value
+    const found = visits.value(since(span.value, until), until)
+    return before && JSON.stringify(before) === JSON.stringify(found) ? before : found
+  })
   const heat = computed(() => {
     if (!traffic.value) return null
-    const most = Math.max(...Object.values(traffic.value), 1)
-    return Object.fromEntries(Object.entries(traffic.value).map(([id, visits]) => [id, Math.sqrt(visits / most)]))
+    const all = Object.entries(traffic.value)
+    const most = (outdoors: boolean) => Math.max(...all.filter(([id]) => apart(id) === outdoors).map(([, count]) => count), 1)
+    const [inside, outside] = [most(false), most(true)]
+    return Object.fromEntries(all.map(([id, count]) => [id, Math.sqrt(count / (apart(id) ? outside : inside))]))
   })
-  return { span, traffic, heat, loading, problem, show, hide }
+  return { span, traffic, heat, loading, problem, show, hide, reload: load }
 }

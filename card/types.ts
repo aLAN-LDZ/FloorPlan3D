@@ -118,6 +118,8 @@ export interface HouseHost {
   travel: () => Promise<Past>
   /** Ile razy wykryto kogoś w pokojach od tej chwili (ms). */
   traffic: (from: number) => Promise<Record<string, number>>
+  /** Historia czujników obecności od `from`, z której liczy się ruch w dowolnym oknie. Bez niej mapa zna tylko `traffic`. */
+  visits?: (from: number) => Promise<(from: number, until: number) => Record<string, number>>
   /** Przykładowe temperatury pokoi; z prawdziwym Home Assistantem ich nie ma, są w `rooms`. */
   temperatures?: () => Record<string, number>
   /** Wydarzenia i wywozy śmieci na najbliższe dni. */

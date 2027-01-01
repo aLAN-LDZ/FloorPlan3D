@@ -72,6 +72,7 @@ export const roomFields = (id: string): Field[] => [
   { key: `rooms.${id}`, kind: "many", domains: ["light", "switch", "input_boolean", "fan", "media_player", "cover", "climate", "scene", "script", "button", "input_button", "sensor", "binary_sensor"], name: "room_devices" },
   { key: `presence.${id}`, kind: "many", domains: ["binary_sensor", "input_boolean"], name: "room_presence" },
 ]
+export const zoneFields = (id: string): Field[] => [{ key: `presence.${id}`, kind: "many", domains: ["binary_sensor", "input_boolean"], name: "zone_motion" }]
 export const doorField = (id: string): Field[] => [{ key: `doors.${id}`, domains: ["binary_sensor", "cover", "input_boolean"], name: "door" }]
 export const GARAGE: Field[] = [{ key: "garage_door", domains: GATE }]
 

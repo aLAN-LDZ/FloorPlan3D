@@ -54,6 +54,7 @@ Najłatwiej rysuje się po rzucie domu. Przygotuj go jako obrazek PNG, JPG albo 
 6. **Działka.** Tu jest wszystko, co leży wokół domu:
    - **Granice.** Klikaj narożniki po kolei, także na skos, a długość boku możesz wpisać z klawiatury. Działkę zamyka kliknięcie pierwszego narożnika. Potem możesz przeciągać narożniki, dodawać nowe na środku boku i wybrać ogrodzenie: metalowe, drewniane albo żywopłot. Karta nadal pokazuje okolicę domu, a przycisk z chorągiewką całą działkę. Bez rysowania zostaje samo koło wokół domu.
    - **Podjazd i kostka.** Obrysuj kostkę tak samo jak działkę, w dowolnym kształcie i w kilku kawałkach. Bez rysowania podjazd stanie przed garażem. Dom bez garażu nie ma podjazdu, dopóki go nie narysujesz albo nie dodasz auta lub bramy wjazdowej.
+   - **Strefa.** Obrysuj kawałek działki, na przykład podjazd albo ogród za domem, nazwij go i przypnij czujniki ruchu. Strefa niczego nie buduje: służy mapom i pokazuje ruch na zewnątrz.
    - **Brama.** Staje sama tam, gdzie kostka dochodzi do ulicy. Możesz ją przesunąć wzdłuż granicy, zmienić jej szerokość i dodać następne, każdą z własną encją.
    - **Ścieżka do furtki.** Złóż ją z jednego albo kilku prostokątów. Bez rysowania pobiegnie prosto od drzwi.
    - **Garaż.** To garaż wolnostojący: ustawisz mu rozmiar, obrót, dach płaski albo dwuspadowy, kolory, liczbę bram i encję każdej z nich. Auto postawione w środku samo stanie przodem do bramy.
@@ -146,9 +147,11 @@ Ikony przeciągniesz na planie i w podglądzie 3D. Wysokość zmienia niebieska 
 
 **Mapy domu.** Po prawej stronie karty, pod ikoną warstw, są mapy, które pojawiają się, gdy jest z czego je zrobić:
 
-- **Obecność:** w których pokojach był największy ruch, według czujników ruchu.
+- **Obecność:** w których pokojach był największy ruch, według czujników ruchu. W widoku z zewnątrz pokazuje to samo dla stref na działce.
 - **Odkurzacz:** gdzie robot sprzątał. Pasy to odkurzanie, a niebieski to mopowanie.
 - **Temperatura:** kolory od najzimniejszego do najcieplejszego pokoju.
+
+Mapy działają też po cofnięciu czasu: obecność liczy się wtedy do wybranej chwili, a temperatura jest z tej chwili. Gdy czujnik ruchu w strefie na działce kogoś widzi, strefa pulsuje w widoku z zewnątrz.
 
 Jeśli dom pokazuje pobór prądu odwrotnie, włącz w **Ustawieniach** „Odwróć znak sieci” albo „Odwróć znak baterii”.
 
@@ -211,7 +214,7 @@ npm run demo    # karta na danych pokazowych: http://localhost:5180
 
 | Komenda | Co robi |
 |---|---|
-| `npm start` | uruchamia kreator |
+| `npm start` | uruchamia kreator na Twoim domu z `my-house/`, z udawanym Home Assistantem: w widoku 3D zapalisz i zgasisz światła, uruchomisz sceny |
 | `npm run dev` | kreator i karta z udawanym Home Assistantem, sam odświeża się po zmianie kodu |
 | `npm run build` | buduje integrację w `custom_components/floorplan3d/` |
 | `npm run demo` | pokazuje zbudowaną kartę na danych pokazowych |

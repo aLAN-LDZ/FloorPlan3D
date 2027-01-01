@@ -7,7 +7,7 @@ import { ITEM_ICONS, buttonIconOf } from "../src/utils/item-icons"
 import CloseButton from "./CloseButton.vue"
 import EntityFields from "./EntityFields.vue"
 import EntityPicker from "./EntityPicker.vue"
-import { DEVICE_KINDS, DOES, GARAGE, KIND_DOMAINS, SETUP, THINGS, doorField, kindOf, outdoorOnly, renameRoom, roomFields, setKind as setDevice, setValue, type DeviceKind } from "./entities"
+import { DEVICE_KINDS, DOES, GARAGE, KIND_DOMAINS, SETUP, THINGS, doorField, kindOf, outdoorOnly, renameRoom, roomFields, zoneFields, setKind as setDevice, setValue, type DeviceKind } from "./entities"
 import NumberField from "./NumberField.vue"
 import { copiesOf, lengthwise, lookOf, narrowOf, spanOf } from "../src/utils/house-scene/house/parts"
 import { COUNTER, frontOf, LOOKS, roomHigh, TOPS, wideOf } from "../src/utils/house-scene/house/kitchen"
@@ -40,6 +40,7 @@ function resizeRoad(value: number) {
   commitRoads(before)
 }
 const paving = computed(() => (pick.value?.type === "paving" ? pick.value.one : null))
+const zone = computed(() => (pick.value?.type === "zone" ? pick.value.one : null))
 const gate = computed(() => (pick.value?.type === "gate" ? pick.value.one : null))
 const mainGate = computed(() => !!gate.value && !gate.value.button && gatesNow()[0]?.id === gate.value.id)
 const freeGarage = computed(() => (pick.value?.type === "garage" ? pick.value.one : null))
@@ -317,6 +318,12 @@ function changeDevice(kind: DeviceKind) {
       <template v-else-if="paving">
         <h2>{{ t("yard.paving") }}: {{ Math.round(Math.abs(areaOf(paving.ring)) / 10_000) }} m²</h2>
         <p class="small">{{ t("yard.pavingEdit") }}</p>
+      </template>
+      <template v-else-if="zone">
+        <h2>{{ t("yard.zone") }}: {{ Math.round(Math.abs(areaOf(zone.ring)) / 10_000) }} m²</h2>
+        <label>{{ t("field.name") }}<input :value="zone.name" data-zone-name @change="zone!.name = ($event.target as HTMLInputElement).value.trim() || zone!.name; commit()"></label>
+        <EntityFields :fields="zoneFields(zone.id)" />
+        <p class="small">{{ t("yard.zoneEdit") }}</p>
       </template>
       <template v-else-if="gate">
         <h2>{{ t("yard.gate") }}</h2>

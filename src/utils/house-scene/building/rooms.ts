@@ -10,11 +10,12 @@ import type { Cut } from "./cut"
 import { FIXTURES } from "./fixtures"
 import type { Home } from "./home"
 import { EQUIPMENT, MOUNTS, type Frame } from "../constants"
-import { BUTTON, CM, GLAZED, GROUNDS, H, BUTTONS, LAND, OPENINGS, PATIO_TOP, roomOf, POWER_ID, ROOMS, SPACES, TECH_ID, TREE_ID, floorOf, nearestRoom, planAt, under, wx, wy, wz, yardAt, type Room } from "./plan"
+import { BUTTON, CM, GLAZED, GROUNDS, H, BUTTONS, LAND, OPENINGS, PATIO_TOP, roomOf, POWER_ID, ROOMS, SPACES, TECH_ID, TREE_ID, floorOf, nearestRoom, planAt, under, wx, wy, wz, yardAt, type Room, ZONES } from "./plan"
 import { createChristmasTree } from "./christmas-tree"
 import { createHeat } from "./heat"
 import { createTrail } from "./trail"
 import { createPresence } from "./presence"
+import { createZones } from "./zones"
 import { createSight, houseAway } from "../sight"
 import type { Windows } from "./windows"
 
@@ -293,6 +294,7 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
   }
 
   const middles = new Map(ROOMS.map(({ id, level, middle: [x, z] }) => [id, new THREE.Vector3(wx(x), wy(floorOf(level) + 20), wz(z))]))
+  const zoneMiddles = new Map(ZONES.map(({ id, middle: [x, z] }) => [id, new THREE.Vector3(wx(x), 0.3, wz(z))]))
   const project = (at: THREE.Vector3) => {
     hit.copy(at).applyMatrix4(world.matrixWorld).project(camera)
     return Math.abs(hit.x) < 1 && Math.abs(hit.y) < 1 && hit.z < 1 ? { x: (hit.x + 1) / 2 * canvas.clientWidth, y: (1 - hit.y) / 2 * canvas.clientHeight } : null
@@ -324,7 +326,11 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
   function placeTags(elements: HTMLElement[]) {
     const { view = "outside" } = shared.state
     const open = view !== "outside" && !shared.state.room && shared.indoors === 0 && shared.cutSettled
-    for (const element of elements) place(element, middles.get(element.dataset.room!), open)
+    const yard = view === "outside" && !shared.state.room && shared.intro === 1
+    for (const element of elements) {
+      const zone = zoneMiddles.get(element.dataset.room!)
+      place(element, zone ?? middles.get(element.dataset.room!), zone ? yard : open)
+    }
   }
   const inSight = createSight(stage)
   const discEdge = (x: number) => edgeZ(THREE.MathUtils.clamp(x, 1 - ISLAND_RADIUS, ISLAND_RADIUS - 1))
@@ -465,5 +471,5 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
     placeMenu(options.labelBox)
   }
 
-  return { ...createPresence(stage), ...createHeat(stage), ...createTrail(stage), release: roomLight.dispose, lightRooms, spillLight, windowGlow, hover, pointAt, pickRoom, pickDevice, placeButtons, place, moveButton }
+  return { ...createPresence(stage), ...createZones(stage), ...createHeat(stage), ...createTrail(stage), release: roomLight.dispose, lightRooms, spillLight, windowGlow, hover, pointAt, pickRoom, pickDevice, placeButtons, place, moveButton }
 }

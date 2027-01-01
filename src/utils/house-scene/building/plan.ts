@@ -399,3 +399,5 @@ export const YARD: { id: YardZone; name: string; label: string; button: readonly
 ] as const).map(([id, name, label]) => ({ id, name, label, button: HOUSE.outside.buttons[id] }))
 export const SOFFIT_LAMPS = (HOUSE.outside.lights ?? []).map(({ zone, at: [x, z] }) => ({ zone, x, z, h: Math.min(H.ceiling, ...FLATS.filter(({ over }) => has(over, x, z)).map(({ base }) => base), ...DETAILS.filter(({ over, low }) => low > 200 && has(over, x, z)).map(({ low }) => low)) }))
 export const CAMERAS = HOUSE.outside.cameras ?? []
+/** Strefy na działce: `middle` = środek ciężkości narożników, tam stoi etykieta mapy. */
+export const ZONES = (APARTMENT ? [] : HOUSE.outside.zones ?? []).filter(({ ring }) => ring.length > 2).map(({ id, name, ring }) => ({ id, name, ring, middle: [0, 1].map((k) => ring.reduce((sum, at) => sum + at[k]!, 0) / ring.length) as [number, number] }))
