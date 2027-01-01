@@ -498,6 +498,11 @@ const green = computed(() => {
   return now && all && doc.house!.levels[0]!.rooms.length ? [...[...all.trees, ...all.far.trees].filter(([x, z]) => !now.land || now.land.within(x, z)).map(([x, z]) => ({ at: now.toPlan(x, z), r: 0.85 / CM })), ...[...all.bushes, ...all.far.bushes].filter(([x, z]) => !now.land || now.land.within(x, z)).map(([x, z, r]) => ({ at: now.toPlan(x, z), r: r / CM }))] : []
 })
 const underlay = computed(() => plan.value ?? doc.extra.plans[ui.level])
+const station = computed(() => doc.house?.vacuum?.maps?.[ui.level]?.dock)
+function openVacuum() {
+  if (ui.mapping || ui.tool !== "select") return
+  Object.assign(ui, { selected: null, tool: "device", device: "", mapping: true })
+}
 
 const roofs = computed(() => (ui.tool === "roof" ? (doc.house?.roofs ?? []).filter((one) => one.level === ui.level).map((one) => ({ one, seams: one.slopes ? roofOf(one, 0).seams : [], reach: one.slopes ? roofOf(one, 0).reach : one.over })) : []))
 const draftRoof = computed(() => (ui.tool === "roof" && !ui.roof.panels && doc.house && !draftStairs.value && !roofs.value.some(({ one: { over: [x0, x1, z0, z1] } }) => raw.value[0] > x0 && raw.value[0] < x1 && raw.value[1] > z0 && raw.value[1] < z1) ? roofSpotAt(doc.house, ui.level, raw.value) : undefined))
@@ -624,6 +629,7 @@ function down(event: PointerEvent) {
     }
     return
   }
+  if (ui.mapping) return plan.value ? void (drag = { kind: "plan", dx: plan.value.x - at[0], dz: plan.value.z - at[1] }) : pan()
   if (ui.tool === "build" && ui.build.part === "post") return void addPart({ kind: "post", over: draftPost.value! })
   if (lining.value) return start.value ? addWall() : void (start.value = cursor.value)
   const hit = (event.target as Element).closest<SVGElement>("[data-hit]")
@@ -1142,7 +1148,7 @@ const arrow = computed(() => {
 
 <template>
   <svg
-    ref="svg" class="plan h-full w-full touch-none outline-none" :class="{ drawing: !['select', 'house', 'setup', 'item', 'light', 'device', 'people'].includes(ui.tool) || !!ui.device || !!ui.dragging || ui.scaling, 'cursor-move': plotting && ui.laying && !ui.scaling }" :viewBox="`${view.x} ${view.z} ${size.w * view.k} ${size.h * view.k}`"
+    ref="svg" class="plan h-full w-full touch-none outline-none" :class="{ mapping: ui.mapping && !!plan, drawing: !['select', 'house', 'setup', 'item', 'light', 'device', 'people'].includes(ui.tool) || !!ui.device || !!ui.dragging || ui.scaling, 'cursor-move': (plotting && ui.laying && !ui.scaling) || (ui.mapping && !!plan) }" :viewBox="`${view.x} ${view.z} ${size.w * view.k} ${size.h * view.k}`"
     @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @wheel.prevent="wheel" @contextmenu.prevent="start = null" @dragover="over" @dragleave="ghost = null" @drop="drop"
   >
     <defs>
@@ -1178,7 +1184,7 @@ const arrow = computed(() => {
     <rect v-for="(rect, i) in other" :key="`o${i}`" v-bind="box(rect)" fill="#94a3b8" opacity=".18" pointer-events="none" />
 
     <g v-for="room in level?.rooms" :key="room.id" :data-hit="`room:${room.id}`">
-      <rect v-for="(rect, i) in room.inside" :key="i" v-bind="box(rect)" :fill="COLORS[room.kind] ?? '#3f3a30'" :fill-opacity="underlay ? 0.45 : 0.8" :stroke="picked('room', room.id) ? '#fbbf24' : 'none'" :stroke-width="view.k * 2" />
+      <rect v-for="(rect, i) in room.inside" :key="i" v-bind="box(rect)" :fill="COLORS[room.kind] ?? '#3f3a30'" :fill-opacity="ui.mapping && plan ? 0.12 : underlay ? 0.45 : 0.8" :stroke="picked('room', room.id) ? '#fbbf24' : 'none'" :stroke-width="view.k * 2" />
     </g>
     <g v-if="doc.house?.stairs" data-hit="stairs" :stroke="picked('stairs', '') ? '#fbbf24' : '#e2e8f0'" fill="none" :stroke-width="view.k * 1.3">
       <rect v-bind="box(doc.house.stairs.void)" fill="#0f172a" fill-opacity=".45" />
@@ -1245,13 +1251,19 @@ const arrow = computed(() => {
       <text :x="label(room.inside)[0]" :y="label(room.inside)[1]! + Math.min(26, 14 * view.k)" opacity=".7">{{ (room.area ?? metres(room.inside)).toFixed(1) }} m²</text>
     </g></g>
 
-    <g v-for="{ id, at, lamp } in lamps" :key="`l${id}`">
+    <g v-for="{ id, at, lamp } in ui.mapping ? [] : lamps" :key="`l${id}`">
       <line :x1="lamp[0]" :y1="lamp[1]" :x2="at[0]" :y2="at[2]" stroke="#fbbf24" :stroke-width="view.k" :stroke-dasharray="view.k * 3" pointer-events="none" />
       <circle :data-hit="`lamp:${id}`" :cx="lamp[0]" :cy="lamp[1]" :r="view.k * 16" fill="#fbbf24" fill-opacity=".25" stroke="#fbbf24" :stroke-width="view.k" class="cursor-grab" />
     </g>
     <g v-for="one in buttons" :key="`b${one.id}`" :transform="`translate(${one.at[0]} ${one.at[2]})`" :data-hit="`button:${one.id}`" class="cursor-grab">
       <circle :r="view.k * 11" fill="#0b1220" :stroke="picked('button', one.id) ? '#fbbf24' : '#e2e8f0'" :fill-opacity="one.hidden ? 0.4 : 0.9" :stroke-dasharray="one.entity || one.does ? undefined : view.k * 4" :stroke-width="view.k * 2" />
       <foreignObject :x="view.k * -7" :y="view.k * -7" :width="view.k * 14" :height="view.k * 14" pointer-events="none"><UIcon :name="buttonIconOf(one, doc.house?.entities?.garage_door)" class="block" :style="{ width: `${view.k * 14}px`, height: `${view.k * 14}px`, color: picked('button', one.id) ? '#fbbf24' : '#e2e8f0' }" /></foreignObject>
+    </g>
+
+    <g v-if="station" data-station :class="{ 'cursor-pointer': ui.tool === 'select' }" :pointer-events="ui.tool === 'select' ? undefined : 'none'" :transform="`translate(${station.at[0]} ${station.at[1]}) rotate(${-station.turn})`" @pointerdown="ui.tool === 'select' && $event.stopPropagation()" @click="openVacuum">
+      <title>{{ t("vacuum.station") }}</title>
+      <circle r="20" fill="#34d399" fill-opacity=".9" stroke="#fff" :stroke-width="view.k * 2" />
+      <path d="M-9 4L0 13L9 4" fill="none" stroke="#06281d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
     </g>
 
     <template v-if="ui.tool === 'select'">

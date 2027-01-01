@@ -1,8 +1,9 @@
 import type { Button } from "../src/utils/house-scene/building/plan"
 import type { OldSettings } from "../src/utils/house-scene/house/adopt"
-import type { House, HouseEntities, PersonSpec, PlacedItem, Triple } from "../src/utils/house-scene/house/format"
+import type { House, HouseEntities, PersonSpec, PlacedItem, Triple, VacuumSpec } from "../src/utils/house-scene/house/format"
 import type { ItemIcon } from "../src/utils/house-scene/house/item"
-import type { Household, Presence, RoomDevice, SceneCamera } from "../src/utils/house-scene/types"
+import type { Segment } from "../src/utils/house-scene/house/vacuum"
+import type { Household, Presence, RoomDevice, SceneCamera, VacuumPose } from "../src/utils/house-scene/types"
 import type { CalendarNews } from "./calendar"
 import type { Past } from "./past"
 
@@ -12,6 +13,9 @@ export interface Hass {
   config: { latitude: number; longitude: number }
   callWS: <T>(message: Record<string, unknown>) => Promise<T>
   callService: (domain: string, service: string, data: Record<string, unknown>) => Promise<unknown>
+  services?: Record<string, Record<string, unknown> | undefined>
+  /** Stany są wymyślone: to nie jest prawdziwy Home Assistant. */
+  samples?: boolean
 }
 /** Ustawienia karty: tylko to, co zależy od ekranu, na którym wisi. */
 export interface ScreenConfig {
@@ -36,15 +40,26 @@ export interface CardConfig extends ScreenConfig, HouseEntities {
   buttons?: Button[]
   items?: PlacedItem[]
   people?: PersonSpec[]
+  vacuum?: VacuumSpec
 }
-/** Polecenie z domku; `value` = jasność 0–1 albo temperatura. `gate` = brama wjazdowa: otwórz, zamknij albo zatrzymaj w ruchu. `wicket` = otwórz furtkę. */
-export interface RoomCommand { ids: string[]; do: "on" | "off" | "brightness" | "open" | "close" | "stop" | "temperature" | "run" | "gate" | "wicket"; value?: number }
+/** Polecenie z domku; `value` = jasność 0–1 albo temperatura. `gate` = brama wjazdowa: otwórz, zamknij albo zatrzymaj w ruchu. `wicket` = otwórz furtkę. `clean`, `pause`, `dock` = odkurzacz: sprzątaj, wstrzymaj, wróć do stacji. */
+export interface RoomCommand { ids: string[]; do: "on" | "off" | "brightness" | "open" | "close" | "stop" | "temperature" | "run" | "gate" | "wicket" | "clean" | "pause" | "dock" | "mode"; value?: number; mode?: string; segments?: number[] }
 /** `battery`: telefon, w procentach; null = nieznana. */
 export interface FamilyMember { who: string; person: PersonSpec; name: string; battery: number | null }
 /** Bateria tabletu: procenty i czy się ładuje. */
 export interface TabletBattery { level: number; charging: boolean }
 /** `operable`: brak = nie ma czym otworzyć, false = zamek nie odpowiada. */
 export interface WicketView { open: boolean; operable?: boolean }
+/** `battery` w procentach; null = nieznana. `pose`: gdzie robot i stacja stoją na planie. */
+export interface VacuumView { id: string; name: string; text: string; available: boolean; battery: number | null; pose: VacuumPose; modes?: VacuumModes; rooms?: VacuumRooms }
+/** Tryby sprzątania. `by`: co teraz decyduje o trybie zamiast nas; wybór trybu to wyłącza. */
+export interface VacuumModes { now: string | null; all: string[]; ready: boolean; by?: "genius" | "rooms" }
+/** Pokoje z mapy, na której robot teraz stoi. `queue`: co sprząta, po kolei, a `now`: gdzie jest. */
+export interface VacuumRooms { level: "ground" | "upper" | null; all: Segment[]; ready: boolean; queue: number[]; now: number | null }
+/** Jedno sprzątanie na liście: `at` to początek, a `null` oznacza trasę z mapy na żywo. */
+export interface TrailRun { id: string; at: number | null; busy?: boolean }
+/** Trasa robota w centymetrach planu. */
+export interface TrailView { level: "ground" | "upper"; tracks: { kind: "vacuum" | "mop" | "both"; points: (readonly [number, number])[] }[]; area: number | null }
 /** `picture`: adres bieżącego zdjęcia. */
 export interface CameraView { id: string; name: string; available: boolean; picture?: string }
 /** Miejsce obrazu w ramce domku, w pikselach. */
@@ -69,7 +84,7 @@ export interface HouseHost {
   draft?: Draft
   /** Dom z pliku `house.json`: domek w ramce sam niczego nie pobiera. */
   house: House
-  config: { festive?: boolean; testing?: boolean; fps?: boolean; rooms3d?: boolean; demo?: boolean; bell?: { volume?: number; from?: string; to?: string } }
+  config: { festive?: boolean; testing?: boolean; fps?: boolean; rooms3d?: boolean; demo?: boolean; /** Mapy pokazują przykładowe dane: nie ma tu Home Assistanta. */ samples?: boolean; bell?: { volume?: number; from?: string; to?: string } }
   get: (what: DataKind) => Promise<unknown>
   /** Ustawia domek: karta woła to, gdy zmieni się któraś z encji. */
   changed?: () => void
@@ -89,10 +104,18 @@ export interface HouseHost {
   household: () => Household & { family: FamilyMember[] }
   cameras: () => CameraView[]
   wicket: () => WicketView | undefined
+  vacuum: () => VacuumView | undefined
+  /** Sprzątania, których trasę da się pokazać, od najnowszego. */
+  trails: () => TrailRun[]
+  trail: (id: string) => Promise<TrailView>
+  /** Ustawia domek: odkurzacz ruszył się albo zmienił stan. */
+  vacuumChanged?: () => void
   /** Historia ostatniej doby. */
   travel: () => Promise<Past>
   /** Ile razy wykryto kogoś w pokojach od tej chwili (ms). */
   traffic: (from: number) => Promise<Record<string, number>>
+  /** Przykładowe temperatury pokoi; z prawdziwym Home Assistantem ich nie ma, są w `rooms`. */
+  temperatures?: () => Record<string, number>
   /** Wydarzenia i wywozy śmieci na najbliższe dni. */
   calendar: () => Promise<CalendarNews>
   /** Ustawia domek: zmienił się kalendarz albo termin wywozu. */

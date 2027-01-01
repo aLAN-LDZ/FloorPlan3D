@@ -13,6 +13,10 @@ import { adopt, type OldSettings } from "../src/utils/house-scene/house/adopt"
 import { groundsOf } from "../src/utils/house-scene/house/grounds"
 import { createPast } from "./past"
 import { createTraffic } from "./traffic"
+import { createSamples } from "./samples"
+import { createTrail } from "./trail"
+import { aloneWithVacuum } from "./demo-vacuum"
+import { createVacuum, vacuumEntities } from "./vacuum"
 import { createScreen } from "./screen"
 import { readTablet, tabletEntities } from "./tablet"
 import type { CardConfig, Hass, HouseHost, ScreenConfig } from "./types"
@@ -52,6 +56,7 @@ class FloorPlan3dCard extends HTMLElement {
   #screen = createScreen((on) => this.#frame?.houseHost?.dimmed?.(on))
   #player = draft?.player ?? createPlayer(this, () => this.#hass)
   #seenTablet: unknown[] = []
+  #seenVacuum: unknown[] = []
   #seenCalendar: unknown[] = []
   #bell = createBell(`${APP}ding-dong.wav`)
   #ring = createRing(() => {
@@ -90,6 +95,11 @@ class FloorPlan3dCard extends HTMLElement {
     if (!tablet.every((one, i) => one === this.#seenTablet[i])) {
       this.#seenTablet = tablet
       this.#frame.houseHost?.tabletChanged?.()
+    }
+    const robot = vacuumEntities(this.#config).map((id) => hass.states[id])
+    if (!robot.every((one, i) => one === this.#seenVacuum[i])) {
+      this.#seenVacuum = robot
+      this.#frame.houseHost?.vacuumChanged?.()
     }
     const calendar = calendarEntities(this.#config).map((id) => hass.states[id])
     if (!calendar.every((one, i) => one === this.#seenCalendar[i])) {
@@ -154,10 +164,13 @@ class FloorPlan3dCard extends HTMLElement {
     const config = this.#config
     const demoPage = !!(window as { floorplan3dTesting?: boolean }).floorplan3dTesting
     const hass = () => pretended ?? this.#hass!
-    const [data, rooms, wicket] = [createData(hass, config, demo), createRooms(hass, config, !!draft), createWicket(hass, config)]
+    const alone = !Object.keys(hass().states).length
+    const [data, rooms, wicket, vacuum] = [createData(hass, config, demo), createRooms(hass, config, !!draft), createWicket(hass, config), createVacuum(alone ? aloneWithVacuum(this.#hass, this.#house, () => this.#frame?.houseHost?.vacuumChanged?.()) : hass, config)]
+    const samples = !!hass().samples || alone
+    const maps = samples ? createSamples(() => this.#house!) : { temperatures: undefined, ...createTrail(hass, config, () => this.#house!), traffic: createTraffic(hass, config) }
     const frame: HTMLIFrameElement & { houseHost?: HouseHost } = document.createElement("iframe")
     frame.title = "FloorPlan3D"
-    frame.houseHost = { house: this.#house, draft, config: { festive: config.festive, testing: !!draft || demoPage || !!house.entities?.show_conditions, fps: demoPage || !!house.entities?.show_fps, rooms3d: !!house.entities?.rooms_3d, demo, bell: { volume: this.#config.doorbell_volume, from: this.#config.doorbell_quiet_from, to: this.#config.doorbell_quiet_to } }, get: data.get, rooms: rooms.list, menus: () => rooms.menu(), buttons: () => rooms.buttons(), doors: rooms.doors, drivewayGate: rooms.drivewayGate, gates: rooms.gates, presence: rooms.presence, household: createHousehold(hass, config), cameras: () => listCameras(hass(), config), showCamera: (id, box) => this.#player.show(demo ? undefined : cameraEntity(config, id), box), bell: this.#bell, wicket: wicket.view, calendar: createCalendar(hass, config), travel: createPast(hass, config), traffic: createTraffic(hass, config), tablet: () => readTablet(hass(), config), showPerson: (who) => this.#showMore(config.household?.[who]), showMore: (id) => { if (roomEntities(config).includes(id)) this.#showMore(id) }, act: (command) => (command.do === "wicket" ? wicket.open() : rooms.act(command)), active: () => this.#screen.awake() }
+    frame.houseHost = { house: this.#house, draft, config: { festive: config.festive, testing: !!draft || demoPage || !!house.entities?.show_conditions, fps: demoPage || !!house.entities?.show_fps, rooms3d: !!house.entities?.rooms_3d, demo, samples, bell: { volume: this.#config.doorbell_volume, from: this.#config.doorbell_quiet_from, to: this.#config.doorbell_quiet_to } }, get: data.get, rooms: rooms.list, menus: () => rooms.menu(), buttons: () => rooms.buttons(), doors: rooms.doors, drivewayGate: rooms.drivewayGate, gates: rooms.gates, presence: rooms.presence, household: createHousehold(hass, config), cameras: () => listCameras(hass(), config), showCamera: (id, box) => this.#player.show(demo ? undefined : cameraEntity(config, id), box), bell: this.#bell, wicket: wicket.view, vacuum: vacuum.view, trails: maps.trails, trail: maps.trail, calendar: createCalendar(hass, config), travel: createPast(hass, config), traffic: maps.traffic, temperatures: maps.temperatures, tablet: () => readTablet(hass(), config), showPerson: (who) => this.#showMore(config.household?.[who]), showMore: (id) => { if ([...roomEntities(config), config.vacuum?.entity].includes(id)) this.#showMore(id) }, act: (command) => (command.do === "wicket" ? wicket.open() : vacuum.knows(command.do) ? vacuum.act(command) : rooms.act(command)), active: () => this.#screen.awake() }
     frame.src = HOUSE
     frame.style.cssText = "display:block;width:100%;border:0;background:#030712"
     this.style.cssText = "display:block;position:relative;isolation:isolate"

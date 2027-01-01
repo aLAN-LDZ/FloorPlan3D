@@ -1,6 +1,6 @@
 import type { DeviceKind } from "./entities"
 import { computed, reactive, ref, shallowRef } from "vue"
-import type { ButtonSpec, DeviceId, GateSpec, House, KitchenSpec, LevelSpec, OpeningSpec, PanelField, PartSpec, PlacedItem, Rect, RoofArea, RoomSpec, WallSpec } from "../src/utils/house-scene/house/format"
+import type { ButtonSpec, DeviceId, GateSpec, House, KitchenSpec, LevelSpec, OpeningSpec, PanelField, PartSpec, PlacedItem, Rect, RoofArea, RoomSpec, WallSpec, MapFit } from "../src/utils/house-scene/house/format"
 import type { Item } from "../src/utils/house-scene/house/item"
 import { ask, host } from "./host"
 import { listPeople } from "./people"
@@ -10,12 +10,13 @@ import { pack } from "../src/utils/house-scene/house/pack"
 import { VERSION, isAhead, isNewer, upgrade } from "../src/utils/house-scene/house/upgrade"
 import { complete, devicesOf, type Kept, problemsOf } from "./complete"
 import { settleCorners, type LevelId } from "./model"
+import { fitOf, placeIn, tidy } from "../src/utils/house-scene/house/vacuum"
 import { groundsOf } from "../src/utils/house-scene/house/grounds"
 import { OUTDOOR, plotOf } from "../src/utils/house-scene/house/plot"
 import { adopt, type OldSettings } from "../src/utils/house-scene/house/adopt"
 
-export interface Underlay { file: string; x: number; z: number; width: number; height: number; turn: number; opacity: number }
-export interface Extra { auto: boolean; plans: Partial<Record<LevelId | "plot", Underlay>>; kept?: Kept[]; items?: Record<string, Item> }
+export interface Underlay { file: string; x: number; z: number; width: number; height: number; turn: number; opacity: number; map?: { sight: MapFit; id?: string; rooms: Rect[]; dock?: { x: number; y: number; a: number } } }
+export interface Extra { auto: boolean; plans: Partial<Record<LevelId | "plot" | `vacuum_${LevelId}`, Underlay>>; kept?: Kept[]; items?: Record<string, Item> }
 export type Claude = { kind: "furnish" | "item" } | { kind: "own"; id: string } | null
 export type Tool = "select" | "build" | "opening" | "room" | "split" | "stairs" | "plot" | "roof" | "kitchen" | "item" | "light" | "device" | "people" | "plan" | "house" | "setup"
 export type Yard = "plot" | "paving" | "gate" | "path" | "wicket" | "garage"
@@ -24,7 +25,7 @@ export type Selected = { type: "panels" | "kitchen" | "part" | "roof" | "road" |
 
 export const COLORS = ["#2b2f35", "#5b6068", "#8c9096", "#4a3428", "#8f3f2c", "#b5653a", "#3d5243", "#c9c4b8"]
 export const doc = reactive({ house: null as House | null, extra: { auto: true, plans: {} } as Extra })
-export const ui = reactive({ level: "ground" as LevelId, tool: "select" as Tool, kind: "window" as OpeningSpec["kind"], selected: null as Selected, scaling: false, laying: false, notice: "", dragging: "", device: "" as DeviceKind | "", split: "x" as "x" | "z", claude: null as Claude, person: "", facing: "", kitchen: { kind: "counter" as KitchenSpec["kind"], look: undefined as KitchenSpec["look"], top: undefined as KitchenSpec["top"] }, roof: { panels: false, slopes: 2 as RoofArea["slopes"], color: COLORS[0]! }, build: { part: "wall" as Build, thick: { wall: 44, girder: 44, beam: 10, post: 10 } }, yard: "plot" as Yard, shape: "" })
+export const ui = reactive({ level: "ground" as LevelId, tool: "select" as Tool, kind: "window" as OpeningSpec["kind"], selected: null as Selected, scaling: false, laying: false, mapping: false, notice: "", dragging: "", device: "" as DeviceKind | "", split: "x" as "x" | "z", claude: null as Claude, person: "", facing: "", kitchen: { kind: "counter" as KitchenSpec["kind"], look: undefined as KitchenSpec["look"], top: undefined as KitchenSpec["top"] }, roof: { panels: false, slopes: 2 as RoofArea["slopes"], color: COLORS[0]! }, build: { part: "wall" as Build, thick: { wall: 44, girder: 44, beam: 10, post: 10 } }, yard: "plot" as Yard, shape: "" })
 export const library = shallowRef<Record<string, Item>>({})
 export const examples = shallowRef<Record<string, House>>({})
 export const fresh = new Set<string>()
@@ -35,7 +36,7 @@ export const apartment = computed(() => doc.house?.kind === "apartment")
 export const devices = computed(() => (doc.house ? devicesOf(doc.house, doc.extra.auto, doc.extra.kept).filter((id) => !apartment.value || !OUTDOOR.includes(id)) : []))
 export const roadAt = (id: string) => (id === "driveway" ? doc.house?.outside.driveway : doc.house?.outside.path?.[Number(id)]) as Rect | undefined
 export const level = computed(() => doc.house?.levels.find(({ id }) => id === ui.level) as LevelSpec | undefined)
-export const planKey = computed(() => (ui.tool === "plot" ? "plot" : ui.level))
+export const planKey = computed(() => (ui.mapping ? `vacuum_${ui.level}` as const : ui.tool === "plot" ? "plot" : ui.level))
 export const plan = computed(() => doc.extra.plans[planKey.value])
 export const pick = computed(() => {
   const [at, now] = [ui.selected, level.value]
@@ -85,8 +86,24 @@ const future = ref<string[]>([])
 export const canUndo = computed(() => past.value.length > 0)
 export const canRedo = computed(() => future.value.length > 0)
 export const revision = ref(0)
+function settleVacuum() {
+  const one = doc.house?.vacuum
+  if (!one) return
+  for (const level of ["ground", "upper"] as const) {
+    const laid = doc.extra.plans[`vacuum_${level}`]
+    if (!doc.house!.levels.some(({ id }) => id === level)) {
+      delete doc.extra.plans[`vacuum_${level}`]
+      delete one.maps?.[level]
+    } else if (laid?.map) {
+      const fit = tidy(fitOf(laid.map.sight, laid))
+      const dock = placeIn(fit, laid.map.dock)
+      ;(one.maps ??= {})[level] = { fit, ...(laid.map.id ? { map: laid.map.id } : {}), ...(dock ? { dock } : {}) }
+    }
+  }
+}
 export function commit() {
   doc.house?.levels.forEach(settleCorners)
+  settleVacuum()
   const next = snap()
   if (next === now) return
   past.value = [...past.value.slice(-199), now]

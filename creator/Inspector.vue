@@ -197,12 +197,15 @@ function rename(value: string) {
     one.id = id
     fresh.add(id)
     renameRoom(old, id)
+    for (const { rooms } of doc.house!.levels) for (const other of rooms) if (other.temperatureFrom === old) other.temperatureFrom = id
     for (const other of doc.house!.items ?? []) if (other.room === old) other.room = id
     for (const other of level.value!.openings) for (const key of ["into", "room"] as const) if (other[key] === old) other[key] = id
     ui.selected = { type: "room", id }
   }
   commit()
 }
+const warmRooms = computed(() => doc.house!.levels.map(({ id, rooms }) => ({ id, rooms: rooms.filter((one) => one.id !== room.value?.id) })).filter(({ rooms }) => rooms.length))
+const warmFrom = computed(() => (warmRooms.value.some(({ rooms }) => rooms.some(({ id }) => id === room.value?.temperatureFrom)) ? room.value!.temperatureFrom! : ""))
 function setKind(kind: RoomKind) {
   const one = room.value!
   const plain = one.name === t(`room.${one.kind}`)
@@ -279,6 +282,13 @@ function changeDevice(kind: DeviceKind) {
         <label>{{ t("field.name") }}<input :value="room.name" @change="rename(text($event))"></label>
         <label>{{ t("field.floor") }}<select :value="room.floor" @change="put(room!, 'floor', text($event) as FloorKind)"><option v-for="one in FLOORS" :key="one" :value="one">{{ t(`floor.${one}`) }}</option></select></label>
         <EntityFields :key="`r${room.id}`" :fields="roomFields(room.id)" />
+        <label>{{ t("temperature.from") }}
+          <select :value="warmFrom" data-temperature-from @change="put(room!, 'temperatureFrom', text($event) || undefined)">
+            <option value="">{{ t("temperature.auto") }}</option>
+            <optgroup v-for="one in warmRooms" :key="one.id" :label="t(`level.${one.id}`)"><option v-for="other in one.rooms" :key="other.id" :value="other.id">{{ other.name }}</option></optgroup>
+          </select>
+        </label>
+        <p class="small">{{ t(warmFrom ? "temperature.own" : "temperature.hint") }}</p>
         <EntityPicker :key="room.id" :label="t('menu.title')" :domains="ITEM_DOMAINS" :extra="inRoom" order :model-value="room.menu ?? []" @update:model-value="(ids) => put(room!, 'menu', ids.length ? ids : undefined)" />
         <p class="small">{{ t(room.menu?.length ? "menu.own" : "menu.auto") }}</p>
         <p class="small">{{ t("field.area") }}: {{ room.area ?? metres(room.inside) }} m²</p>

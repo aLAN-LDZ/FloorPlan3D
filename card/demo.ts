@@ -164,6 +164,7 @@ export function demoHass(real: Hass | undefined, changed: () => void, own: Devic
         ...Object.entries({ ...house, ...Object.fromEntries(Object.entries(gates).map(([id, gate]) => [id, gate.state()])) }).map(([id, [state, attributes]]): [string, HassState] => [id, { state, last_updated, last_changed: started, attributes }]),
       ])
     },
+    samples: true,
     async callWS<T>(message: Record<string, any>) {
       if (message.type === "history/history_during_period") {
         const from = Date.parse(message.start_time)

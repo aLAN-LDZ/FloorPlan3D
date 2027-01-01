@@ -281,7 +281,7 @@ watch(mode, () => setTimeout(() => canvas.value?.fit(), 80))
             <Inspector class="max-h-full" @remove="canvas?.remove()" @rotate="canvas?.rotate()" />
           </div>
           <footer class="absolute inset-x-0 bottom-0 flex items-center gap-4 bg-gray-950/80 px-3 py-2 text-xs text-gray-300">
-            <span>{{ ui.notice || t(`hint.${ui.scaling ? "scale" : ui.tool === "plot" && ui.laying ? "plotLay" : ui.tool === "device" && (ui.device || ui.dragging) ? "place" : ui.tool === "build" ? ui.build.part : ui.tool === "roof" && ui.roof.panels ? "panels" : ui.tool === "plot" && ui.yard !== "plot" ? ui.yard === "garage" ? "yardGarage" : ui.yard : ui.tool === "plot" && doc.house.outside.plot ? "plotDrawn" : ui.tool}`) }}</span>
+            <span>{{ ui.notice || t(`hint.${ui.mapping ? plan ? "vacuumLay" : "vacuum" : ui.scaling ? "scale" : ui.tool === "plot" && ui.laying ? "plotLay" : ui.tool === "device" && (ui.device || ui.dragging) ? "place" : ui.tool === "build" ? ui.build.part : ui.tool === "roof" && ui.roof.panels ? "panels" : ui.tool === "plot" && ui.yard !== "plot" ? ui.yard === "garage" ? "yardGarage" : ui.yard : ui.tool === "plot" && doc.house.outside.plot ? "plotDrawn" : ui.tool}`) }}</span>
             <span class="ml-auto text-right" :class="problems.length ? 'text-amber-300' : 'text-emerald-300'">{{ problems[0] ? t(problems[0].key) : t("problem.none") }}</span>
           </footer>
         </section>

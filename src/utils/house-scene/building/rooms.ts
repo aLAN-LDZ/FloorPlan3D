@@ -13,6 +13,7 @@ import { EQUIPMENT, MOUNTS, type Frame } from "../constants"
 import { BUTTON, CM, GROUNDS, H, BUTTONS, LAND, roomOf, POWER_ID, ROOMS, SPACES, TECH_ID, TREE_ID, floorOf, nearestRoom, planAt, under, wx, wy, wz, type Room } from "./plan"
 import { createChristmasTree } from "./christmas-tree"
 import { createHeat } from "./heat"
+import { createTrail } from "./trail"
 import { createPresence } from "./presence"
 import { createSight, houseAway } from "../sight"
 import type { Windows } from "./windows"
@@ -21,6 +22,7 @@ const WARM = new THREE.Color(0xffd2a0)
 const POWER = 0.95
 const FADE_SECONDS = 0.35
 const REACH = 0.17
+const [HOVERED, PICKED] = [0.22, 0.5]
 
 const ceilingAt = (room: Room, x: number, z: number) => Math.min((room.level === "ground" ? H.ceiling : H.upperCeiling) - 2, under(x, z, room.level))
 
@@ -163,7 +165,7 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
   }
 
   const marks = ROOMS.map((room) => {
-    const material = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false })
+    const material = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: HOVERED, depthWrite: false, toneMapped: false })
     const group = new THREE.Group()
     for (const [x0, x1, z0, z1] of room.inside) {
       const flat = new THREE.Mesh(new THREE.PlaneGeometry((x1 - x0) * CM, (z1 - z0) * CM).rotateX(-Math.PI / 2), material)
@@ -172,9 +174,19 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
     }
     group.visible = false
     world.add(group)
-    return group
+    return { group, material }
   })
-  const hover = (id: string | null) => marks.forEach((mark, i) => { mark.visible = ROOMS[i]!.id === id })
+  let hovered: string | null = null
+  const hover = (id: string | null) => { hovered = id }
+  function markRooms() {
+    const { view, room: inside, picking } = shared.state
+    marks.forEach(({ group, material }, i) => {
+      const { id, level } = ROOMS[i]!
+      const picked = !!picking?.picked.includes(id) && level === view && !inside && shared.cutSettled
+      group.visible = picked || hovered === id
+      material.opacity = picked ? PICKED : HOVERED
+    })
+  }
 
   const ray = new THREE.Raycaster()
   const point = new THREE.Vector2()
@@ -413,6 +425,7 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
     list.style.transformOrigin = `${(at.x - x).toFixed(0)}px ${(at.y - y).toFixed(0)}px`
   }
   function placeButtons() {
+    markRooms()
     if (!options.labelBox) return
     const { view = "outside", room } = shared.state
     const chosen = pointed ?? shared.state.item
@@ -422,5 +435,5 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
     placeMenu(options.labelBox)
   }
 
-  return { ...createPresence(stage), ...createHeat(stage), release: roomLight.dispose, lightRooms, windowGlow, hover, pointAt, pickRoom, pickDevice, placeButtons, moveButton }
+  return { ...createPresence(stage), ...createHeat(stage), ...createTrail(stage), release: roomLight.dispose, lightRooms, windowGlow, hover, pointAt, pickRoom, pickDevice, placeButtons, place, moveButton }
 }

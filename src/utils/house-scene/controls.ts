@@ -476,6 +476,13 @@ export function createControls(stage: Stage, parts: { festive: Festive; rooms: R
   function under(clientX: number, clientY: number): (() => void) | null {
     if (shared.intro < 1) return null
     pointAt(null)
+    const { picking } = shared.state
+    if (picking) {
+      const found = options.onRoom && shared.cutSettled ? pickRoom(clientX, clientY) : null
+      const room = found && picking.rooms.includes(found) ? found : null
+      hover(room)
+      return room ? () => options.onRoom!(room) : null
+    }
     const own = options.onDevice && (shared.state.view ?? "outside") === "outside" ? pickDevice(clientX, clientY) : null
     if (own) {
       pointAt(own)

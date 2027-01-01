@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Chore, Covered, HouseScene, SceneCamera, SceneLabel, SceneState, Yard } from "~/utils/house-scene"
 import { seasonOf, type Season } from "~/utils/year-season"
+import BarMenu from "./BarMenu.vue"
 
 const props = withDefaults(defineProps<{
   state: SceneState | null
@@ -24,6 +25,7 @@ const loader = ref<{ finish: (onSettle: () => void) => Promise<void> } | null>(n
 const phase = ref<"loading" | "scene" | "failed">("loading")
 const skyVisible = ref(false)
 const built = ref(false)
+provide("openMenu", ref<string | null>("tools"))
 let scene: HouseScene | null = null
 let unmounted = false
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -113,10 +115,14 @@ onBeforeUnmount(() => {
         <HouseLogoLoader v-if="phase === 'loading'" ref="loader" />
       </Transition>
       <slot v-if="phase === 'failed'" name="fallback" />
-      <div v-if="zoomable && built" class="absolute right-0 top-1/2 -translate-y-1/2 glass flex flex-col gap-1 rounded-2xl p-1 pointer-events-auto" @pointerdown.stop>
-        <UButton icon="i-lucide-plus" color="neutral" variant="ghost" class="rounded-xl" aria-label="Przybliż" @click="scene?.zoomBy(1.5)" />
-        <UButton icon="i-lucide-minus" color="neutral" variant="ghost" class="rounded-xl" aria-label="Oddal" @click="scene?.zoomBy(1 / 1.5)" />
+      <div v-if="zoomable && built" class="absolute right-0 top-1/2 flex -translate-y-1/2 flex-col items-end gap-2 pointer-events-auto [@media(max-height:500px)]:flex-row-reverse [@media(max-height:500px)]:items-center" @pointerdown.stop>
+        <BarMenu id="view" label="Widok kamery" icon="i-lucide-video">
+          <UButton icon="i-lucide-plus" color="neutral" variant="ghost" class="rounded-xl" aria-label="Przybliż" @click="scene?.zoomBy(1.5)" />
+          <UButton icon="i-lucide-minus" color="neutral" variant="ghost" class="rounded-xl" aria-label="Oddal" @click="scene?.zoomBy(1 / 1.5)" />
+          <slot name="view" />
+        </BarMenu>
         <slot name="tools" />
+        <slot name="layers" />
       </div>
     </div>
   </div>

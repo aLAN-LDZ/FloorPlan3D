@@ -12,5 +12,5 @@ export function settingsOf(house: House, screen: ScreenConfig): CardConfig {
     if (entity && where) (lights[where] ??= []).push(entity)
   }
   const own = Object.fromEntries(Object.entries(screen).filter(([key]) => (SCREEN_KEYS as readonly string[]).includes(key)))
-  return { ...own, ...house.entities, lights, buttons, items: house.items ?? [], people: peopleOf(house) }
+  return { ...own, ...house.entities, lights, buttons, items: house.items ?? [], people: peopleOf(house), vacuum: house.vacuum }
 }

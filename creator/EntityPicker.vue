@@ -49,7 +49,7 @@ function enter() {
       </li>
     </ul>
     <label v-if="!one || !modelValue.length">{{ label }}<input v-model="text" type="search" autocomplete="off" :placeholder="host ? t('item.search') : 'switch.…'" @focus="show" @input="open = true" @keydown.enter.prevent="enter" @keydown.esc.stop="open = false"></label>
-    <ul v-if="open && found.length" class="max-h-52 overflow-y-auto rounded-lg border border-white/15 bg-gray-950">
+    <ul v-if="open && found.length" @mousedown.prevent class="max-h-52 overflow-y-auto rounded-lg border border-white/15 bg-gray-950">
       <li v-for="one in found" :key="one.id"><button type="button" :data-pick="one.id" class="block w-full cursor-pointer px-2 py-1.5 text-left hover:bg-white/10 focus-visible:bg-white/10" @click="add(one.id)"><span class="block truncate text-sm text-white">{{ one.name }}</span><span class="block truncate text-xs text-gray-400">{{ one.id }}</span></button></li>
     </ul>
     <p v-else-if="open && text && host" class="small">{{ t("item.none") }}</p>

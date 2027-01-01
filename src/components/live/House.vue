@@ -4,10 +4,13 @@ import { useDoorbell } from "~/composables/useDoorbell"
 import { useCalendar } from "~/composables/useCalendar"
 import { useTravel } from "~/composables/useTravel"
 import { useHeat } from "~/composables/useHeat"
+import { useTrail } from "~/composables/useTrail"
 import { useRooms } from "~/composables/useRooms"
 import type { ButtonView } from "../../../card/types"
 import type { Triple } from "~/utils/house-scene/house/format"
-import { APARTMENT, BUTTON, HAS_UPPER, LAND, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, TECH_ID, YARD, type RoomKind } from "~/utils/house-scene/building/plan"
+import { APARTMENT, BUTTON, HAS_UPPER, HOUSE, LAND, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, SPACES, TECH_ID, YARD, type RoomKind } from "~/utils/house-scene/building/plan"
+import { spreadTemperatures } from "~/utils/house-scene/house/temperature"
+import { sweepRooms } from "~/utils/house-scene/house/vacuum"
 import type { Chore, Covered, HouseView, RoomDevice, SceneCamera, SceneLabel, SceneState, SceneWeather, SceneWind, Yard } from "~/utils/house-scene"
 import type { WaterNow } from "../../../card/water"
 import { litres, SEPTIC_FULL, septicTone, useDeviceDetails, watts } from "~/composables/useDeviceDetails"
@@ -16,15 +19,20 @@ import { currentChoice, previewSky, SCENE_CHORES, sceneOverrides, type SceneChoi
 import { DOES_ICONS, ITEM_ICONS } from "~/utils/item-icons"
 import { newYearShow } from "~/utils/new-year"
 import { seasonOf } from "~/utils/year-season"
+import BarMenu from "~/components/house/BarMenu.vue"
 import CameraPanel from "./CameraPanel.vue"
 import DetailsPanel from "./DetailsPanel.vue"
 import HeatBar from "./HeatBar.vue"
+import MapBar from "./MapBar.vue"
+import TemperatureBar from "./TemperatureBar.vue"
+import TrailBar from "./TrailBar.vue"
 import DoorbellPanel from "./DoorbellPanel.vue"
 import FrameRate from "./FrameRate.vue"
 import HomeCorner from "./HomeCorner.vue"
 import ItemPanel from "./ItemPanel.vue"
 import RoomPanel from "./RoomPanel.vue"
 import TimeBar from "./TimeBar.vue"
+import VacuumPanel from "./VacuumPanel.vue"
 
 defineProps<{ trouble?: string }>()
 const emit = defineEmits<{
@@ -114,22 +122,68 @@ const VIEWS: { key: HouseView; label: string; icon: string }[] = [
   ...(HAS_UPPER ? [{ key: "upper" as const, label: LEVEL_NAMES.upper, icon: "i-lucide-bed-double" }] : []),
 ]
 
-const { rooms, doors, drivewayGate, gates, presence, household: reported, cameras, wicket, menus, buttons, act, toggle, failed } = useRooms(() => moment.value)
+const { rooms, doors, drivewayGate, gates, presence, household: reported, cameras, wicket, vacuum, menus, buttons, act, toggle, failed } = useRooms(() => moment.value)
 const startRoom = host?.draft?.start?.room
 const room = ref<string | null>(startRoom && ROOMS.some(({ id }) => id === startRoom) ? startRoom : null)
 
 const { span: heatSpan, traffic, heat, loading: heatLoading, problem: heatProblem, show: warmUp, hide: coolDown } = useHeat()
-const hasPresence = computed(() => Object.keys(presence.value).length > 0)
-async function showHeat() {
-  camera.value = null
-  room.value = null
-  await warmUp()
-  if (heat.value && view.value === "outside") view.value = "ground"
+const layer = ref<"presence" | "vacuum" | "temperature" | null>(null)
+const hasPresence = computed(() => !!config.samples || Object.keys(presence.value).length > 0)
+const { run: trailRun, view: trailView, trail, kind: trailKind, loading: trailLoading, problem: trailProblem, older: olderTrail, newer: newerTrail, load: loadTrail, show: findTrail, hide: hideTrail } = useTrail()
+const hasTrails = computed(() => (!!config.samples || !!vacuum.value) && !!host?.trails().length)
+const LEAST_SPREAD = 3
+const TEMPERATURE_FROM = Object.fromEntries(HOUSE.levels.flatMap((one) => one.rooms.map(({ id, temperatureFrom }) => [id, temperatureFrom])))
+const spread = computed<ReturnType<typeof spreadTemperatures>>((before) => {
+  const own = host?.temperatures?.() ?? Object.fromEntries(ROOMS.flatMap(({ id }) => {
+    const known = [...(rooms.value[id] ?? []), ...buttons.value.filter((one) => one.room === id).map(({ device }) => device)].find((one) => one.temperature && one.available && typeof one.current === "number")
+    return known ? [[id, known.current!]] : []
+  }))
+  const found = spreadTemperatures(own, SPACES, TEMPERATURE_FROM)
+  return before && JSON.stringify(before) === JSON.stringify(found) ? before : found
+})
+const temperatures = computed(() => spread.value.values)
+const scale = computed(() => {
+  const all = Object.values(temperatures.value)
+  const [low, high] = [Math.min(...all), Math.max(...all)]
+  const spare = Math.max(LEAST_SPREAD - (high - low), 0) / 2
+  return { from: low - spare, to: high + spare }
+})
+const warmth = computed(() => {
+  if (layer.value !== "temperature") return null
+  const { from, to } = scale.value
+  return Object.fromEntries(Object.entries(temperatures.value).map(([id, value]) => [id, (value - from) / (to - from)]))
+})
+const inDegrees = (value: number) => `${value.toLocaleString("pl", { maximumFractionDigits: 1 })}°`
+const LAYERS = [
+  { id: "presence", label: "Obecność", icon: "i-lucide-person-standing", ready: () => hasPresence.value, show: () => warmUp(), hide: coolDown },
+  { id: "vacuum", label: "Odkurzacz", icon: "i-lucide-vacuum", ready: () => hasTrails.value, show: findTrail, hide: hideTrail },
+  { id: "temperature", label: "Temperatura", icon: "i-lucide-thermometer", ready: () => Object.keys(temperatures.value).length > 0, show: () => {}, hide: () => {} },
+] as const
+type LayerId = (typeof LAYERS)[number]["id"]
+const layers = computed(() => LAYERS.filter((one) => one.ready()))
+const shownLayer = computed(() => LAYERS.find(({ id }) => id === layer.value))
+const layerLoading = computed(() => (layer.value === "presence" ? heatLoading.value : layer.value === "vacuum" && trailLoading.value))
+function pickLayer(id: string) {
+  const wanted = LAYERS.find((one) => one.id === id)
+  if (!wanted) return
+  if (layer.value === id) return closeMaps()
+  camera.value = room.value = null
+  robotOpen.value = false
+  for (const one of LAYERS) if (one !== wanted) one.hide()
+  layer.value = wanted.id
+  if (view.value === "outside") view.value = "ground"
+  void wanted.show()
 }
-watch(view, (now) => { if (now === "outside") coolDown() })
+function closeMaps() {
+  layer.value = null
+  for (const one of LAYERS) one.hide()
+}
+watch(trailView, (now, before) => { if (now && now.level !== before?.level) view.value = now.level })
+watch(() => !!moment.value, (past) => { if (past) closeMaps() })
+watch(view, (now) => { if (now === "outside") closeMaps() })
 const heatTags = computed(() => ROOMS.flatMap(({ id, name, level }) => {
-  const one = traffic.value?.[id]
-  return one !== undefined && level === view.value && !room.value && !resting.value ? [{ id, name, visits: `${one}×` }] : []
+  const one = layer.value !== "temperature" ? traffic.value?.[id] : spread.value.shown.includes(id) ? temperatures.value[id] : undefined
+  return one !== undefined && level === view.value && !room.value && !resting.value ? [{ id, name, text: layer.value === "temperature" ? inDegrees(one) : `${one}×` }] : []
 }))
 const ROOM_ICONS: Record<RoomKind, string> = {
   hall: "i-lucide-door-open", stairs: "i-lucide-footprints", living: "i-lucide-sofa", dining: "i-lucide-utensils", kitchen: "i-lucide-cooking-pot", pantry: "i-lucide-package", bathroom: "i-lucide-shower-head",
@@ -144,9 +198,32 @@ const gateButton = computed(() => {
   return { ...gate, label: gate.moving ? "Zatrzymaj bramę wjazdową" : gate.on ? "Zamknij bramę wjazdową" : gate.kind === "run" ? "Uruchom bramę wjazdową" : "Otwórz bramę wjazdową" }
 })
 const camera = ref<string | null>(null)
+const robot = computed(() => (moment.value ? undefined : vacuum.value))
+const robotOpen = ref(false)
+const PLAN_ROOMS = ROOMS.filter(({ kind }) => kind !== "garage").map(({ id, name, level, inside }) => ({
+  id, name, level, space: SPACES.findIndex((all) => all.some((one) => one.id === id)),
+  box: [Math.min(...inside.map(([x]) => x)), Math.max(...inside.map(([, x]) => x)), Math.min(...inside.map(([, , z]) => z)), Math.max(...inside.map(([, , , z]) => z))] as [number, number, number, number],
+}))
+const sweepable = computed(() => {
+  const found = robot.value?.rooms
+  return found ? sweepRooms(found.all, PLAN_ROOMS.filter(({ level }) => level === found.level)) : []
+})
+const sweepKeys = ref<string[]>([])
+const sweepPicks = computed(() => sweepKeys.value.flatMap((key) => sweepable.value.find((one) => one.key === key) ?? []))
+function toggleSweep(key: string) {
+  sweepKeys.value = sweepKeys.value.includes(key) ? sweepKeys.value.filter((one) => one !== key) : [...sweepKeys.value, key]
+}
+const picksRooms = computed(() => robotOpen.value && !!robot.value?.rooms?.ready && robot.value.rooms.level === view.value && !room.value && !opened.value && sweepable.value.some((one) => one.room))
+const sweepTags = computed(() => (picksRooms.value ? sweepPicks.value.flatMap(({ key, name, room: at }, i) => (at ? [{ key, name, at, turn: i + 1 }] : [])) : []))
+const picking = computed(() => (picksRooms.value ? { rooms: sweepable.value.flatMap(({ rooms }) => rooms), picked: sweepPicks.value.flatMap(({ rooms }) => rooms) } : null))
+watch(() => robot.value?.rooms?.ready, (ready) => { if (!ready) sweepKeys.value = [] })
+function openRobot() {
+  camera.value = asked.value = picks.value = null
+  robotOpen.value = true
+}
 const cameraWide = ref(false)
 const ownButtons = computed(() => {
-  if (opened.value || resting.value || heat.value || (view.value === "outside" && !labelsWanted.value && !host?.draft)) return []
+  if (opened.value || resting.value || layer.value || picksRooms.value || (view.value === "outside" && !labelsWanted.value && !host?.draft)) return []
   return buttons.value.filter((one) => one.view === view.value).flatMap((one): ButtonView[] => {
     const known = one.device.temperature && one.room ? rooms.value[one.room]?.find(({ id }) => id === one.device.id) : undefined
     if (moment.value) return known ? [{ ...one, device: known }] : []
@@ -209,6 +286,7 @@ function pressButton(one: ButtonView) {
   if (device.kind === "cover") return moveGarage(device)
   toggle([device])
 }
+const VACUUM_TONES = { cleaning: "text-sky-400", returning: "text-sky-400", docked: "text-emerald-400", paused: "text-amber-400", idle: "text-amber-400", error: "text-red-400", lost: "text-gray-500" }
 const SETTLED_MS = 250
 const HOLD_MS = 450
 const FAR_PX = 6
@@ -366,6 +444,8 @@ function use(id: string) {
 
 const opened = ref<SceneLabel | null>(null)
 watch([view, room, opened], () => { menuOf.value = asked.value = null })
+watch([view, room, opened], () => { robotOpen.value = false })
+watch([camera, () => item.value?.id], (all) => { if (all.some(Boolean)) robotOpen.value = false })
 watch(camera, (id) => { if (id) asked.value = null })
 const known = computed(() => moment.value?.known ?? (!!preview.value.live || energy.hasData.value))
 const { details, loading, hour, picked, dayBars } = useDeviceDetails(opened, computed(() => ({
@@ -404,8 +484,12 @@ const state = computed<SceneState | null>(() => info.value && ({
   wicketOpen: moment.value ? moment.value.wicketOpen : wicket.value?.open,
   past: moment.value ? (playing.value ? "play" : "jump") : undefined,
   waste: waste.value.kinds,
-  presence: heat.value ? {} : presence.value,
-  heat: heat.value,
+  vacuum: vacuum.value && (moment.value ? { state: "docked", dock: vacuum.value.pose.dock } : vacuum.value.pose),
+  presence: layer.value ? {} : presence.value,
+  trail: trail.value,
+  heat: warmth.value ?? heat.value,
+  heatBlend: !!warmth.value,
+  picking: picking.value,
   alerts: alerts.value.map(({ device }) => device),
   household: household.value,
   live: flowing.value,
@@ -565,8 +649,13 @@ onBeforeUnmount(() => window.removeEventListener("resize", measureRoom))
 watch(opened, (now) => { if (!now && !room.value) view.value = cameFrom }, { flush: "sync" })
 watch(room, (id) => { if (marked.value && !rooms.value[id ?? ""]?.some((one) => one.id === marked.value!.id)) marked.value = null })
 function enter(id: string | null) {
+  if (id && picksRooms.value) {
+    const own = sweepable.value.find(({ rooms }) => rooms.includes(id))
+    if (own) toggleSweep(own.key)
+    return
+  }
   if (opened.value || dismissed || moment.value) return
-  coolDown()
+  closeMaps()
   room.value = id
 }
 function closeDetails() {
@@ -599,7 +688,7 @@ function stayAwake(e?: Event) {
 function startTravel() {
   camera.value = null
   room.value = null
-  coolDown()
+  closeMaps()
   void travel()
 }
 async function goHome() {
@@ -608,8 +697,9 @@ async function goHome() {
     return
   }
   comeBack()
-  coolDown()
+  closeMaps()
   camera.value = null
+  robotOpen.value = false
   if (opened.value) closeDetails()
   if (room.value) {
     room.value = null
@@ -761,12 +851,24 @@ onBeforeUnmount(() => {
         </div>
       </Transition>
     </div>
+    <button
+      v-if="robot && !opened && !resting && (!layer || layer === 'vacuum')" type="button" data-vacuum :aria-label="`${robot.name}: ${robot.text}${robot.battery === null ? '' : `, bateria ${robot.battery}%`}`" :title="robot.name" :aria-pressed="robotOpen"
+      class="invisible absolute left-0 top-0 pointer-events-none select-none" @pointerdown.stop @click="robotOpen ? (robotOpen = false) : openRobot()"
+    >
+      <span class="flex cursor-pointer h-9 min-w-9 -translate-y-8 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gray-950/75 px-2 text-sm font-semibold text-white tabular-nums ring-1 hover:bg-gray-800" :class="[picksRooms ? 'pointer-events-none' : 'pointer-events-auto', robot.pose.state === 'error' ? 'ring-red-400' : robot.pose.state === 'cleaning' ? (robot.pose.mode === 'mop' ? 'ring-violet-400' : 'ring-sky-400') : 'ring-white/25']">
+        <UIcon v-if="robot.pose.mode !== 'mop'" name="i-lucide-disc-3" class="size-4" :class="[VACUUM_TONES[robot.pose.state], robot.pose.state === 'cleaning' && 'animate-spin motion-reduce:animate-none']" /><UIcon v-if="robot.pose.mode === 'mop' || robot.pose.mode === 'both'" name="i-lucide-droplets" data-mopping class="size-4 text-violet-400" /><template v-if="robot.battery !== null">{{ robot.battery }}%</template>
+      </span>
+    </button>
     <span
-      v-for="one in heatTags" :key="`ruch ${one.id}`" :data-room="one.id" :title="`${one.name}: wykryć: ${one.visits.slice(0, -1)}`"
+      v-for="one in heatTags" :key="`ruch ${one.id}`" :data-room="one.id" :title="`${one.name}: ${one.text}`"
       class="invisible absolute left-0 top-0 flex h-8 items-center whitespace-nowrap rounded-full bg-gray-950/75 px-3 text-sm font-semibold text-white tabular-nums ring-1 ring-white/25 transition-[opacity,visibility] duration-300"
-    >{{ one.visits }}</span>
+    >{{ one.text }}</span>
+    <span
+      v-for="one in sweepTags" :key="`sprzątanie ${one.key}`" :data-room="one.at" :data-sweep="one.key"
+      class="invisible absolute left-0 top-0 flex h-10 min-w-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-3 text-sm font-semibold text-gray-950 ring-2 ring-white/70 max-sm:px-0"
+    ><span class="text-lg tabular-nums">{{ one.turn }}</span><span class="max-sm:sr-only">{{ one.name }}</span></span>
     <HomeCorner v-if="!opened && !room" :now="time" :past="!!moment" :told="told?.text" :weather="weatherText || null" :trouble="trouble" @weather="openDetails('weather')" :household="household" :family="reported?.family ?? []" :waste="waste" :plans="moment ? [] : plans" @person="moment || host?.showPerson($event)" />
-    <template #tools>
+    <template #view>
       <UButton
         v-if="!opened && !room" data-tilt icon="i-lucide-video" color="neutral" variant="ghost" class="rounded-xl"
         :aria-label="view === 'outside' ? 'Zmień kąt: zwykły, z góry, niżej' : 'Zmień kąt: zwykły, niżej, najniżej'" title="Zmień kąt" @click="boardTilt = ((boardTilt + 1) % 3) as 0 | 1 | 2"
@@ -776,25 +878,33 @@ onBeforeUnmount(() => {
         :aria-label="wideWanted ? 'Pokaż tylko okolicę domu' : 'Pokaż całą działkę'" :title="wideWanted ? 'Okolica domu' : 'Cała działka'" :aria-pressed="wideWanted" @click="toggleWide()"
       />
       <UButton
-        v-if="!opened && view === 'outside'" data-eye :icon="labelsShown ? 'i-lucide-eye' : 'i-lucide-eye-off'" color="neutral" variant="ghost" class="rounded-xl"
-        :aria-label="labelsShown ? 'Ukryj liczby przy urządzeniach' : 'Pokaż liczby przy urządzeniach'" :aria-pressed="!labelsShown" @click="toggleLabels()"
-      />
-      <UButton
         v-if="!opened && view === 'outside'" icon="i-lucide-rotate-3d" :color="moving ? 'primary' : 'neutral'" variant="ghost" class="rounded-xl"
         :aria-label="moving ? 'Zatrzymaj ruch planszy' : 'Włącz ruch planszy'" :aria-pressed="moving" @click="toggleMotion()"
       />
-      <UButton
-        v-if="!opened" icon="i-lucide-history" :color="past ? 'primary' : 'neutral'" variant="ghost" class="rounded-xl" :loading="travelLoading"
-        :aria-label="past ? 'Wróć do teraz' : 'Cofnij czas: ostatnia doba'" :aria-pressed="!!past" title="Wehikuł czasu" @click="past ? comeBack() : startTravel()"
-      />
-      <UButton
-        v-if="!opened && cameras.length" :disabled="!!moment" icon="i-lucide-cctv" color="neutral" variant="ghost" class="rounded-xl"
-        aria-label="Pokaż kamery" title="Kamery" @click="openCamera(cameras[0]?.id)"
-      />
-      <UButton
-        v-if="!opened && hasPresence" :disabled="!!moment" icon="i-lucide-flame" :color="heat ? 'primary' : 'neutral'" variant="ghost" class="rounded-xl" :loading="heatLoading && !heat"
-        :aria-label="heat ? 'Ukryj mapę ciepła' : 'Mapa ciepła: gdzie najczęściej ktoś się pojawia'" :aria-pressed="!!heat" title="Mapa ciepła" @click="heat ? coolDown() : showHeat()"
-      />
+    </template>
+    <template #tools>
+      <BarMenu v-if="!opened" id="tools" home label="Narzędzia" :icon="past ? 'i-lucide-history' : 'i-lucide-wrench'" :active="!!past" :loading="travelLoading">
+        <UButton
+          v-if="view === 'outside'" data-eye :icon="labelsShown ? 'i-lucide-eye' : 'i-lucide-eye-off'" color="neutral" variant="ghost" class="rounded-xl"
+          :aria-label="labelsShown ? 'Ukryj liczby przy urządzeniach' : 'Pokaż liczby przy urządzeniach'" :aria-pressed="!labelsShown" @click="toggleLabels()"
+        />
+        <UButton
+          icon="i-lucide-history" :color="past ? 'primary' : 'neutral'" variant="ghost" class="rounded-xl" :loading="travelLoading"
+          :aria-label="past ? 'Wróć do teraz' : 'Cofnij czas: ostatnia doba'" :aria-pressed="!!past" title="Wehikuł czasu" @click="past ? comeBack() : startTravel()"
+        />
+        <UButton
+          v-if="cameras.length" :disabled="!!moment" icon="i-lucide-cctv" color="neutral" variant="ghost" class="rounded-xl"
+          aria-label="Pokaż kamery" title="Kamery" @click="openCamera(cameras[0]?.id)"
+        />
+      </BarMenu>
+    </template>
+    <template #layers>
+      <BarMenu v-if="!opened && layers.length" id="layers" label="Mapy" :icon="shownLayer?.icon ?? 'i-lucide-layers'" :active="!!layer" :loading="layerLoading">
+        <UButton
+          v-for="one in layers" :key="one.id" :data-layer="one.id" :disabled="!!moment" :icon="one.icon" :color="layer === one.id ? 'primary' : 'neutral'" :variant="layer === one.id ? 'solid' : 'ghost'" class="rounded-xl"
+          :loading="layer === one.id && layerLoading" :aria-label="`Mapa: ${one.label}`" :title="`Mapa: ${one.label}`" :aria-pressed="layer === one.id" @click="pickLayer(one.id)"
+        />
+      </BarMenu>
     </template>
   </HouseScene>
   <Transition enter-active-class="transition duration-500" leave-active-class="transition duration-300" enter-from-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8" leave-to-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8">
@@ -805,7 +915,7 @@ onBeforeUnmount(() => {
   </Transition>
   <Transition enter-active-class="transition duration-500" leave-active-class="transition duration-300" enter-from-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8" leave-to-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8">
     <RoomPanel
-      v-if="entered && !opened && !camera && !item" :id="entered.id" ref="roomPanel" :name="entered.name" :rooms="nearby" :devices="(!moment && menus[entered.id]) || (rooms[entered.id] ?? [])"
+      v-if="entered && !opened && !camera && !item && !(robotOpen && robot)" :id="entered.id" ref="roomPanel" :name="entered.name" :rooms="nearby" :devices="(!moment && menus[entered.id]) || (rooms[entered.id] ?? [])"
       :about="`${APARTMENT ? '' : entered.level === 'ground' ? 'Parter, ' : 'Piętro, '}${entered.area.toLocaleString('pl')} m²`"
       :plan="plan" :switchable="!!config.rooms3d" :marked="marked" @mode="toggleMode()" @turn="turnLook" @tilt="tiltLook()"
       @leave="room = null" @open="room = $event" @toggle="toggle" @act="act" @more="host?.showMore($event)" @item="showItem($event.id, entered!.id)"
@@ -813,6 +923,9 @@ onBeforeUnmount(() => {
   </Transition>
   <Transition enter-active-class="transition duration-500" leave-active-class="transition duration-300" enter-from-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8" leave-to-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8">
     <ItemPanel v-if="item && !opened && !camera" :key="item.id" ref="itemPanel" :item="item" :about="itemPlace" @close="closeItem()" @toggle="toggle" @act="act" @more="host?.showMore($event)" />
+  </Transition>
+  <Transition enter-active-class="transition duration-500" leave-active-class="transition duration-300" enter-from-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8" leave-to-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8">
+    <VacuumPanel v-if="robotOpen && robot && !opened && !camera && !item" :robot="robot" @close="robotOpen = false" :rooms="sweepable" :picks="sweepPicks" :on-plan="picksRooms" @toggle="toggleSweep" @clear="sweepKeys = []" @act="act({ ids: [], ...$event })" @more="host?.showMore(robot.id)" />
   </Transition>
   <Transition enter-active-class="transition duration-500" leave-active-class="transition duration-300" enter-from-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8" leave-to-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8">
     <CameraPanel v-if="camera" :id="camera" v-model:wide="cameraWide" :cameras="cameras" @close="camera = null" @open="openCamera" />
@@ -844,6 +957,7 @@ onBeforeUnmount(() => {
     </div>
   </Transition>
   <p v-if="heatProblem" role="alert" class="absolute top-16 inset-x-0 z-50 mx-auto w-fit rounded-xl bg-red-600 px-4 py-2 text-sm font-medium text-white">{{ heatProblem }}</p>
+  <p v-if="trailProblem" role="alert" class="absolute top-16 inset-x-0 z-50 mx-auto w-fit rounded-xl bg-red-600 px-4 py-2 text-sm font-medium text-white">{{ trailProblem }}</p>
   <p v-if="travelProblem" role="alert" class="absolute top-16 inset-x-0 z-50 mx-auto w-fit rounded-xl bg-red-600 px-4 py-2 text-sm font-medium text-white">{{ travelProblem }}</p>
   <div v-if="built && !opened && !room && !camera" class="absolute bottom-3 lg:bottom-5 inset-x-0 z-20 flex flex-col lg:flex-row items-center lg:items-end justify-center gap-2 pointer-events-none">
     <Transition
@@ -856,7 +970,12 @@ onBeforeUnmount(() => {
       enter-active-class="transition-all duration-600 ease-[cubic-bezier(0.22,1,0.36,1)]" leave-active-class="transition-all duration-400 ease-in-out"
       enter-from-class="opacity-0 lg:w-0! lg:px-0! lg:-mr-2 max-lg:translate-y-8 max-lg:scale-95" leave-to-class="opacity-0 lg:w-0! lg:px-0! lg:-mr-2 max-lg:translate-y-8 max-lg:scale-95"
     >
-      <HeatBar v-if="heat" :span="heatSpan" :loading="heatLoading" @pick="warmUp" @leave="coolDown" />
+      <MapBar v-if="shownLayer" :title="shownLayer.label" :icon="shownLayer.icon" :sample="config.samples" @leave="closeMaps">
+        <HeatBar v-if="heat" :span="heatSpan" :loading="heatLoading" @pick="warmUp" />
+        <TemperatureBar v-else-if="layer === 'temperature'" :from="inDegrees(scale.from)" :to="inDegrees(scale.to)" />
+        <TrailBar v-else-if="trailRun && trailView" :run="trailRun" :view="trailView" :kind="trailKind" :loading="trailLoading" :older="olderTrail" :newer="newerTrail" @pick="loadTrail" @kind="trailKind = $event" />
+        <p v-else class="px-3 py-2 text-sm text-gray-300" data-empty>{{ layerLoading ? "Wczytuję mapę…" : "Nie ma teraz danych do tej mapy" }}</p>
+      </MapBar>
     </Transition>
     <div v-if="!APARTMENT" role="group" aria-label="Widok domu" class="pointer-events-auto glass flex gap-1 rounded-3xl p-2">
       <UButton
@@ -867,7 +986,7 @@ onBeforeUnmount(() => {
       </UButton>
     </div>
   </div>
-  <FrameRate v-if="config.fps && !resting && !moment" class="fixed left-2 lg:bottom-2 z-20" :class="room || opened || camera ? 'max-lg:top-16' : heat || alerts.length ? 'max-lg:hidden' : 'max-lg:bottom-20'" />
+  <FrameRate v-if="config.fps && !resting && !moment" class="fixed left-2 lg:bottom-2 z-20" :class="room || opened || camera ? 'max-lg:top-16' : layer || alerts.length ? 'max-lg:hidden' : 'max-lg:bottom-20'" />
   <SceneControls
     v-if="testing && state && !opened && !room && !camera && !moment" v-model="choice" :current="currentChoice(state, season)" :season="season" :snow="snowLies" :temperature="weatherText?.temperature" :time="sky.at"
     class="house-conditions absolute top-4 -right-1 sm:-right-5 z-20" @play="play" @ring="onRing(true)" />
