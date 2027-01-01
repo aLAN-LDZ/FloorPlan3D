@@ -132,7 +132,7 @@ const { run: trailRun, view: trailView, trail, kind: trailKind, loading: trailLo
 const hasTrails = computed(() => (!!config.samples || !!vacuum.value) && !!host?.trails().length)
 const LEAST_SPREAD = 3
 const TEMPERATURE_FROM = Object.fromEntries(HOUSE.levels.flatMap((one) => one.rooms.map(({ id, temperatureFrom }) => [id, temperatureFrom])))
-const temperatures = computed<Record<string, number>>((before) => {
+const spread = computed<ReturnType<typeof spreadTemperatures>>((before) => {
   const own = host?.temperatures?.() ?? Object.fromEntries(ROOMS.flatMap(({ id }) => {
     const known = [...(rooms.value[id] ?? []), ...buttons.value.filter((one) => one.room === id).map(({ device }) => device)].find((one) => one.temperature && one.available && typeof one.current === "number")
     return known ? [[id, known.current!]] : []
@@ -140,6 +140,7 @@ const temperatures = computed<Record<string, number>>((before) => {
   const found = spreadTemperatures(own, SPACES, TEMPERATURE_FROM)
   return before && JSON.stringify(before) === JSON.stringify(found) ? before : found
 })
+const temperatures = computed(() => spread.value.values)
 const scale = computed(() => {
   const all = Object.values(temperatures.value)
   const [low, high] = [Math.min(...all), Math.max(...all)]
@@ -180,7 +181,7 @@ watch(trailView, (now, before) => { if (now && now.level !== before?.level) view
 watch(() => !!moment.value, (past) => { if (past) closeMaps() })
 watch(view, (now) => { if (now === "outside") closeMaps() })
 const heatTags = computed(() => ROOMS.flatMap(({ id, name, level }) => {
-  const one = layer.value === "temperature" ? temperatures.value[id] : traffic.value?.[id]
+  const one = layer.value !== "temperature" ? traffic.value?.[id] : spread.value.shown.includes(id) ? temperatures.value[id] : undefined
   return one !== undefined && level === view.value && !room.value && !resting.value ? [{ id, name, text: layer.value === "temperature" ? inDegrees(one) : `${one}×` }] : []
 }))
 const ROOM_ICONS: Record<RoomKind, string> = {
