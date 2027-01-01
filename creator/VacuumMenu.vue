@@ -30,7 +30,7 @@ async function setUp() {
   const missed = await fetchAll()
   const shown = floors.value.find(({ state }) => state === "check") ?? floors.value.find(({ level, state }) => level === ui.level && state !== "missing") ?? floors.value.find(({ state }) => state !== "missing")
   if (shown && ui.mapping) ui.level = shown.level
-  ui.notice = t(missed.length || !shown ? "vacuum.failed" : shown.state === "check" ? "vacuum.loose" : "vacuum.done")
+  ui.notice = missed.length || !shown ? `${t("vacuum.failed")} ${missed.join(", ")}` : t( shown.state === "check" ? "vacuum.loose" : "vacuum.done")
   busy.value = false
 }
 function pick(id: string | undefined) {
@@ -58,7 +58,7 @@ function put(key: (typeof FIELDS)[number]["key"], id: string | undefined) {
 }
 async function get() {
   busy.value = true
-  try { ui.notice = t(`vacuum.${await fetchMap(ui.level, source.value)}`) } catch { ui.notice = t("vacuum.failed") }
+  try { ui.notice = t(`vacuum.${await fetchMap(ui.level, source.value)}`) } catch (error) { ui.notice = `${t("vacuum.failed")} ${error instanceof Error ? error.message : error}` }
   busy.value = false
 }
 const numberOf = (event: Event) => Number((event.target as HTMLInputElement).value) || 0

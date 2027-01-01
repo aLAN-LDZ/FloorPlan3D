@@ -10,8 +10,15 @@ const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g
 const states = () => host?.hass().states ?? {}
 const nameOf = (id: string) => String(states()[id]?.attributes.friendly_name ?? id)
 
+const DRAWN_TRIES = 20
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const attributesOf = (id: string): Record<string, any> => states()[id]?.attributes ?? {}
+function drawable(id: string) {
+  const found = attributesOf(id)
+  return hasMap(found) || !!found.entity_picture && !/wifi|_data$/.test(id) && (roomsOf(found).length > 0 || mapIdOf(found) !== undefined)
+}
 export const mapKey = (level: LevelId) => `vacuum_${level}` as const
-export const mapsNow = () => Object.keys(states()).filter((id) => id.startsWith("camera.") && hasMap(states()[id]!.attributes)).map((id) => ({ id, name: nameOf(id) })).sort((a, b) => a.name.localeCompare(b.name))
+export const mapsNow = () => Object.keys(states()).filter((id) => id.startsWith("camera.") && drawable(id)).map((id) => ({ id, name: nameOf(id) })).sort((a, b) => a.name.localeCompare(b.name))
 function mapsOf() {
   const camera = doc.house?.vacuum?.camera
   const all = mapsNow()
@@ -55,9 +62,9 @@ export function pickVacuum(entity: string) {
   commit()
 }
 export async function fetchAll() {
-  const missed: LevelId[] = []
+  const missed: string[] = []
   for (const [level, source] of Object.entries(mapsByLevel()) as [LevelId, string][]) {
-    try { if (await fetchMap(level, source, true) === "none") missed.push(level) } catch { missed.push(level) }
+    try { if (await fetchMap(level, source, true) === "none") missed.push(`${source}: entity_picture`) } catch (error) { missed.push(error instanceof Error ? error.message : String(error)) }
   }
   return missed
 }
@@ -74,9 +81,13 @@ function middleOf(level: LevelId) {
   const [x0, x1, z0, z1] = around(walls.map(rectOf))
   return { x: (x0 + x1) / 2, z: (z0 + z1) / 2 }
 }
-async function pictureOf(address: string) {
-  const answer = await fetch(address)
-  if (!answer.ok) throw new Error(String(answer.status))
+async function pictureOf(source: string) {
+  let answer = await fetch(String(attributesOf(source).entity_picture))
+  for (let i = 0; i < 3 && !answer.ok; i++) {
+    await pause(700)
+    answer = await fetch(String(attributesOf(source).entity_picture))
+  }
+  if (!answer.ok) throw new Error(`${source}: ${answer.status}`)
   const picture = await createImageBitmap(await answer.blob())
   const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height })
   canvas.getContext("2d")!.drawImage(picture, 0, 0)
@@ -90,12 +101,15 @@ function chargerNow(attributes: Record<string, any>) {
 }
 const guessOn = (level: LevelId, rooms: Rect[]) => guessFit(rooms, homeOf(level))
 export async function fetchMap(level: LevelId, source: string, fresh = false): Promise<"laid" | "loose" | "none"> {
-  const found = states()[source]?.attributes
-  if (!found?.entity_picture || !hasMap(found)) return "none"
-  const attributes = { ...found }
-  const { width, height, file } = await pictureOf(String(attributes.entity_picture))
+  if (!attributesOf(source).entity_picture) return "none"
+  const ready = hasMap(attributesOf(source))
+  let picture = await pictureOf(source)
+  for (let i = 0; i < DRAWN_TRIES && !hasMap(attributesOf(source)); i++) await pause(400)
+  if (!ready) picture = await pictureOf(source)
+  const attributes = { ...attributesOf(source) }
+  const { width, height, file } = picture
   const sight = sightOf(attributes.calibration_points, width, height)
-  if (!sight) return "none"
+  if (!sight || !roomsOf(attributes).length && mapIdOf(attributes) === undefined && !spotOf(attributes.vacuum_position)) throw new Error(`${source}: calibration_points`)
   const name = await uploadPlan(file)
   const before = doc.extra.plans[mapKey(level)]
   const rooms = roomsOf(attributes)
