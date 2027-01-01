@@ -104,10 +104,11 @@ for (const path of houses) {
   if (house.heights.upper && !house.levels.some((one) => one.id === "upper")) bad("jest wysokość piętra, ale nie ma piętra")
   for (const text of peopleProblems(house.people)) bad(text)
   const buttons = new Set()
-  for (const { id, level, at, entity } of house.buttons ?? []) {
+  for (const { id, level, at, entity, sight } of house.buttons ?? []) {
     if (!id || buttons.has(id)) bad(`przycisk: brakuje id albo „${id}” powtarza się`)
     buttons.add(id)
     if (!["ground", "upper"].includes(level) || !numbers(at, 3)) bad(`przycisk ${id}: level to ground albo upper, a at to trzy liczby`)
+    if (sight && !(Number.isFinite(sight.turn) && sight.angle > 0 && sight.angle <= 360 && sight.reach > 0)) bad(`przycisk ${id}: pole widzenia to turn, angle od 1 do 360 i reach`)
     if (entity && !BUTTON_DOMAINS.includes(String(entity).split(".")[0])) bad(`przycisk ${id}: encji „${entity}” nie da się podpiąć`)
   }
   for (const { id, menu = [] } of rooms.values()) for (const one of menu) if (!one.startsWith("item.") && !ITEM_DOMAINS.includes(one.split(".")[0])) bad(`pokój ${id}: „${one}” nie pasuje do menu`)

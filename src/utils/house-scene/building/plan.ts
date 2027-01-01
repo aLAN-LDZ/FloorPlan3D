@@ -7,7 +7,8 @@ import { overOf, roofOf, underOf } from "../house/roofs"
 import { kitchenOf } from "../house/kitchen"
 import { laidOf, PANEL } from "../house/panels"
 import { CM, DOOR_X, originOf, OUTDOOR, plotOf } from "../house/plot"
-import type { ButtonSpec, DeviceId, FlatSpec, FloorKind, House, OpeningSpec, Point, Rect, RoomKind, RoomSpec, Skin, SolarSpec, WallSpec, YardZone } from "../house/format"
+import { cameraBy, sightRays, watches } from "../house/camera-sight"
+import type { ButtonSpec, CameraSpec, DeviceId, FlatSpec, FloorKind, House, OpeningSpec, Point, Rect, RoomKind, RoomSpec, Skin, SolarSpec, WallSpec, YardZone } from "../house/format"
 
 export const HOUSE = data as unknown as House
 export const APARTMENT = HOUSE.kind === "apartment"
@@ -398,6 +399,18 @@ export const YARD: { id: YardZone; name: string; label: string; button: readonly
   ["przed_domem", "Przed domem", "Przed domem (przy wejściu)"], ["lampki_ogrodowe", "Lampki ogrodowe", "Lampki ogrodowe (przy ścieżce)"], ["taras", "Taras", "Taras (od strony ogrodu)"],
 ] as const).map(([id, name, label]) => ({ id, name, label, button: HOUSE.outside.buttons[id] }))
 export const SOFFIT_LAMPS = (HOUSE.outside.lights ?? []).map(({ zone, at: [x, z] }) => ({ zone, x, z, h: Math.min(H.ceiling, ...FLATS.filter(({ over }) => has(over, x, z)).map(({ base }) => base), ...DETAILS.filter(({ over, low }) => low > 200 && has(over, x, z)).map(({ low }) => low)) }))
-export const CAMERAS = HOUSE.outside.cameras ?? []
+const WATCHING = BUTTONS.filter(watches)
+/** Pola widzenia kamer; `id` i `at` takie jak przycisku, tam stoi też etykieta mapy. */
+export const SIGHTS = WATCHING.map((one) => {
+  const { turn, angle, reach, sensors = [] } = one.sight!
+  return { id: BUTTON + one.id, name: one.name || "Kamera", view: one.view, sensors: sensors.length, turn, angle, reach, rays: sightRays(HOUSE, one), at: one.at }
+})
+/** Model kamery patrzy tam, gdzie jej pole widzenia. */
+export const CAMERAS = (HOUSE.outside.cameras ?? []).map((one): CameraSpec => {
+  const sight = WATCHING.find((button) => cameraBy(HOUSE, button) === one)?.sight
+  if (!sight) return one
+  const way = sight.turn * Math.PI / 180
+  return { ...one, look: sight.angle >= 360 ? undefined : [one.at[0] + Math.sin(way) * 300, one.at[2] + Math.cos(way) * 300] }
+})
 /** Strefy na działce: `middle` = środek ciężkości narożników, tam stoi etykieta mapy. */
 export const ZONES = (APARTMENT ? [] : HOUSE.outside.zones ?? []).filter(({ ring }) => ring.length > 2).map(({ id, name, ring }) => ({ id, name, ring, middle: [0, 1].map((k) => ring.reduce((sum, at) => sum + at[k]!, 0) / ring.length) as [number, number] }))

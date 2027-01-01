@@ -8,7 +8,7 @@ import { useTrail } from "~/composables/useTrail"
 import { useRooms } from "~/composables/useRooms"
 import type { ButtonView } from "../../../card/types"
 import type { Triple } from "~/utils/house-scene/house/format"
-import { APARTMENT, BUTTON, HAS_UPPER, HOUSE, LAND, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, SPACES, TECH_ID, YARD, ZONES, type RoomKind } from "~/utils/house-scene/building/plan"
+import { APARTMENT, BUTTON, HAS_UPPER, HOUSE, LAND, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, SIGHTS, SPACES, TECH_ID, YARD, ZONES, type RoomKind } from "~/utils/house-scene/building/plan"
 import { spreadTemperatures } from "~/utils/house-scene/house/temperature"
 import { sweepRooms } from "~/utils/house-scene/house/vacuum"
 import type { Chore, Covered, HouseView, RoomDevice, SceneCamera, SceneLabel, SceneState, SceneWeather, SceneWind, Yard } from "~/utils/house-scene"
@@ -127,11 +127,11 @@ const { rooms, doors, drivewayGate, gates, presence, household: reported, camera
 const startRoom = host?.draft?.start?.room
 const room = ref<string | null>(startRoom && ROOMS.some(({ id }) => id === startRoom) ? startRoom : null)
 
-const ZONE_IDS = new Set(ZONES.map(({ id }) => id))
+const ZONE_IDS = new Set([...ZONES, ...SIGHTS.filter((one) => one.view === "outside")].map(({ id }) => id))
 const { span: heatSpan, traffic, heat, loading: heatLoading, problem: heatProblem, show: warmUp, hide: coolDown, reload: reheat } = useHeat(() => moment.value?.at ?? null, (id) => ZONE_IDS.has(id))
 const layer = ref<"presence" | "vacuum" | "temperature" | null>(null)
 const hasPresence = computed(() => !!config.samples || Object.keys(presence.value).length > 0)
-const { run: trailRun, view: trailView, trail, kind: trailKind, loading: trailLoading, problem: trailProblem, older: olderTrail, newer: newerTrail, load: loadTrail, show: findTrail, hide: hideTrail } = useTrail()
+const { run: trailRun, view: trailView, trail, kind: trailKind, loading: trailLoading, problem: trailProblem, older: olderTrail, newer: newerTrail, load: loadTrail, show: findTrail, hide: hideTrail, robot: pastRobot } = useTrail(() => (moment.value && past.value ? { at: moment.value.at, cleaning: past.value.cleaning } : null))
 const hasTrails = computed(() => (!!config.samples || !!vacuum.value) && !!host?.trails().length)
 const LEAST_SPREAD = 3
 const TEMPERATURE_FROM = Object.fromEntries(HOUSE.levels.flatMap((one) => one.rooms.map(({ id, temperatureFrom }) => [id, temperatureFrom])))
@@ -157,7 +157,7 @@ const warmth = computed(() => {
 })
 const inDegrees = (value: number) => `${value.toLocaleString("pl", { maximumFractionDigits: 1 })}°`
 const LAYERS = [
-  { id: "presence", label: "Obecność", icon: "i-lucide-person-standing", outside: ZONES.length > 0, ready: () => hasPresence.value, show: () => warmUp(), hide: coolDown },
+  { id: "presence", label: "Obecność", icon: "i-lucide-person-standing", outside: ZONE_IDS.size > 0, ready: () => hasPresence.value, show: () => warmUp(), hide: coolDown },
   { id: "vacuum", label: "Odkurzacz", icon: "i-lucide-vacuum", outside: false, ready: () => hasTrails.value, show: findTrail, hide: hideTrail },
   { id: "temperature", label: "Temperatura", icon: "i-lucide-thermometer", outside: false, ready: () => Object.keys(temperatures.value).length > 0, show: () => {}, hide: () => {} },
 ] as const
@@ -180,10 +180,10 @@ function closeMaps() {
   layer.value = null
   for (const one of LAYERS) one.hide()
 }
-watch(trailView, (now, before) => { if (now && now.level !== before?.level) view.value = now.level })
+watch([trailView, layer] as const, ([now, shown], [before, was]) => { if (shown === "vacuum" && now && (shown !== was || now.level !== before?.level)) view.value = now.level })
 watch(() => !!moment.value, () => { if (layer.value === "presence") void reheat() })
 watch(view, (now) => { if (now === "outside" && !shownLayer.value?.outside) closeMaps() })
-const PLACES = [...ROOMS.map(({ id, name, level }) => ({ id, name, level: level as HouseView })), ...ZONES.map(({ id, name }) => ({ id, name, level: "outside" as HouseView }))]
+const PLACES = [...ROOMS.map(({ id, name, level }) => ({ id, name, level: level as HouseView })), ...ZONES.map(({ id, name }) => ({ id, name, level: "outside" as HouseView })), ...SIGHTS.map(({ id, name, view: level }) => ({ id, name, level: level as HouseView }))]
 const heatTags = computed(() => PLACES.flatMap(({ id, name, level }) => {
   const one = layer.value !== "temperature" ? traffic.value?.[id] : spread.value.shown.includes(id) ? temperatures.value[id] : undefined
   return one !== undefined && level === view.value && !room.value && !resting.value ? [{ id, name, text: layer.value === "temperature" ? inDegrees(one) : `${one}×` }] : []
@@ -487,7 +487,7 @@ const state = computed<SceneState | null>(() => info.value && ({
   wicketOpen: moment.value ? moment.value.wicketOpen : wicket.value?.open,
   past: moment.value ? (playing.value ? "play" : "jump") : undefined,
   waste: waste.value.kinds,
-  vacuum: vacuum.value && (moment.value ? { state: "docked", dock: vacuum.value.pose.dock } : vacuum.value.pose),
+  vacuum: vacuum.value && (!moment.value ? vacuum.value.pose : pastRobot.value ? { state: "cleaning", mode: pastRobot.value.mode, dock: vacuum.value.pose.dock, spot: pastRobot.value } : { state: "docked", dock: vacuum.value.pose.dock }),
   presence: layer.value ? {} : presence.value,
   trail: trail.value,
   heat: warmth.value ?? heat.value,
@@ -864,7 +864,7 @@ onBeforeUnmount(() => {
     <span
       v-for="one in heatTags" :key="`ruch ${one.id}`" :data-room="one.id" :title="`${one.name}: ${one.text}`"
       class="invisible absolute left-0 top-0 flex h-8 items-center whitespace-nowrap rounded-full bg-gray-950/75 px-3 text-sm font-semibold text-white tabular-nums ring-1 ring-white/25 transition-[opacity,visibility] duration-300"
-    >{{ one.text }}</span>
+    ><UIcon v-if="one.id.startsWith(BUTTON)" name="i-lucide-cctv" class="mr-1.5 size-4" />{{ one.text }}</span>
     <span
       v-for="one in sweepTags" :key="`sprzątanie ${one.key}`" :data-room="one.at" :data-sweep="one.key"
       class="invisible absolute left-0 top-0 flex h-10 min-w-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-3 text-sm font-semibold text-gray-950 ring-2 ring-white/70 max-sm:px-0"
@@ -975,8 +975,8 @@ onBeforeUnmount(() => {
       <MapBar v-if="shownLayer" :title="shownLayer.label" :icon="shownLayer.icon" :sample="config.samples" @leave="closeMaps">
         <HeatBar v-if="heat" :span="heatSpan" :loading="heatLoading" @pick="warmUp" />
         <TemperatureBar v-else-if="layer === 'temperature'" :from="inDegrees(scale.from)" :to="inDegrees(scale.to)" />
-        <TrailBar v-else-if="trailRun && trailView" :run="trailRun" :view="trailView" :kind="trailKind" :loading="trailLoading" :older="olderTrail" :newer="newerTrail" @pick="loadTrail" @kind="trailKind = $event" />
-        <p v-else class="px-3 py-2 text-sm text-gray-300" data-empty>{{ layerLoading ? "Wczytuję mapę…" : "Nie ma teraz danych do tej mapy" }}</p>
+        <TrailBar v-else-if="layer === 'vacuum' && trailRun && trailView" :run="trailRun" :view="trailView" :kind="trailKind" :loading="trailLoading" :older="moment ? undefined : olderTrail" :newer="moment ? undefined : newerTrail" @pick="loadTrail" @kind="trailKind = $event" />
+        <p v-else class="px-3 py-2 text-sm text-gray-300" data-empty>{{ layerLoading ? "Wczytuję mapę…" : moment && layer === "vacuum" ? "O tej porze robot jeszcze nie sprzątał" : "Nie ma teraz danych do tej mapy" }}</p>
       </MapBar>
     </Transition>
     <SceneBar v-if="scenes.length && !moment && !shownLayer" :scenes="scenes" @run="act({ ids: [$event], do: 'run' })" />

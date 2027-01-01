@@ -3,6 +3,7 @@ import { computed } from "vue"
 import type { FloorKind, KitchenSpec, OpeningSpec, PartSpec, RoofArea, RoofSide, RoomKind } from "../src/utils/house-scene/house/format"
 import { OWN } from "./claude"
 import { ITEM_DOMAINS } from "../src/utils/house-scene/house/item"
+import { firstSight } from "../src/utils/house-scene/house/camera-sight"
 import { ITEM_ICONS, buttonIconOf } from "../src/utils/item-icons"
 import CloseButton from "./CloseButton.vue"
 import EntityFields from "./EntityFields.vue"
@@ -222,6 +223,14 @@ function close() {
   if (pick.value) ui.selected = null
   else ui.tool = "select"
 }
+const SIGHTS = { none: undefined, normal: false, round: true } as const
+const sightKind = computed(() => (!button.value?.sight ? "none" : button.value.sight.angle >= 360 ? "round" : "normal"))
+function changeSight(kind: keyof typeof SIGHTS) {
+  const one = button.value!
+  if (kind === "none") return put(one, "sight", undefined)
+  const next = firstSight(doc.house!, one, SIGHTS[kind])
+  put(one, "sight", one.sight ? { ...one.sight, angle: next.angle } : next)
+}
 const LAMPS = ["light", "switch", "input_boolean"]
 const home = computed(() => (button.value && level.value ? roomAt(level.value, button.value.at[0], button.value.at[2]) : undefined))
 function setEntity(id: string | undefined) {
@@ -364,6 +373,16 @@ function changeDevice(kind: DeviceKind) {
         <label v-if="device">{{ t("field.kind") }}<select :value="device" @change="changeDevice(text($event) as DeviceKind)"><option v-for="one in kinds" :key="one" :value="one">{{ t(`button.${one}`) }}</option></select></label>
         <EntityFields v-if="button.does" :key="`${button.id} ${button.does}`" :fields="DOES[button.does]" />
         <EntityPicker v-else :key="`${button.id} ${device}`" :label="t(button.lamp ? 'button.light' : `ask.${device}`)" :domains="button.lamp ? LAMPS : KIND_DOMAINS[device!]!" one :model-value="button.entity ? [button.entity] : []" @update:model-value="([id]) => setEntity(id)" />
+        <template v-if="device === 'camera'">
+          <label>{{ t("sight.kind") }}<select :value="sightKind" data-sight @change="changeSight(text($event) as 'normal')"><option v-for="(_, one) in SIGHTS" :key="one" :value="one">{{ t(`sight.${one}`) }}</option></select></label>
+          <template v-if="button.sight">
+            <NumberField v-if="sightKind === 'normal'" :label="t('sight.angle')" :model-value="button.sight.angle" :min="10" :max="220" @update:model-value="(value) => put(button!.sight!, 'angle', value)" />
+            <NumberField v-if="sightKind === 'normal'" :label="t('sight.turn')" :model-value="button.sight.turn" :min="0" :max="359" @update:model-value="(value) => put(button!.sight!, 'turn', value)" />
+            <NumberField :label="t('sight.reach')" :model-value="button.sight.reach / 100" :min="1" :max="40" @update:model-value="(value) => put(button!.sight!, 'reach', Math.round(value * 100))" />
+            <EntityPicker :key="`${button.id} sight`" :label="t('sight.sensors')" :domains="['binary_sensor', 'input_boolean']" data-sight-sensors :model-value="button.sight.sensors ?? []" @update:model-value="(ids) => put(button!.sight!, 'sensors', ids.length ? ids : undefined)" />
+            <p class="small">{{ t("sight.hint") }}</p>
+          </template>
+        </template>
         <label v-if="typeof button.lamp === 'string'">{{ t("button.zone") }}<select :value="button.lamp" @change="put(button!, 'lamp', text($event) as 'taras')"><option v-for="one in (['przed_domem', 'lampki_ogrodowe', 'taras'] as const)" :key="one" :value="one">{{ t(`zone.${one}`) }}</option></select></label>
         <label>{{ t("field.name") }}<input :value="button.name ?? ''" @change="put(button!, 'name', text($event).trim() || undefined)"></label>
         <NumberField :label="t('button.height')" :model-value="button.at[1]" :min="0" :max="800" @update:model-value="(value) => put(button!, 'at', [button!.at[0], value, button!.at[2]])" />

@@ -81,7 +81,7 @@ export function createAnimation(
   const { dropLeaves } = parts.leaves
   const { castInside, lightInterior, roomLight, trifles, showMirrors, burnHearth, door, passage, moveDoors, lightThrough, doorOpen, garageDoor, garageAt, moveGarageDoor, landHomePanels, panelSnow } = parts.home
   const { moveCut } = parts.cut
-  const { lightRooms, spillLight, windowGlow, showPresence, showZones, showHeat, showTrail } = parts.rooms
+  const { lightRooms, spillLight, windowGlow, showPresence, showZones, showSights, showHeat, showTrail } = parts.rooms
   const { wallbox, wallboxLed, gone, moveCars } = parts.car
   const { heatPump, fan } = parts.heatPump
   const { defrost } = parts.defrost
@@ -347,6 +347,7 @@ export function createAnimation(
     const cutting = moveCut(dt)
     showPresence(time, dt)
     showZones(time, dt)
+    showSights(time, dt)
     showHeat(dt)
     showTrail(dt)
     warnSeptic(time, dt)

@@ -19,6 +19,7 @@ import { leafOf, panesOf, swingOf, wingsOf } from "../src/utils/house-scene/hous
 import { boundsOf, moveSide, ringsOf } from "../src/utils/house-scene/house/ring"
 import { copiesOf, lookOf, narrowOf, ringOf } from "../src/utils/house-scene/house/parts"
 import { OVERHANG, roofOf } from "../src/utils/house-scene/house/roofs"
+import { eyeOf, sightRays, watches } from "../src/utils/house-scene/house/camera-sight"
 import { cornersOf, doorsOf, inGarage } from "../src/utils/house-scene/house/garages"
 import { addGarage, addGate, addPaving, dropCovered, dropMovers, dropYard, garageFits, garageMovers, drawOwn, gateAt, gateLine, movedRing, moveMover, placeWicket, turnCar, wicketLine, addZone, dropZone } from "./yard"
 import { apartment, commit, commitRoads, devices, doc, fence, fresh, gatesNow, level, ownGates, library, plan, planUrl, removeThing, result, roadAt, ui } from "./store"
@@ -36,7 +37,7 @@ const turn = ref<Turn>(0)
 const calibration = ref<Point[]>([])
 const emit = defineEmits<{ calibrate: [points: [Point, Point]] }>()
 type Drag = { kind: "layPanels"; from: Point } | { kind: "kitchen"; from: Point; id: string } | { kind: "panels" | "moveKitchen"; id: string; dx: number; dz: number } | { kind: "kitchenEdge"; id: string; side: number } | { kind: "kitchenSpot"; id: string; key: "sink" | "hob" } | { kind: "part"; id: string; dx: number; dz: number } | { kind: "partEdge"; id: string; side: number } | { kind: "roof"; from: Point; id: string } | { kind: "roofEdge"; id: string; side: number } | { kind: "pan"; px: number; pz: number; x: number; z: number; moved: boolean } | { kind: "wall"; id: string; last: number } | { kind: "end"; id: string; end: "from" | "to" }
-  | { kind: "opening"; id: string; grab: number } | { kind: "edge"; id: string; start: boolean; off: number; was: OpeningSpec; all: string; turned: boolean; origin?: Point } | { kind: "item" | "button" | "lamp" | "thing"; id: string; dx: number; dz: number } | { kind: "plan"; dx: number; dz: number } | { kind: "stairs" | "road"; from: Point } | { kind: "moveRoad"; id: string; dx: number; dz: number } | { kind: "wicket"; dx: number; dz: number } | { kind: "yard"; what: "paving" | "zone" | "gate" | "garage"; id: string; dx: number; dz: number; from: Point }
+  | { kind: "opening"; id: string; grab: number } | { kind: "edge"; id: string; start: boolean; off: number; was: OpeningSpec; all: string; turned: boolean; origin?: Point } | { kind: "item" | "button" | "lamp" | "thing"; id: string; dx: number; dz: number } | { kind: "sight"; id: string } | { kind: "plan"; dx: number; dz: number } | { kind: "stairs" | "road"; from: Point } | { kind: "moveRoad"; id: string; dx: number; dz: number } | { kind: "wicket"; dx: number; dz: number } | { kind: "yard"; what: "paving" | "zone" | "gate" | "garage"; id: string; dx: number; dz: number; from: Point }
 let drag: Drag | { kind: "corner"; index: number; insert: boolean; from: Point } | null = null
 let fenceWas: ReturnType<typeof fence> | null = null
 
@@ -405,6 +406,20 @@ const placed = computed(() => lowFirst(doc.house?.items ?? [], library.value).fl
   const item = library.value[one.item]
   return item && (one.room ? level.value?.rooms.some(({ id }) => id === one.room) : ui.level === "ground") ? [{ one, item }] : []
 }))
+const sights = computed(() => buttons.value.filter(watches).map((one) => {
+  const { eye, ends, round } = sightRays(doc.house!, one)
+  const { turn, reach } = one.sight!
+  const way = turn * Math.PI / 180
+  return { id: one.id, eye, outline: (round ? ends : [eye, ...ends]).join(" "), end: [eye[0] + Math.sin(way) * reach, eye[1] + Math.cos(way) * reach] as Point }
+}))
+function aimSight(id: string, at: Point) {
+  const one = buttons.value.find((button) => button.id === id)!
+  const [x, z] = eyeOf(doc.house!, one)
+  const sight = one.sight!
+  const step = fine.value ? 1 : 5
+  sight.turn = (Math.round(Math.atan2(at[0] - x, at[1] - z) * 180 / Math.PI / step) * step + 360) % 360
+  sight.reach = Math.min(4000, Math.max(100, Math.round(Math.hypot(at[0] - x, at[1] - z) / 10) * 10))
+}
 const buttons = computed(() => (doc.house?.buttons ?? []).filter((one) => one.level === ui.level))
 const lamps = computed(() => buttons.value.flatMap((one) => (Array.isArray(one.lamp) ? [{ id: one.id, at: one.at, lamp: one.lamp as Point }] : [])))
 function nearZone(x: number, z: number) {
@@ -730,6 +745,9 @@ function down(event: PointerEvent) {
     ui.selected = { type, id }
     const one = buttons.value.find((button) => button.id === id)!
     drag = { kind: "button", id, dx: one.at[0] - at[0], dz: one.at[2] - at[1] }
+  } else if (type === "sight") {
+    ui.selected = { type: "button", id }
+    drag = { kind: "sight", id }
   } else if (type === "lamp") {
     ui.selected = { type: "button", id }
     const lamp = buttons.value.find((button) => button.id === id)!.lamp as Point
@@ -916,7 +934,8 @@ function move(event: PointerEvent) {
     moveYard(drag, at)
   } else if (drag.kind === "thing") {
     moveThing(drag.id as Thing["id"], [grid(at[0] + drag.dx), grid(at[1] + drag.dz)])
-  } else if (drag.kind === "button") {
+  } else if (drag.kind === "sight") aimSight(drag.id, at)
+  else if (drag.kind === "button") {
     const { id, dx, dz } = drag
     const one = doc.house!.buttons!.find((button) => button.id === id)!
     const next: Point = [grid(at[0] + dx), grid(at[1] + dz)]
@@ -1263,6 +1282,13 @@ const arrow = computed(() => {
     <g v-for="{ id, at, lamp } in ui.mapping ? [] : lamps" :key="`l${id}`">
       <line :x1="lamp[0]" :y1="lamp[1]" :x2="at[0]" :y2="at[2]" stroke="#fbbf24" :stroke-width="view.k" :stroke-dasharray="view.k * 3" pointer-events="none" />
       <circle :data-hit="`lamp:${id}`" :cx="lamp[0]" :cy="lamp[1]" :r="view.k * 16" fill="#fbbf24" fill-opacity=".25" stroke="#fbbf24" :stroke-width="view.k" class="cursor-grab" />
+    </g>
+    <g v-for="one in ui.mapping ? [] : sights" :key="`sw${one.id}`" :opacity="picked('button', one.id) ? 1 : 0.4">
+      <polygon :points="one.outline" fill="#38bdf8" fill-opacity=".16" stroke="#38bdf8" stroke-linejoin="round" :stroke-width="view.k * 1.5" pointer-events="none" />
+      <template v-if="picked('button', one.id)">
+        <line :x1="one.eye[0]" :y1="one.eye[1]" :x2="one.end[0]" :y2="one.end[1]" stroke="#38bdf8" :stroke-width="view.k" :stroke-dasharray="view.k * 4" pointer-events="none" />
+        <circle :cx="one.end[0]" :cy="one.end[1]" :r="view.k * 9" fill="#fff" stroke="#0284c7" :stroke-width="view.k * 2.5" :data-hit="`sight:${one.id}`" class="cursor-grab"><title>{{ t("sight.aim") }}</title></circle>
+      </template>
     </g>
     <g v-for="one in buttons" :key="`b${one.id}`" :transform="`translate(${one.at[0]} ${one.at[2]})`" :data-hit="`button:${one.id}`" class="cursor-grab">
       <circle :r="view.k * 11" fill="#0b1220" :stroke="picked('button', one.id) ? '#fbbf24' : '#e2e8f0'" :fill-opacity="one.hidden ? 0.4 : 0.9" :stroke-dasharray="one.entity || one.does ? undefined : view.k * 4" :stroke-width="view.k * 2" />

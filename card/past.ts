@@ -34,6 +34,8 @@ export interface Past {
   to: number
   events: PastEvent[]
   at: (ms: number) => PastMoment
+  /** Kiedy odkurzacz sprzątał albo wracał do stacji: [od, do] w ms, po kolei. */
+  cleaning: [from: number, to: number][]
   opened: (after: number, until: number) => string[]
 }
 
@@ -62,6 +64,18 @@ function openingsOf(rows: Record<string, Row[]>, config: CardConfig) {
       return swung ? [{ id, at: lu * 1000 }] : []
     })
   })
+}
+
+const SWEEPING = ["cleaning", "returning", "paused"]
+export function cleaningOf(rows: readonly Row[], until: number) {
+  const spans: [number, number][] = []
+  rows.forEach(({ s, lu }, i) => {
+    if (!SWEEPING.includes(s)) return
+    const [from, to] = [lu * 1000, (rows[i + 1]?.lu ?? until / 1000) * 1000]
+    if (spans.length && from - spans.at(-1)![1] < 1000) spans.at(-1)![1] = to
+    else spans.push([from, to])
+  })
+  return spans
 }
 
 function eventsOf(rows: Record<string, Row[]>, hass: Hass, config: CardConfig): PastEvent[] {
@@ -93,7 +107,7 @@ export function createPast(hass: () => Hass, config: CardConfig) {
     const cameras = new Set(cameraEntities(config))
     const ids = [...new Set([
       ...ENTITY_KEYS.map((key) => config[key]), outdoorId(config), ...roomEntities(config), ...doorEntities(config), ...presenceEntities(config), ...gateEntities(config),
-      ...householdEntities(hass(), config), ...doorbellEntities(config), config.doorbell_ring,
+      ...householdEntities(hass(), config), ...doorbellEntities(config), config.doorbell_ring, config.vacuum?.entity,
     ])].filter((id): id is string => !!id && !cameras.has(id))
     const load = (entity_ids: string[], plain: boolean) => (entity_ids.length ? hass().callWS<Record<string, Row[]>>({
       type: "history/history_during_period", start_time: new Date(from).toISOString(), end_time: new Date(to).toISOString(),
@@ -109,7 +123,7 @@ export function createPast(hass: () => Hass, config: CardConfig) {
     const then = () => past
     const [data, rooms, household, wicket] = [createData(then, config, true), createRooms(then, config), createHousehold(then, config), createWicket(then, config)]
     return {
-      from, to, events: eventsOf(rows, hass(), config),
+      from, to, events: eventsOf(rows, hass(), config), cleaning: cleaningOf(rows[config.vacuum?.entity ?? ""] ?? [], to),
       opened: (after, until) => openings.filter(({ at }) => at > after && at <= until).map(({ id }) => id),
       at(ms) {
         const real = hass()

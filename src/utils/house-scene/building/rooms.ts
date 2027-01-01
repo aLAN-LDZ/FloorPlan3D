@@ -10,11 +10,12 @@ import type { Cut } from "./cut"
 import { FIXTURES } from "./fixtures"
 import type { Home } from "./home"
 import { EQUIPMENT, MOUNTS, type Frame } from "../constants"
-import { BUTTON, CM, GLAZED, GROUNDS, H, BUTTONS, LAND, OPENINGS, PATIO_TOP, roomOf, POWER_ID, ROOMS, SPACES, TECH_ID, TREE_ID, floorOf, nearestRoom, planAt, under, wx, wy, wz, yardAt, type Room, ZONES } from "./plan"
+import { BUTTON, CM, GLAZED, GROUNDS, H, BUTTONS, LAND, OPENINGS, PATIO_TOP, roomOf, POWER_ID, ROOMS, SPACES, TECH_ID, TREE_ID, floorOf, nearestRoom, planAt, under, wx, wy, wz, yardAt, type Room, SIGHTS, ZONES } from "./plan"
 import { createChristmasTree } from "./christmas-tree"
 import { createHeat } from "./heat"
 import { createTrail } from "./trail"
 import { createPresence } from "./presence"
+import { createSights } from "./sights"
 import { createZones } from "./zones"
 import { createSight, houseAway } from "../sight"
 import type { Windows } from "./windows"
@@ -295,6 +296,7 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
 
   const middles = new Map(ROOMS.map(({ id, level, middle: [x, z] }) => [id, new THREE.Vector3(wx(x), wy(floorOf(level) + 20), wz(z))]))
   const zoneMiddles = new Map(ZONES.map(({ id, middle: [x, z] }) => [id, new THREE.Vector3(wx(x), 0.3, wz(z))]))
+  for (const { id, view, at: [x, h, z] } of SIGHTS) (view === "outside" ? zoneMiddles : middles).set(id, new THREE.Vector3(wx(x), wy(h + (view === "outside" ? 0 : floorOf(view))), wz(z)))
   const project = (at: THREE.Vector3) => {
     hit.copy(at).applyMatrix4(world.matrixWorld).project(camera)
     return Math.abs(hit.x) < 1 && Math.abs(hit.y) < 1 && hit.z < 1 ? { x: (hit.x + 1) / 2 * canvas.clientWidth, y: (1 - hit.y) / 2 * canvas.clientHeight } : null
@@ -323,13 +325,17 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
     const before = details.get(id) ?? 0
     return DETAIL.filter((from, i) => pixels > from * (before > i ? STAY : 1)).length
   }
+  /** Kamera za domem chowa etykietę tak samo jak swój przycisk. */
+  const camerasSeen = new Map<string, boolean>()
   function placeTags(elements: HTMLElement[]) {
     const { view = "outside" } = shared.state
     const open = view !== "outside" && !shared.state.room && shared.indoors === 0 && shared.cutSettled
     const yard = view === "outside" && !shared.state.room && shared.intro === 1
     for (const element of elements) {
       const zone = zoneMiddles.get(element.dataset.room!)
-      place(element, zone ?? middles.get(element.dataset.room!), zone ? yard : open)
+      const id = element.dataset.room!
+      if (yard && zone && id.startsWith(BUTTON)) camerasSeen.set(id, inSight(zone, camerasSeen.get(id) ?? false))
+      place(element, zone ?? middles.get(id), zone ? yard && camerasSeen.get(id) !== false : open)
     }
   }
   const inSight = createSight(stage)
@@ -471,5 +477,5 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
     placeMenu(options.labelBox)
   }
 
-  return { ...createPresence(stage), ...createZones(stage), ...createHeat(stage), ...createTrail(stage), release: roomLight.dispose, lightRooms, spillLight, windowGlow, hover, pointAt, pickRoom, pickDevice, placeButtons, place, moveButton }
+  return { ...createPresence(stage), ...createZones(stage), ...createSights(stage), ...createHeat(stage), ...createTrail(stage), release: roomLight.dispose, lightRooms, spillLight, windowGlow, hover, pointAt, pickRoom, pickDevice, placeButtons, place, moveButton }
 }

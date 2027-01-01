@@ -97,7 +97,10 @@ function values(ms: number): Record<string, string> {
 const WEATHER = { temperature: 4.5, apparent_temperature: 1.2, humidity: 78, pressure: 1014, wind_speed: 14, wind_speed_unit: "km/h", wind_bearing: 230, cloud_coverage: 45 }
 const CONDITIONS = ["partlycloudy", "cloudy", "rainy", "cloudy", "sunny", "snowy", "partlycloudy"]
 
+/** Przykładowe sprzątanie sprzed trzech godzin, to samo co w `samples.ts`. */
+const SWEPT = Date.now() - 3 * 3_600_000
 function pastOf(id: string, ms: number): string | undefined {
+  if (id.startsWith("vacuum.")) return ms >= SWEPT && ms < SWEPT + 70 * 60_000 ? "cleaning" : "docked"
   const date = new Date(ms)
   const h = date.getHours() + date.getMinutes() / 60
   const between = (...spans: [number, number][]) => spans.some(([from, to]) => h >= from && h < to)

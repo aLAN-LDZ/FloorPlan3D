@@ -259,7 +259,12 @@ export interface ButtonSpec {
   lamp?: Point | YardZone
   /** Sama lampa, bez przycisku w karcie. */
   hidden?: boolean
+  /** Kamera: jej pole widzenia. */
+  sight?: SightSpec
 }
+
+/** Pole widzenia kamery. `turn` = dokąd patrzy jego środek: 0 ulica, 90 prawo, 180 ogród, 270 lewo. `angle` w stopniach, 360 = dookoła. `reach` w centymetrach. */
+export interface SightSpec { turn: number; angle: number; reach: number; /** Czujniki ruchu tej kamery: osoba, auto, zwierzę. */ sensors?: string[] }
 
 type Ids = string[] | string
 /** Encje z Home Assistanta, które nie mają własnego przycisku ani przedmiotu. Ustawia je kreator. */
