@@ -3,7 +3,7 @@ import type { Home } from "../building/home"
 import { GROUNDS, HOUSE, LAND, groundAt } from "../building/plan"
 import { BUSHES, CAR_SIZE, DRIVE_START, HOUSE_X, WALLBOX, WIDER } from "../constants"
 import type { Car } from "../devices/car"
-import { besidePort, CARS, freeRoute, localTo, REARRANGED, walkTo } from "../devices/ways"
+import { besidePort, CARS, localTo, ROUND_ABOUT, walkTo } from "../devices/ways"
 import { clearOf } from "../house/paving"
 import type { Stage } from "../stage"
 import type { Timeline } from "../timeline"
@@ -91,7 +91,7 @@ export function createChores(
     garageOpen: 0,
   }
   function toPlug(): Stop[] {
-    const [box, port]: [Spot, Spot] = [[WALLBOX.x, WALLBOX.z + 0.45], besidePort([plug.x, plug.z], 0.33)]
+    const [box, port]: [Spot, Spot] = [WALLBOX.put(0, 0.45), besidePort([plug.x, plug.z], 0.33)]
     return [
       ...there(DOOR, ...walkTo(box).slice(0, -1)), { at: box, doing: "grab", seconds: GRAB_SECONDS },
       ...there(...walkTo(port, box).slice(1, -1)), { at: port, doing: "plug", seconds: PLUG_SECONDS }, ...there(...walkTo(port).reverse().slice(1), DOOR),
@@ -150,7 +150,7 @@ export function createChores(
     sparkler: planOuting([
       ...there(DOOR, [HOUSE_X, 3.25]), { at: [0.35, 3.45], doing: "cheer", seconds: CHEER_SECONDS }, ...there([HOUSE_X, 3.25], DOOR),
     ], null),
-    plug: planOuting(freeRoute("suv") && REARRANGED ? toPlug() : [
+    plug: planOuting(ROUND_ABOUT ? toPlug() : [
       ...there(DOOR, [HOUSE_X, 2.45], OWN_DRIVE ? [WALLBOX.x, 2.45] : [-1.45, 2.45]), { at: OWN_DRIVE ? [WALLBOX.x, WALLBOX.z + 0.45] : [-1.5, 1.2], doing: "grab", seconds: GRAB_SECONDS },
       { at: [plug.x + 0.33, plug.z + 0.02], doing: "plug", seconds: PLUG_SECONDS }, ...there(OWN_DRIVE ? [WALLBOX.x, 2.45] : [-1.45, 2.45], [HOUSE_X, 2.45], DOOR),
     ], null),

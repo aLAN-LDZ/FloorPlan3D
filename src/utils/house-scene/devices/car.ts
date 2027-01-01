@@ -28,7 +28,9 @@ export function createCar(stage: Stage) {
   world.add(suv.car)
 
   const wallbox = new THREE.Group()
-  wallbox.position.set(WALLBOX.x, 0.86, WALLBOX.z + 0.045)
+  const [boxX, boxZ] = WALLBOX.put(0, 0.045)
+  wallbox.position.set(boxX, 0.86, boxZ)
+  wallbox.rotation.y = WALLBOX.turn
   world.add(wallbox)
   mesh(box(0.17, 0.26, 0.09), mat(0xf1f3f5, { roughness: 0.35, clearcoat: 0.5 }), wallbox)
   const wallboxLed = mat(FLOW.car, { emissive: FLOW.car, emissiveIntensity: 0 })

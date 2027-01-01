@@ -19,10 +19,10 @@ import { numberAt } from "./complete"
 import { language, t } from "./i18n"
 import { axisOf, besides, cornered, cornerOf, freeId, GLAZED, longOf, mainEntryOf, metres, moveEnd, partnerOf, roomAt, setThick, slug, wrap } from "./model"
 import type { GarageSpec, GateSpec } from "../src/utils/house-scene/house/format"
-import { doorWide, fromGarage } from "../src/utils/house-scene/house/garages"
+import { doorsOf, doorWide, fromGarage, mostDoors, widestDoor } from "../src/utils/house-scene/house/garages"
 import { areaOf } from "../src/utils/house-scene/house/land"
 import { apartment, COLORS, commit, commitRoads, doc, fence, fresh, gatesNow, level, library, ownGates, pick, ui } from "./store"
-import { addGateButton, gateLine, MOVERS, paveTo, setMover, turnCar } from "./yard"
+import { addGateButton, gateLine, MOVERS, paveTo, setDoors, setMover, turnCar } from "./yard"
 
 const emit = defineEmits<{ remove: []; rotate: [] }>()
 const ROOMS: RoomKind[] = ["hall", "stairs", "living", "dining", "kitchen", "pantry", "bathroom", "bedroom", "kid", "office", "wardrobe", "utility", "garage"]
@@ -44,11 +44,22 @@ const gate = computed(() => (pick.value?.type === "gate" ? pick.value.one : null
 const mainGate = computed(() => !!gate.value && !gate.value.button && gatesNow()[0]?.id === gate.value.id)
 const freeGarage = computed(() => (pick.value?.type === "garage" ? pick.value.one : null))
 const car = computed(() => (thing.value === "suv" || thing.value === "sedan" ? thing.value : null))
-const moverOf = ({ button }: GateSpec | GarageSpec) => doc.house!.buttons?.find(({ id }) => id === button)?.entity
+const moverOf = ({ button }: { button?: string }) => doc.house!.buttons?.find(({ id }) => id === button)?.entity
 function setGate(change: Partial<GateSpec>) {
   const before = fence()
   Object.assign(ownGates().find(({ id }) => id === gate.value!.id)!, change)
   commitRoads(before)
+}
+function moveDoor(index: number, entity: string | undefined) {
+  const one = freeGarage.value!
+  setMover(index ? one.more![index - 1]! : one, fromGarage(one, doorsOf(one)[index]!.x, one.size[1] / 2 + 20), entity)
+}
+const extraDoor = computed(() => (opening.value?.kind === "garage" && (opening.value.button || level.value!.openings.find(({ kind }) => kind === "garage") !== opening.value) ? opening.value : null))
+function moveExtra(entity: string | undefined) {
+  const one = extraDoor.value!
+  const wall = level.value!.walls.find(({ id }) => id === one.wall)!
+  const [x0, x1, z0, z1] = openingRect(one, wall)
+  setMover(one, axisOf(wall) === "x" ? [(x0 + x1) / 2, z1 + 20] : [x1 + 20, (z0 + z1) / 2], entity)
 }
 function moveWith(entity: string | undefined) {
   if (gate.value) {
@@ -56,7 +67,7 @@ function moveWith(entity: string | undefined) {
     const one = ownGates().find((other) => other.id === id)!
     const line = gateLine(one)
     setMover(one, line ? [(line[0][0] + line[1][0]) / 2, (line[0][1] + line[1][1]) / 2] : [one.at, 0], entity)
-  } else if (freeGarage.value) setMover(freeGarage.value, fromGarage(freeGarage.value, 0, freeGarage.value.size[1] / 2 + 20), entity)
+  }
 }
 const road = computed(() => (pick.value?.type === "road" ? pick.value.one : null))
 const roof = computed(() => (pick.value?.type === "roof" ? pick.value.one : null))
@@ -258,7 +269,8 @@ function changeDevice(kind: DeviceKind) {
           <label>{{ t("field.color") }}<select :value="opening.look ?? 'cream'" @change="put(opening!, 'look', text($event) as 'cream')"><option v-for="one in ['cream', 'graphite', 'veneer']" :key="one" :value="one">{{ t(`look.${one}`) }}</option></select></label>
         </template>
         <UButton v-if="turning" block color="neutral" variant="soft" icon="i-lucide-corner-down-right" :label="t('opening.corner')" data-corner @click="turnCorner" />
-        <EntityFields v-if="opening.kind === 'garage'" :key="`g${opening.id}`" :fields="GARAGE" />
+        <EntityPicker v-if="extraDoor" :key="`e${opening.id}`" :label="t('yard.moves')" :domains="MOVERS" one :model-value="[moverOf(extraDoor) ?? []].flat()" data-extra @update:model-value="([id]) => moveExtra(id)" />
+        <EntityFields v-else-if="opening.kind === 'garage'" :key="`g${opening.id}`" :fields="GARAGE" />
         <EntityFields v-else-if="sensor" :key="`d${opening.id}`" :fields="doorField(opening.id)" />
       </template>
       <template v-else-if="room">
@@ -310,13 +322,14 @@ function changeDevice(kind: DeviceKind) {
         <h2>{{ t("yard.garage") }}</h2>
         <NumberField :label="t('field.width')" :model-value="freeGarage.size[0]" :min="260" :max="1200" data-garage-width @update:model-value="(value) => put(freeGarage!, 'size', [value, freeGarage!.size[1]])" />
         <NumberField :label="t('yard.deep')" :model-value="freeGarage.size[1]" :min="300" :max="1500" data-garage-deep @update:model-value="(value) => put(freeGarage!, 'size', [freeGarage!.size[0], value])" />
-        <NumberField :label="t('yard.doorWide')" :model-value="doorWide(freeGarage)" :min="200" :max="freeGarage.size[0] - 40" @update:model-value="(value) => put(freeGarage!, 'door', value)" />
+        <NumberField v-if="mostDoors(freeGarage) > 1" :label="t('yard.doors')" :model-value="doorsOf(freeGarage).length" :min="1" :max="mostDoors(freeGarage)" data-doors @update:model-value="(value) => setDoors(freeGarage!, value)" />
+        <NumberField :label="t('yard.doorWide')" :model-value="doorWide(freeGarage)" :min="200" data-door-wide :max="widestDoor(freeGarage)" @update:model-value="(value) => put(freeGarage!, 'door', value)" />
         <NumberField :label="t('yard.turn')" :model-value="freeGarage.turn ?? 0" :min="0" :max="359" data-turn @update:model-value="(value) => put(freeGarage!, 'turn', value || undefined)" />
         <UButton block color="neutral" variant="soft" icon="i-lucide-rotate-cw" :label="`${t('action.rotate')} (R)`" @click="emit('rotate')" />
         <label>{{ t("field.roof") }}<select :value="freeGarage.roof ?? 'flat'" data-garage-roof @change="put(freeGarage!, 'roof', text($event) as 'flat')"><option v-for="one in (['flat', 'gable'] as const)" :key="one" :value="one">{{ t(`yard.${one}`) }}</option></select></label>
         <label>{{ t("yard.roofColor") }}<input type="color" :value="freeGarage.color ?? '#24282d'" @change="put(freeGarage!, 'color', text($event))"></label>
         <label>{{ t("yard.wallColor") }}<input type="color" :value="freeGarage.wall ?? '#f4f2ee'" @change="put(freeGarage!, 'wall', text($event))"></label>
-        <EntityPicker :key="freeGarage.id" :label="t('yard.moves')" :domains="MOVERS" one :model-value="[moverOf(freeGarage) ?? []].flat()" data-mover @update:model-value="([id]) => moveWith(id)" />
+        <EntityPicker v-for="(door, i) in doorsOf(freeGarage)" :key="door.key" :label="t('yard.moves') + (freeGarage.more ? ` ${i + 1}` : '')" :domains="MOVERS" one :model-value="[moverOf(door) ?? []].flat()" data-mover @update:model-value="([id]) => moveDoor(i, id)" />
         <UButton block color="neutral" variant="soft" icon="i-lucide-grid-2x2" :label="t('yard.pave')" data-pave @click="paveTo(freeGarage)" />
         <p class="small">{{ t("yard.garageEdit") }}</p>
       </template>

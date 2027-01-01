@@ -15,7 +15,7 @@ import type { SeasonLook } from "./season"
 
 const PAVED = [
   ...[...FOOTPRINT, ...PATIO, ...(ENTRY_STEP ? [ENTRY_STEP] : [])].map(([x0, x1, z0, z1]) => [wx(x0!), wx(x1!), wz(z0!), wz(z1!)] as const),
-  ...(GROUNDS.last ? [...GROUNDS.path, [GROUNDS.last[0], GROUNDS.last[1], GROUNDS.last[2], 999] as const] : GROUNDS.trail ? [[HOUSE_X - 0.53, HOUSE_X + 0.53, 2.5, 999] as const] : []),
+  ...(GROUNDS.last ? [...GROUNDS.path, [GROUNDS.last[0], GROUNDS.last[1], GROUNDS.last[2], GROUNDS.aslant ? 7.3 : 999] as const] : GROUNDS.trail ? [[HOUSE_X - 0.53, HOUSE_X + 0.53, 2.5, GROUNDS.aslant ? 7.3 : 999] as const] : []),
   ...(!GROUNDS.paved ? [] : [GROUNDS.own.drive ? [DRIVEWAY[0] - 0.02, DRIVEWAY[1] + 0.02, DRIVE_START, 999] as const : [-4.6, -1.62, 0, 999] as const]),
 ]
 const LAWN_OBSTACLES: readonly Obstacle[] = [
@@ -76,13 +76,13 @@ export function createLawn(stage: Stage, parts: { yard: YardMemory; season: Seas
   const soil = mesh(new THREE.CylinderGeometry(ISLAND_RADIUS - 0.05, ISLAND_RADIUS - 0.25, 0.5, 96), mat(0x4a3527, { roughness: 1, bumpMap: plasterBump, bumpScale: 4 }), world, 0, -0.52, ISLAND_Z)
   const base = mesh(new THREE.CylinderGeometry(ISLAND_RADIUS - 0.25, ISLAND_RADIUS - 0.4, 0.1, 96), mat(0x1f2937, { metalness: 0.8, roughness: 0.3 }), world, 0, -0.82, ISLAND_Z)
   createTerrain(stage, [lawn, soil, base], lawnMap)
-  const lay = (left: number, right: number, from: number, thick: number, material: THREE.Material, y: number) => {
+  const lay = (left: number, right: number, from: number, thick: number, material: THREE.Material, y: number, until?: number) => {
     const one = mesh(paving(left, right, from, thick), material, world, 0, y, 0)
     if (!LAND) return
     const usual = one.geometry
     spread.onMove((value) => {
       if (one.geometry !== usual) one.geometry.dispose()
-      one.geometry = value ? paving(left, right, from, thick, spread.rimZ) : usual
+      one.geometry = value ? paving(left, right, from, thick, until === undefined ? spread.rimZ : (x) => Math.min(THREE.MathUtils.lerp(edgeZ(x), until, value), spread.rimZ(x))) : usual
       one.visible = !value || spread.rimZ((left + right) / 2) > from + 0.05
     })
   }
@@ -113,11 +113,11 @@ export function createLawn(stage: Stage, parts: { yard: YardMemory; season: Seas
   const SLABS = 7
   if (GROUNDS.last) {
     for (const one of GROUNDS.path) {
-      if (one === GROUNDS.last) lay(one[0], one[1], one[2], 0.07, slabStone, -0.005)
+      if (one === GROUNDS.last) lay(one[0], one[1], one[2], 0.07, slabStone, -0.005, GROUNDS.aslant ? one[3] : undefined)
       else mesh(box(one[1] - one[0], 0.07, one[3] - one[2]), slabStone, spread.patchAt((one[0] + one[1]) / 2, (one[2] + one[3]) / 2), (one[0] + one[1]) / 2, 0.03 - 0.002 * GROUNDS.path.indexOf(one), (one[2] + one[3]) / 2)
     }
   } else if (GROUNDS.trail) for (let i = 0; i < SLABS; i++) mesh(box(1, 0.07, 0.44), slabStone, spread.patchAt(HOUSE_X, 3.4 + i * 0.56), HOUSE_X, 0.03, 3.08 + i * 0.56)
-  if (GROUNDS.trail) lay(HOUSE_X - 0.5, HOUSE_X + 0.5, 2.86 + SLABS * 0.56, 0.07, slabStone, -0.005)
+  if (GROUNDS.trail) lay(HOUSE_X - 0.5, HOUSE_X + 0.5, 2.86 + SLABS * 0.56, 0.07, slabStone, -0.005, GROUNDS.aslant ? 7.3 : undefined)
 
   const driveStone = mat(snowy ? DRY : look.paving, { bumpMap: plasterBump, bumpScale: 1.5 })
   if (GROUNDS.paved) lay(...DRIVEWAY, DRIVE_START, 0.06, driveStone, -0.01)

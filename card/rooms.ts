@@ -20,7 +20,7 @@ const itemEntities = ({ items = [] }: CardConfig) => [...new Set(items.flatMap(i
 const isCamera = (id: string) => domainOf(id) === "camera"
 const pressable = (entity: string | undefined): entity is string => !!entity && BUTTON_DOMAINS.includes(domainOf(entity))
 const menus = Object.fromEntries(HOUSE.levels.flatMap(({ rooms }) => rooms).flatMap(({ id, menu }) => (listOf(menu).length ? [[id, listOf(menu).filter((one) => one.startsWith(ITEM) || ITEM_DOMAINS.includes(domainOf(one)))]] : []))) as Record<string, string[]>
-const movers = new Set([...HOUSE.outside.gates ?? [], ...HOUSE.outside.garages ?? []].flatMap(({ button }) => button ?? []))
+const movers = new Set([...HOUSE.outside.gates ?? [], ...(HOUSE.outside.garages ?? []).flatMap((one) => [one, ...one.more ?? []]), ...HOUSE.levels.flatMap(({ openings }) => openings)].flatMap(({ button }) => button ?? []))
 const buttonEntities = ({ buttons = [] }: CardConfig) => buttons.map(({ entity }) => entity).filter(pressable).filter((id) => !isCamera(id))
 const menuEntities = Object.values(menus).flat().filter((id) => !id.startsWith(ITEM))
 const menuLights = (room: string) => (menus[room] ?? []).filter((id) => domainOf(id) === "light")

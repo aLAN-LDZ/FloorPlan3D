@@ -1,5 +1,5 @@
 import type { GarageSpec, GateSpec, House, PavingSpec, Point } from "../src/utils/house-scene/house/format"
-import { cornersOf, doorWide, fromGarage } from "../src/utils/house-scene/house/garages"
+import { cornersOf, doorsOf, fromGarage } from "../src/utils/house-scene/house/garages"
 import { groundsOf } from "../src/utils/house-scene/house/grounds"
 import { crosses } from "../src/utils/house-scene/house/land"
 import { CM, plotOf } from "../src/utils/house-scene/house/plot"
@@ -31,21 +31,37 @@ function lineOf(at: number, width: number): [Point, Point] | null {
 }
 export const gateLine = ({ at, width }: GateSpec) => lineOf(at, width)
 const wicketAt = (house: House) => { const { toPlan } = plotOf(house); const [from, to] = groundsOf(house).wicket.map((x) => toPlan(x, 0)[0]) as [number, number]; return { at: (from + to) / 2, width: to - from } }
-export function wicketLine() {
-  const { at, width } = wicketAt(result())
+export function wicketLine(): [Point, Point] | null {
+  const house = result()
+  const { aslant, wicket } = groundsOf(house)
+  if (aslant) {
+    const { leaf, along, out, share } = aslant
+    const half = ((wicket[1] - wicket[0]) / 2) * share
+    const { toPlan } = plotOf(house)
+    const end = (k: number) => toPlan(leaf[0] + along[0] * half * k + out[0] * WALL, leaf[1] + along[1] * half * k + out[1] * WALL)
+    return [end(-1), end(1)]
+  }
+  const { at, width } = wicketAt(house)
   return lineOf(at, width)
 }
-export function placeWicket(x: number) {
+export function placeWicket([x, z]: Point) {
   const { outside } = doc.house!
   const old = outside.wicket
-  outside.wicket = Math.round(x)
-  const { at, width } = wicketAt(result())
-  if (lineOf(x, width) && lineOf(at, width)) outside.wicket = Math.round(at)
-  else {
-    if (old === undefined) delete outside.wicket
-    else outside.wicket = old
-    ui.notice = t("yard.wicketHere")
-  }
+  const { land, wx, wz, toPlan } = plotOf(doc.house!)
+  const spot = land && toPlan(...land.sideAt(wx(x), wz(z)).at)
+  outside.wicket = spot ? [Math.round(spot[0]), Math.round(spot[1])] : Math.round(x)
+  const house = result()
+  const { aslant } = groundsOf(house)
+  if (aslant ? aslant.share > 0.6 : stands(spot?.[0] ?? x, house)) return
+  if (old === undefined) delete outside.wicket
+  else outside.wicket = old
+  ui.notice = t(land ? "yard.wicketShort" : "yard.wicketHere")
+}
+function stands(x: number, house: House) {
+  const { at, width } = wicketAt(house)
+  if (!lineOf(x, width) || !lineOf(at, width)) return false
+  doc.house!.outside.wicket = Math.round(at)
+  return true
 }
 export function resetWicket() {
   const before = fence()
@@ -112,7 +128,8 @@ export function addGarage(at: Point, onPlot: (x: number, z: number) => boolean) 
   commit()
 }
 export function paveTo(one: GarageSpec) {
-  const [half, front, turn] = [doorWide(one) / 2 + 30, one.size[1] / 2 + 8, ((one.turn ?? 0) * Math.PI) / 180]
+  const last = doorsOf(one).at(-1)!
+  const [half, front, turn] = [last.x + last.wide / 2 + 30, one.size[1] / 2 + 8, ((one.turn ?? 0) * Math.PI) / 180]
   let far = 500
   if (Math.cos(turn) > 0.25) for (far = 50; far < 8000; far += 10) {
     const [x, z] = fromGarage(one, 0, front + far)
@@ -126,7 +143,8 @@ export function paveTo(one: GarageSpec) {
   }
   addPaving(([fromGarage(one, -half, front), fromGarage(one, half, front), end(1), end(-1)] as Point[]).map(([x, z]): Point => [Math.round(x), Math.round(z)]))
 }
-export function setMover(one: GateSpec | GarageSpec, spot: Point, entity: string | undefined) {
+type Moved = { button?: string }
+export function setMover(one: Moved, spot: Point, entity: string | undefined) {
   const house = doc.house!
   const all = (house.buttons ??= [])
   const old = all.find(({ id }) => id === one.button)
@@ -141,9 +159,22 @@ export function setMover(one: GateSpec | GarageSpec, spot: Point, entity: string
   }
   commit()
 }
-export function moveMover({ button }: GateSpec | GarageSpec, dx: number, dz: number) {
+export function moveMover({ button }: Moved, dx: number, dz: number) {
   const one = doc.house!.buttons?.find(({ id }) => id === button)
   if (one) one.at = [one.at[0] + dx, one.at[1], one.at[2] + dz]
+}
+export function dropMovers(all: Moved[]) {
+  const gone = all.flatMap(({ button }) => button ?? [])
+  if (gone.length) doc.house!.buttons = doc.house!.buttons?.filter(({ id }) => !gone.includes(id))
+}
+export const garageMovers = (one: GarageSpec): Moved[] => [one, ...one.more ?? []]
+export function setDoors(one: GarageSpec, count: number) {
+  const more = one.more ?? []
+  dropMovers(more.slice(count - 1))
+  const next = Array.from({ length: count - 1 }, (_, i) => more[i] ?? {})
+  if (next.length) one.more = next
+  else delete one.more
+  commit()
 }
 export function dropYard(type: "paving" | "gate" | "garage", id: string) {
   const { outside } = doc.house!
@@ -154,7 +185,7 @@ export function dropYard(type: "paving" | "gate" | "garage", id: string) {
   } else {
     const all: (GateSpec | GarageSpec)[] = type === "gate" ? ownGates() : outside.garages ?? []
     const gone = all.find((one) => one.id === id)
-    if (gone?.button) doc.house!.buttons = doc.house!.buttons?.filter((one) => one.id !== gone.button)
+    if (gone) dropMovers("size" in gone ? garageMovers(gone) : [gone])
     if (type === "gate") outside.gates = ownGates().filter((one) => one.id !== id)
     else outside.garages = outside.garages?.filter((one) => one.id !== id)
     if (!outside.garages?.length) delete outside.garages

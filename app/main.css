@@ -9,6 +9,7 @@ html, body { height: 100%; margin: 0; overflow: clip; background: #030712; -webk
 .house-app .-inset-y-10 { top: calc(-1rem - env(safe-area-inset-top)); }
 .house-app .home-corner { top: calc(env(safe-area-inset-top) + 1.25rem); }
 .house-app .house-conditions { top: 0.25rem; }
+@media (max-width: 39.99rem) { .house-app .house-conditions { top: 9.5rem; } }
 .house-app .tablet-battery { top: calc(env(safe-area-inset-top) + 1.25rem); right: 1.25rem; }
 @media (min-width: 40rem) { .house-app:has(.tablet-battery) .house-conditions { top: 2.5rem; } }
 @media (min-width: 64rem) { .house-app:has(.side-panel) .tablet-battery { opacity: 0; } }

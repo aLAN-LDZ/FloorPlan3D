@@ -29,3 +29,17 @@ test("drzwi tarasowe otwierają oba skrajne skrzydła, jedno wybrane albo to, kt
   assert.deepEqual(wingsOf({ ...terrace, panes: 1 }), ["start"])
   assert.deepEqual(wingsOf(terrace, [true, false]), ["end"])
 })
+const { hangOf } = await load("src/utils/house-scene/house/leaf.ts")
+test("główne drzwi stoją w swojej ścianie, także bocznej, i otwierają się w wybraną stronę", () => {
+  for (const axis of ["x", "z"]) for (const hinge of ["start", "end"]) for (const side of [-1, 1]) {
+    const { at, flip, turn } = hangOf(axis, { hinge, side }, 600, 35)
+    const tip = (open) => {
+      const [x, z] = [90 * Math.cos(open) * (flip[0] ? -1 : 1), 90 * Math.sin(open) * (flip[1] ? -1 : 1)]
+      const spot = [at[0] + x * Math.cos(turn) + z * Math.sin(turn), at[1] - x * Math.sin(turn) + z * Math.cos(turn)]
+      return (axis === "x" ? spot : spot.reverse()).map(Math.round)
+    }
+    const end = hinge === "start" ? 690 : 510
+    assert.deepEqual(tip(0), [end, 35], `${axis} ${hinge} zamknięte`)
+    assert.deepEqual(tip(Math.PI / 2), [600, 35 + side * 90], `${axis} ${hinge} ${side} otwarte`)
+  }
+})

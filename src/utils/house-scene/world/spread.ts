@@ -8,6 +8,7 @@ export const LARGEST = LAND ? Math.min(ISLAND_RADIUS / LAND.radius, 1) : 1
 const RIM = 0.1
 export const GATE_IN = 0.24
 
+type Aslant = { at: readonly [number, number]; angle: number }
 type Span = readonly [from: number, to: number]
 const shareOf = ([from, to]: Span, spread: number) => {
   const { clamp } = THREE.MathUtils
@@ -76,14 +77,14 @@ export function createSpread(world: THREE.Group, wide: () => boolean, still: boo
     const front = LAND?.frontAt(x)
     return { x, built, wider, before, z: ISLAND_Z + Math.cos(before) * (ISLAND_RADIUS - GATE_IN), end: front?.z ?? 0, after: front?.angle ?? before, present: !LAND || !!front }
   }
-  const moved: { group: THREE.Group; at: ReturnType<typeof frontage> }[] = []
+  const moved: { group: THREE.Group; at: ReturnType<typeof frontage>; aslant: Aslant | null }[] = []
   const [lean, turn, stretch, back] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()]
-  function frontGroup(x: number, built = x, wider = 1) {
+  function frontGroup(x: number, built = x, wider = 1, aslant: Aslant | null = null) {
     const group = new THREE.Group()
     world.add(group)
     if (!LAND) return group
     group.matrixAutoUpdate = false
-    moved.push({ group, at: frontage(x, built, wider) })
+    moved.push({ group, at: frontage(x, built, wider), aslant })
     return group
   }
   function unbend(group: THREE.Group) {
@@ -129,10 +130,17 @@ export function createSpread(world: THREE.Group, wide: () => boolean, still: boo
     })
     listeners.push((spread) => steps.forEach((step) => step(spread)))
   }
-  function placeFront({ group, at }: (typeof moved)[number]) {
+  function placeFront({ group, at, aslant }: (typeof moved)[number]) {
     const spread = uniform.value
-    group.visible = at.present || spread < 0.5
-    if (!spread || !at.present) group.matrix.identity()
+    group.visible = at.present || !!aslant || spread < 0.5
+    if (spread && aslant) {
+      const { lerp } = THREE.MathUtils
+      lean.makeTranslation(lerp(at.built, aslant.at[0], spread), 0, lerp(at.z, aslant.at[1], spread))
+      turn.makeRotationY(lerp(at.before, aslant.angle, spread))
+      stretch.makeScale(lerp(1, at.wider, spread), 1, 1)
+      back.makeRotationY(-at.before).multiply(new THREE.Matrix4().makeTranslation(-at.built, 0, -at.z))
+      group.matrix.copy(lean).multiply(turn).multiply(stretch).multiply(back)
+    } else if (!spread || !at.present) group.matrix.identity()
     else {
       const angle = THREE.MathUtils.lerp(at.before, at.after, spread)
       const x = THREE.MathUtils.lerp(at.built, at.x, spread)

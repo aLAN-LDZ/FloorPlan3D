@@ -1,4 +1,4 @@
-import type { DeviceId, House, Point, Rect } from "./format"
+import type { DeviceId, House, Point, Rect, OpeningSpec } from "./format"
 import { landOf, landProblem } from "./land"
 import { cornersOf } from "./garages"
 import { clearOf, covers, onShapes, toStreet } from "./paving"
@@ -9,6 +9,8 @@ const FRONT = 0.74
 const SMALLEST = 9.4
 const STREET = 7.2
 const MARGIN = 1.6
+const RECESS = 400
+const ASIDE = 75
 export const DRIVEWAY = [-4.57, -1.63] as const
 export const CAR_SIZE = [0.98, 2.44] as const
 
@@ -19,20 +21,21 @@ export const PLACES: Record<Placed, readonly [x: number, z: number]> = { suv: [-
 export function originOf(house: House): Point {
   const ground = house.levels.find(({ id }) => id === "ground")
   if (!ground?.walls.length) return [600, 1000]
+  const edges = (k: 0 | 1) => ground.walls.flatMap(({ from, to, thick }) => [Math.min(from[k], to[k]) - thick / 2, Math.max(from[k], to[k]) + thick / 2])
+  const [xs, face] = [edges(0), Math.max(...edges(1))]
+  const [left, right] = [Math.min(...xs), Math.max(...xs)]
   const spot = (kind: string) => {
     const one = ground.openings.find((opening) => opening.kind === kind)
     const wall = one && ground.walls.find(({ id }) => id === one.wall)
     if (!one || !wall) return
-    const k = wall.from[1] === wall.to[1] ? 0 : 1
-    return { from: wall.to[k] < wall.from[k] ? wall.from[k] - one.at - one.width : wall.from[k] + one.at, front: wall.from[1 - k]! + wall.thick / 2, one }
+    const half = Math.min(one.width, kind === "entry" ? one.leaf ?? 100 : one.width) / 2
+    if (wall.from[1] !== wall.to[1]) return { x: wall.from[0] > (left + right) / 2 ? right + ASIDE : left - ASIDE, front: face }
+    const from = wall.to[0] < wall.from[0] ? wall.from[0] - one.at - one.width : wall.from[0] + one.at
+    const inward = ground.rooms.some(({ inside }) => inside.some(([x0, x1, z0]) => z0 > wall.from[1] && x0 < from + one.width && x1 > from))
+    return { x: from + half, front: inward ? face : Math.max(wall.from[1] + wall.thick / 2, face - RECESS) }
   }
   const [entry, garage] = house.kind === "apartment" ? [] : [spot("entry"), spot("garage")]
-  const edges = (k: 0 | 1) => ground.walls.flatMap(({ from, to, thick }) => [Math.min(from[k], to[k]) - thick / 2, Math.max(from[k], to[k]) + thick / 2])
-  const xs = edges(0)
-  return [
-    entry ? entry.from + Math.min(entry.one.width, entry.one.leaf ?? 100) / 2 : (Math.min(...xs) + Math.max(...xs)) / 2,
-    (entry ?? garage)?.front ?? Math.max(...edges(1)),
-  ]
+  return [entry?.x ?? (left + right) / 2, (entry ?? garage)?.front ?? face]
 }
 export function sizeOf(house: House) {
   const [ox, oz] = originOf(house)
@@ -45,15 +48,26 @@ export function sizeOf(house: House) {
   while (radius < 60 && corners.some(([x, z]) => Math.hypot(x, z - STREET + radius) > radius - MARGIN)) radius += 0.1
   return { radius, middle: STREET - radius, right, left, back, grown: radius > SMALLEST }
 }
-function garageOf(house: House): Rect | null {
+export function garageOf(house: House): Rect | null {
   const ground = house.levels.find(({ id }) => id === "ground")
-  const door = ground?.openings.find(({ kind }) => kind === "garage")
-  const wall = door && ground!.walls.find(({ id }) => id === door.wall)
-  if (!door || !wall || wall.from[1] !== wall.to[1]) return null
-  const way = Math.sign(wall.to[0] - wall.from[0]) || 1
-  const [a, b] = [wall.from[0] + way * door.at, wall.from[0] + way * (door.at + door.width)]
-  const z = wall.from[1] + wall.thick / 2
-  return [Math.min(a, b), Math.max(a, b), z, z]
+  const spanOf = (door: OpeningSpec): Rect | null => {
+    const wall = ground!.walls.find(({ id }) => id === door.wall)
+    if (!wall || wall.from[1] !== wall.to[1]) return null
+    const way = Math.sign(wall.to[0] - wall.from[0]) || 1
+    const [a, b] = [wall.from[0] + way * door.at, wall.from[0] + way * (door.at + door.width)]
+    const z = wall.from[1] + wall.thick / 2
+    return [Math.min(a, b), Math.max(a, b), z, z]
+  }
+  const [main, ...others] = (ground?.openings ?? []).filter(({ kind }) => kind === "garage").map(spanOf)
+  if (!main) return null
+  const entries = ground!.openings.filter(({ kind }) => kind === "entry").map(spanOf)
+  let [from, to] = main
+  for (let left = others.length; left--;) for (const one of others) {
+    if (!one || Math.abs(one[2] - main[2]) > 60 || one[0] - to > 250 || from - one[1] > 250) continue
+    const [low, high] = [Math.min(from, one[0]), Math.max(to, one[1])]
+    if (!entries.some((entry) => entry && entry[1] > low && entry[0] < high)) [from, to] = [low, high]
+  }
+  return [from, to, main[2], main[3]]
 }
 export function frontOfGarage(house: House): Rect | null {
   const garage = garageOf(house)

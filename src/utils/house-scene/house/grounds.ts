@@ -94,7 +94,12 @@ export function groundsOf(house: House) {
     ?? entries()).filter(reachable).map(fenced)
   const gate = real[0] ? [real[0].from, real[0].to] as const : [drive[0] - POST, drive[1] + POST] as const
   const lined = (drive[0] + drive[1]) / 2
-  const mine = house.kind !== "apartment" && outside.wicket !== undefined ? wx(outside.wicket) : null
+  const wished = house.kind === "apartment" ? undefined : outside.wicket
+  const spot = wished === undefined || typeof wished === "number" ? null : [wx(wished[0]), wz(wished[1])] as const
+  const nearest = spot && land ? land.sideAt(...spot) : null
+  const ahead = nearest && land!.frontAt(nearest.at[0])
+  const skew = nearest && !(ahead && Math.abs(ahead.z - nearest.at[1]) < 0.01 && Math.abs(ahead.angle) < 1) ? nearest : null
+  const mine = wished === undefined ? null : typeof wished === "number" ? wx(wished) : skew ? land!.discAt(...skew.at)[0] : (nearest?.at ?? spot!)[0]
   const inDisc = (x: number) => x > 1.9 - ISLAND_RADIUS && x < ISLAND_RADIUS - 1
   const middleOf = ([from, to]: readonly [number, number]) => (from + to) / 2
   const meets = ([x0, x1]: readonly [number, number], all: readonly Slot[]) => all.some(({ from, to }) => x0 < to + 0.2 && x1 > from - 0.2)
@@ -105,28 +110,45 @@ export function groundsOf(house: House) {
     const x = free[0] ?? gate[1] + PANEL + LEAF
     return [x - LEAF, x + LEAF]
   }
-  const placed: readonly [number, number] = mine !== null ? land?.between(mine - LEAF, mine + LEAF) ?? [mine - LEAF, mine + LEAF] : last ? [(last[0] + last[1]) / 2 - LEAF, (last[0] + last[1]) / 2 + LEAF] : WICKET
-  const wicket = own.drive || own.path || surfaces.length || outside.gates || mine !== null ? asideFrom(real, placed, (x) => (mine !== null && land ? !!land.frontAt(x - LEAF) && !!land.frontAt(x + LEAF) : inDisc(x))) : placed
+  const placed: readonly [number, number] = skew ? [mine! - LEAF, mine! + LEAF] : mine !== null ? land?.between(mine - LEAF, mine + LEAF) ?? [mine - LEAF, mine + LEAF] : last ? [(last[0] + last[1]) / 2 - LEAF, (last[0] + last[1]) / 2 + LEAF] : WICKET
+  const wicket = skew ? placed : own.drive || own.path || surfaces.length || outside.gates || mine !== null ? asideFrom(real, placed, (x) => (mine !== null && land ? !!land.frontAt(x - LEAF) && !!land.frontAt(x + LEAF) : inDisc(x))) : placed
   const apart = mine !== null && !!land
   const main = real.filter(({ from, to }) => (paved || !!lane) && lined > from && lined < to).map(({ from, to }): Slot => ({ from: lined - (to - from) / 2, to: lined + (to - from) / 2 }))
   const held = Math.min(Math.max(middleOf(wicket), 2 - ISLAND_RADIUS), ISLAND_RADIUS - 1.4)
   const discWicket = apart ? asideFrom(main, [held - LEAF, held + LEAF], inDisc) : wicket
   const moved = wicket !== WICKET
-  const [exit, farExit] = moved ? [middleOf(discWicket), middleOf(wicket)] : [DOOR_X, DOOR_X]
+  const [exit, farExit] = moved ? [middleOf(discWicket), middleOf(skew ? discWicket : wicket)] : [DOOR_X, DOOR_X]
   const beside = (all: readonly Slot[], leaf: readonly [number, number]) => [Math.max(-Infinity, ...all.map(({ to }) => to).filter((to) => to < leaf[0])), Math.min(Infinity, ...all.map(({ from }) => from).filter((from) => from >= leaf[0]))] as const
-  const toLeft = beside(real, wicket)[1] === Infinity || beside(real, wicket)[0] > -Infinity
+  const [among, leafAt] = skew ? [main, discWicket] as const : [real, wicket] as const
+  const toLeft = beside(among, leafAt)[1] === Infinity || beside(among, leafAt)[0] > -Infinity
   const postOf = (all: readonly Slot[], leaf: readonly [number, number]) => {
     const [before, behind] = beside(all, leaf)
     return toLeft ? (before > leaf[0] - REACH ? before : leaf[0] - PANEL) : behind < leaf[1] + REACH ? behind : leaf[1] + PANEL
   }
   const panelOf = (post: number, leaf: readonly [number, number]): readonly [number, number] => (toLeft ? [post + 0.05, leaf[0] - 0.04] : [leaf[1] + 0.04, post - 0.05])
   const bellOf = (post: number, leaf: readonly [number, number]) => (post + leaf[toLeft ? 0 : 1]) / 2
-  const panel = panelOf(postOf(real, wicket), wicket)
-  const intercom = bellOf(postOf(real, wicket), wicket)
+  const panel = panelOf(postOf(among, leafAt), leafAt)
+  const intercom = bellOf(postOf(among, leafAt), leafAt)
 
   const [slots, passage] = onDisc()
   const discPanel = panelOf(postOf(slots, discWicket), discWicket)
   const discIntercom = bellOf(postOf(slots, discWicket), discWicket)
+  const aslant = skew && land ? aslantOn(land.sides[skew.index]!, skew) : null
+  function aslantOn({ from, to, out }: { from: Spot; to: Spot; out: Spot }, { index, at }: { index: number; at: Spot }) {
+    const long = Math.hypot(to[0] - from[0], to[1] - from[1])
+    const along: Spot = [(from[0] - to[0]) / (long || 1), (from[1] - to[1]) / (long || 1)]
+    const whole = Math.max(discWicket[1], discPanel[1]) - Math.min(discWicket[0], discPanel[0])
+    const wide = Math.max(Math.min(whole, long - 0.1), 0.2)
+    const share = wide / whole
+    const begin = (at[0] - to[0]) * along[0] + (at[1] - to[1]) * along[1] - (toLeft ? wide - LEAF * share : LEAF * share)
+    const start = Math.min(Math.max(begin, 0.05), Math.max(long - 0.05 - wide, 0.05))
+    const on = (s: number): Spot => [to[0] + along[0] * s, to[1] + along[1] * s]
+    const free = wide - 2 * LEAF * share
+    return {
+      side: index, out, along, wide, share, angle: Math.atan2(out[0], out[1]), at: on(start + wide / 2), hole: [1 - (start + wide) / long, 1 - start / long] as [number, number],
+      leaf: on(start + (toLeft ? wide - LEAF * share : LEAF * share)), bell: on(start + (toLeft ? free / 2 : wide - free / 2)),
+    }
+  }
   const gates = real.map((one, i): PlacedGate => ({ ...one, disc: slots[i]! }))
   const exits: Exit[] = [...gates.map(({ from, to, disc }, gate) => ({ from, to, disc, gate })), ...entries().filter(reachable).filter((one) => !gates.some((gate) => one.from < gate.to && one.to > gate.from)).map((one) => ({ ...one, disc: passage(one), gate: -1 }))]
 
@@ -192,8 +214,9 @@ export function groundsOf(house: House) {
     route.push(x1 - x0 > z1 - z0 ? [Math.min(Math.max(DOOR_X, x0 + 0.2), x1 - 0.2), (z0 + z1) / 2] : [(x0 + x1) / 2, z0 + 0.15])
     for (let i = 1; i < chain.length; i++) route.push(middle(chain[i - 1]!, chain[i]!))
   }
-  const front = land?.frontAt(farExit)
-  const farRoute = [...route.filter(([, z], i) => !front || !i || z < front.z - 0.5)]
+  const front = aslant ? null : land?.frontAt(farExit)
+  const farRoute = [...route.filter(([x, z], i) => !i || (aslant ? land!.within(x, z, 0.5) : !front || z < front.z - 0.5))]
+  if (aslant) farRoute.push(...[0.9, 0].map((back): Spot => [aslant.leaf[0] - aslant.out[0] * back, aslant.leaf[1] - aslant.out[1] * back]))
   if (moved) route.push([exit, edgeZ(exit) - 1])
   route.push([exit, edgeZ(exit) - 0.15])
   if (front) farRoute.push(...(moved && front.z > 2.5 ? [[farExit, front.z - 1] as Spot] : []), [farExit, front.z - 0.25])
@@ -269,5 +292,5 @@ export function groundsOf(house: House) {
     }
     return Object.fromEntries(all.map(({ key, at }) => { const disc = spotFor(at); taken.push(disc); return [key, { disc, land: at }] })) as Record<"septic" | "station", { disc: Spot; land: Spot }>
   }
-  return { garages, surfaces, gates, exits, lane, farRoute, far, own, paved, trail, drive, from, gate, wicket, discWicket, exit, farExit, intercom, discIntercom, panel, discPanel, outposts: outposts(), path, last, route, lamps, trees, bushes }
+  return { aslant, garages, surfaces, gates, exits, lane, farRoute, far, own, paved, trail, drive, from, gate, wicket, discWicket, exit, farExit, intercom, discIntercom, panel, discPanel, outposts: outposts(), path, last, route, lamps, trees, bushes }
 }

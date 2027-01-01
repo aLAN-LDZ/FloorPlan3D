@@ -125,6 +125,25 @@ export function landOf(points: readonly Point[] | undefined, corners: readonly S
       return { from: [pivot[0] + dx * reach, pivot[1] + dz * reach], to, out, share: k / count }
     })
   })
+  const outs = ring.map(([ax, az], i): Spot => { const [bx, bz] = ring[(i + 1) % ring.length]!; const long = Math.hypot(bx - ax, bz - az) || 1; return [(bz - az) / long, (ax - bx) / long] })
+  const posts = ring.map(([x, z], i): Spot => {
+    const [out, before] = [outs[i]!, outs[(i + ring.length - 1) % ring.length]!]
+    const share = FENCE_IN / Math.max(1 + out[0] * before[0] + out[1] * before[1], 0.5)
+    return [x - (out[0] + before[0]) * share, z - (out[1] + before[1]) * share]
+  })
+  const sides = ring.map((a, i) => { const next = (i + 1) % ring.length; return { a, b: ring[next]!, out: outs[i]!, from: posts[i]!, to: posts[next]! } })
+  function sideAt(x: number, z: number) {
+    let best = { index: 0, at: ring[0]!, away: Infinity }
+    sides.forEach(({ a, b }, index) => {
+      const [dx, dz] = [b[0] - a[0], b[1] - a[1]]
+      const t = Math.min(Math.max(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0), 1)
+      const at: Spot = [a[0] + dx * t, a[1] + dz * t]
+      const away = Math.hypot(at[0] - x, at[1] - z)
+      if (away < best.away - 1e-9) best = { index, at, away }
+    })
+    return best
+  }
+  const discAt = (x: number, z: number): Spot => { const far = Math.hypot(x - pivot[0], z - pivot[1]) || 1; const [dx, dz] = [(x - pivot[0]) / far, (z - pivot[1]) / far]; const reach = toDisc(dx, dz); return [pivot[0] + dx * reach, pivot[1] + dz * reach] }
   const outline = (spread: number): Spot[] => rim.map(({ from, to }) => [from[0] + (to[0] - from[0]) * spread, from[1] + (to[1] - from[1]) * spread])
   function spanOf(x: number, z: number): readonly [from: number, to: number] {
     const [disced, owned] = [inDisc(x, z), within(x, z)]
@@ -171,5 +190,5 @@ export function landOf(points: readonly Point[] | undefined, corners: readonly S
     return [start, start + wide]
   }
   const whole = around(ring)
-  return { ring, rim, outline, spanOf, frontAt, between, within, inDisc, centre: [whole.x, whole.z] as Spot, radius: whole.radius, area: Math.abs(areaOf(ring)), away: (x: number, z: number) => rimAway(ring, x, z) * (isInside(ring, x, z) ? -1 : 1) }
+  return { ring, rim, sides, sideAt, discAt, outline, spanOf, frontAt, between, within, inDisc, centre: [whole.x, whole.z] as Spot, radius: whole.radius, area: Math.abs(areaOf(ring)), away: (x: number, z: number) => rimAway(ring, x, z) * (isInside(ring, x, z) ? -1 : 1) }
 }

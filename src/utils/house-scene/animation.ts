@@ -9,7 +9,7 @@ import type { Rooms } from "./building/rooms"
 import { CHIMNEY, type Home } from "./building/home"
 import type { Lamps } from "./building/lamps"
 import { GLASS_DAY, GLASS_NIGHT, WINDOW_SKY, WINDOW_WARM, type Windows } from "./building/windows"
-import { APARTMENT, ENTRY, PASSAGE, POWER_ID, groundAt } from "./building/plan"
+import { APARTMENT, ENTRY, GARAGE_DOORS, PASSAGE, POWER_ID, groundAt } from "./building/plan"
 import { BASE_YAW, HOUSE_X, IDLE_W } from "./constants"
 import type { Controls } from "./controls"
 import type { Battery } from "./devices/battery"
@@ -117,7 +117,7 @@ export function createAnimation(
   const { view, inside, aimCamera: resizeHalos } = parts.controls
 
   const { keepShadows, disposeShadows } = createShadows(stage, [...parts.residents, door, passage, garageDoor, ...gateParts, ...doorParts, leaf])
-  const garage = { open: 0, fresh: true }
+  const garages = GARAGE_DOORS.map(({ button }) => ({ button, open: 0, fresh: true }))
   let lastTime = 0
   let before: typeof shared.state.past
   let cloudDrift = 0
@@ -216,14 +216,16 @@ export function createAnimation(
     const current = (key: keyof typeof travelled, watts: number | undefined): [number, number, boolean] =>
       live ? powerFlow(key, watts ?? 0, dt) : [1, time * 0.9, false]
 
-    const gate = gateOf(shared.state)
-    if (gate?.available) {
+    garages.forEach((garage, i) => {
+      const gate = garage.button ? shared.state.gates?.[garage.button] : i ? undefined : gateOf(shared.state)
+      const helped = i ? 0 : smoothstep(resident.garageOpen, 0, 1)
+      if (!gate?.available) return void moveGarageDoor(i, Math.max(gate ? garage.open : 0, helped))
       const goal = gate.moving ? Number(gate.moving === "opening") : gate.level ?? Number(gate.on)
       const step = options.reducedMotion || garage.fresh || leap ? 1 : gateDt / GARAGE_SECONDS
       garage.open += clamp(goal - garage.open, -step, step)
       garage.fresh = false
-    }
-    moveGarageDoor(Math.max(gate ? garage.open : 0, smoothstep(resident.garageOpen, 0, 1)))
+      moveGarageDoor(i, Math.max(garage.open, helped))
+    })
     moveDrivewayGate(time, gateDt, household.drivingBy, leap)
     moveGarages(gateDt, household.usingGarage, leap)
     moveWicket(past ? dt * PAST_PACE.people : dt, household.arrivingOnFoot(), leap)
