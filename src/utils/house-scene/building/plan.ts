@@ -389,7 +389,9 @@ export const yardAt = (x: number, z: number) => (PATIO.some((rect) => has(rect, 
 export function groundAt(x: number, z: number) {
   const [px, pz] = planAt(x, z)
   if (ENTRY_STEP && has(ENTRY_STEP, px, pz)) return wy(-17)
-  const inEntry = ENTRY && px > ENTRY.from - 60 && px < ENTRY.to + 60 && pz > ENTRY.middle - 200 && pz < ENTRY.middle + 30
+  const [along, across] = ENTRY?.axis === "z" ? [pz, px] : [px, pz]
+  const deep = ENTRY ? (across - ENTRY.middle) * (ENTRY.axis === "z" && ENTRY.outward < 0 ? -1 : 1) : 0
+  const inEntry = ENTRY && along > ENTRY.from - 60 && along < ENTRY.to + 60 && deep > -200 && deep < 30
   return inEntry || PATIO.some((rect) => has(rect, px, pz)) ? wy(PATIO_TOP) : 0.07
 }
 export const YARD: { id: YardZone; name: string; label: string; button: readonly [x: number, h: number, z: number] }[] = ([

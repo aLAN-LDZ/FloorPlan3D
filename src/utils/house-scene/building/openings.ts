@@ -3,7 +3,7 @@ import { box, mat, mesh } from "../stage"
 import { BACK_DOORS, CM, depthOf, ENTRY, ENTRY_LEAF, GLAZED, H, leafOf, swingAt, OPENINGS, PASSAGE, PITCH, ROOF, SKYLIGHTS, floorOf, roomOf, under, wx, wy, wz, type Opening } from "./plan"
 import { capOf, type Leaf } from "./doors"
 import { fuse } from "../fuse"
-import { panesOf, wingsOf } from "../house/leaf"
+import { hangOf, panesOf, wingsOf } from "../house/leaf"
 import { createGarageDoor } from "./garage-door"
 import type { Interior } from "./interior"
 import { CUT, type Solids } from "./solids"
@@ -140,8 +140,9 @@ export function createOpenings(home: THREE.Object3D, slopes: readonly { group: T
     pane(new THREE.BoxGeometry(w - 0.09, 0.012, d - 0.09), group).position.set(mx, 0.02, mz)
   }
 
-  const hung = (group: THREE.Group, [x, z]: readonly [number, number], flip: readonly [boolean, boolean]) => {
+  const hung = (group: THREE.Group, [x, z]: readonly [number, number], flip: readonly [boolean, boolean], turn = 0) => {
     const post = new THREE.Group()
+    post.rotation.y = turn
     post.position.set(wx(x), wy(0), wz(z))
     post.scale.set(flip[0] ? -1 : 1, 1, flip[1] ? -1 : 1)
     post.add(group)
@@ -152,12 +153,15 @@ export function createOpenings(home: THREE.Object3D, slopes: readonly { group: T
     const at = depthOf(ENTRY)
     const [leafWidth, h] = [ENTRY_LEAF, (ENTRY.top - ENTRY.bottom) * CM]
     const w = leafWidth * CM
-    const { hinge, side } = swingAt(ENTRY)
-    const last = hinge === "end"
+    const swing = swingAt(ENTRY)
+    const last = swing.hinge === "end"
     const post = last ? ENTRY.to : ENTRY.from
-    hung(door, [post, at], [last, side < 0])
-    block(last ? [post, post + 3, at - 4, at + 4] : [post - 3, post, at - 4, at + 4], 0, ENTRY.top, frame)
-    if (ENTRY.width > leafWidth) glazing(last ? ENTRY.from : ENTRY.from + leafWidth, last ? ENTRY.to - leafWidth : ENTRY.to, at, 0, ENTRY.top)
+    const sideways = ENTRY.axis === "z"
+    const hang = hangOf(ENTRY.axis, swing, post, at)
+    hung(door, hang.at, hang.flip, hang.turn)
+    const [a, b] = last ? [post, post + 3] : [post - 3, post]
+    block(sideways ? [at - 4, at + 4, a, b] : [a, b, at - 4, at + 4], 0, ENTRY.top, frame)
+    if (ENTRY.width > leafWidth) glazing(last ? ENTRY.from : ENTRY.from + leafWidth, last ? ENTRY.to - leafWidth : ENTRY.to, at, 0, ENTRY.top, { side: sideways })
     mesh(box(w, h, 0.045), mat(0x20262e, { roughness: 0.35, metalness: 0.3, clearcoat: 0.6 }), door, w / 2, h / 2, 0)
     mesh(box(0.02, 0.75, 0.03), mat(0x0d1014, { metalness: 0.6, roughness: 0.3 }), door, w - 0.07, h * 0.48, 0.045)
   }
