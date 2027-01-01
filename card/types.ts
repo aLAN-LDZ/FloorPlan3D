@@ -1,8 +1,8 @@
 import type { Button } from "../src/utils/house-scene/building/plan"
 import type { OldSettings } from "../src/utils/house-scene/house/adopt"
-import type { House, HouseEntities, PersonSpec, PlacedItem, Triple } from "../src/utils/house-scene/house/format"
+import type { House, HouseEntities, PersonSpec, PlacedItem, Triple, VacuumSpec } from "../src/utils/house-scene/house/format"
 import type { ItemIcon } from "../src/utils/house-scene/house/item"
-import type { Household, Presence, RoomDevice, SceneCamera } from "../src/utils/house-scene/types"
+import type { Household, Presence, RoomDevice, SceneCamera, VacuumPose } from "../src/utils/house-scene/types"
 import type { CalendarNews } from "./calendar"
 import type { Past } from "./past"
 
@@ -36,15 +36,18 @@ export interface CardConfig extends ScreenConfig, HouseEntities {
   buttons?: Button[]
   items?: PlacedItem[]
   people?: PersonSpec[]
+  vacuum?: VacuumSpec
 }
-/** Polecenie z domku; `value` = jasność 0–1 albo temperatura. `gate` = brama wjazdowa: otwórz, zamknij albo zatrzymaj w ruchu. `wicket` = otwórz furtkę. */
-export interface RoomCommand { ids: string[]; do: "on" | "off" | "brightness" | "open" | "close" | "stop" | "temperature" | "run" | "gate" | "wicket"; value?: number }
+/** Polecenie z domku; `value` = jasność 0–1 albo temperatura. `gate` = brama wjazdowa: otwórz, zamknij albo zatrzymaj w ruchu. `wicket` = otwórz furtkę. `clean`, `pause`, `dock` = odkurzacz: sprzątaj, wstrzymaj, wróć do stacji. */
+export interface RoomCommand { ids: string[]; do: "on" | "off" | "brightness" | "open" | "close" | "stop" | "temperature" | "run" | "gate" | "wicket" | "clean" | "pause" | "dock"; value?: number }
 /** `battery`: telefon, w procentach; null = nieznana. */
 export interface FamilyMember { who: string; person: PersonSpec; name: string; battery: number | null }
 /** Bateria tabletu: procenty i czy się ładuje. */
 export interface TabletBattery { level: number; charging: boolean }
 /** `operable`: brak = nie ma czym otworzyć, false = zamek nie odpowiada. */
 export interface WicketView { open: boolean; operable?: boolean }
+/** `battery` w procentach; null = nieznana. `pose`: gdzie robot i stacja stoją na planie. */
+export interface VacuumView { id: string; name: string; text: string; available: boolean; battery: number | null; pose: VacuumPose }
 /** `picture`: adres bieżącego zdjęcia. */
 export interface CameraView { id: string; name: string; available: boolean; picture?: string }
 /** Miejsce obrazu w ramce domku, w pikselach. */
@@ -89,6 +92,9 @@ export interface HouseHost {
   household: () => Household & { family: FamilyMember[] }
   cameras: () => CameraView[]
   wicket: () => WicketView | undefined
+  vacuum: () => VacuumView | undefined
+  /** Ustawia domek: odkurzacz ruszył się albo zmienił stan. */
+  vacuumChanged?: () => void
   /** Historia ostatniej doby. */
   travel: () => Promise<Past>
   /** Ile razy wykryto kogoś w pokojach od tej chwili (ms). */

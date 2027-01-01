@@ -486,6 +486,7 @@ const green = computed(() => {
   return now && all && doc.house!.levels[0]!.rooms.length ? [...[...all.trees, ...all.far.trees].filter(([x, z]) => !now.land || now.land.within(x, z)).map(([x, z]) => ({ at: now.toPlan(x, z), r: 0.85 / CM })), ...[...all.bushes, ...all.far.bushes].filter(([x, z]) => !now.land || now.land.within(x, z)).map(([x, z, r]) => ({ at: now.toPlan(x, z), r: r / CM }))] : []
 })
 const underlay = computed(() => plan.value ?? doc.extra.plans[ui.level])
+const station = computed(() => (ui.mapping ? doc.house?.vacuum?.maps?.[ui.level]?.dock : undefined))
 
 const roofs = computed(() => (ui.tool === "roof" ? (doc.house?.roofs ?? []).filter((one) => one.level === ui.level).map((one) => ({ one, seams: one.slopes ? roofOf(one, 0).seams : [], reach: one.slopes ? roofOf(one, 0).reach : one.over })) : []))
 const draftRoof = computed(() => (ui.tool === "roof" && !ui.roof.panels && doc.house && !draftStairs.value && !roofs.value.some(({ one: { over: [x0, x1, z0, z1] } }) => raw.value[0] > x0 && raw.value[0] < x1 && raw.value[1] > z0 && raw.value[1] < z1) ? roofSpotAt(doc.house, ui.level, raw.value) : undefined))
@@ -612,6 +613,7 @@ function down(event: PointerEvent) {
     }
     return
   }
+  if (ui.mapping) return plan.value ? void (drag = { kind: "plan", dx: plan.value.x - at[0], dz: plan.value.z - at[1] }) : pan()
   if (ui.tool === "build" && ui.build.part === "post") return void addPart({ kind: "post", over: draftPost.value! })
   if (lining.value) return start.value ? addWall() : void (start.value = cursor.value)
   const hit = (event.target as Element).closest<SVGElement>("[data-hit]")
@@ -1125,7 +1127,7 @@ const arrow = computed(() => {
 
 <template>
   <svg
-    ref="svg" class="plan h-full w-full touch-none outline-none" :class="{ drawing: !['select', 'house', 'setup', 'item', 'light', 'device', 'people'].includes(ui.tool) || !!ui.device || !!ui.dragging || ui.scaling, 'cursor-move': plotting && ui.laying && !ui.scaling }" :viewBox="`${view.x} ${view.z} ${size.w * view.k} ${size.h * view.k}`"
+    ref="svg" class="plan h-full w-full touch-none outline-none" :class="{ drawing: !['select', 'house', 'setup', 'item', 'light', 'device', 'people'].includes(ui.tool) || !!ui.device || !!ui.dragging || ui.scaling, 'cursor-move': (plotting && ui.laying && !ui.scaling) || (ui.mapping && !!plan) }" :viewBox="`${view.x} ${view.z} ${size.w * view.k} ${size.h * view.k}`"
     @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up" @wheel.prevent="wheel" @contextmenu.prevent="start = null" @dragover="over" @dragleave="ghost = null" @drop="drop"
   >
     <defs>
@@ -1274,6 +1276,10 @@ const arrow = computed(() => {
         <rect v-bind="box(draftStairs)" fill="#fbbf24" :opacity="ui.tool === 'roof' && ui.roof.panels ? 0.15 : 0.5" />
         <text v-if="ui.tool === 'kitchen'" :x="(draftStairs[0] + draftStairs[1]) / 2" :y="draftStairs[2] - view.k * 8" text-anchor="middle" :font-size="view.k * 14" class="name">{{ Math.round(draftStairs[1] - draftStairs[0]) }} × {{ Math.round(draftStairs[3] - draftStairs[2]) }} cm</text>
       </template>
+      <g v-if="station" data-station :transform="`translate(${station.at[0]} ${station.at[1]}) rotate(${-station.turn})`">
+        <circle r="20" fill="#34d399" fill-opacity=".85" stroke="#fff" :stroke-width="view.k * 1.5" />
+        <path d="M-9 4L0 13L9 4" fill="none" stroke="#06281d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+      </g>
       <template v-if="ui.scaling">
         <circle v-for="(one, i) in calibration" :key="`c${i}`" :cx="one[0]" :cy="one[1]" :r="view.k * 5" fill="#f43f5e" />
         <line v-if="calibration[0]" :x1="calibration[0][0]" :y1="calibration[0][1]" :x2="raw[0]" :y2="raw[1]" stroke="#f43f5e" :stroke-width="view.k * 2" />

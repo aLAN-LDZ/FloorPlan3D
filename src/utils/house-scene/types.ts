@@ -42,6 +42,9 @@ export interface RoomDevice {
   members?: RoomDevice[]
 }
 
+export interface VacuumSpot { level: "ground" | "upper"; at: readonly [x: number, z: number]; turn: number }
+export interface VacuumPose { state: "cleaning" | "returning" | "docked" | "paused" | "idle" | "error" | "lost"; dock?: VacuumSpot; spot?: VacuumSpot }
+
 export interface SceneWind { speed?: number; from?: number }
 
 export interface Presence { on: boolean; since: number }
@@ -61,6 +64,7 @@ export interface SceneState {
   wicketOpen?: boolean
   past?: "jump" | "play"
   waste?: readonly WasteKind[]
+  vacuum?: VacuumPose | null
   doors?: Record<string, boolean>
   presence?: Record<string, Presence>
   heat?: Record<string, number> | null

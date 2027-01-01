@@ -1,0 +1,90 @@
+import type { Rect, VacuumSpec } from "../src/utils/house-scene/house/format"
+import { chargerOf, fitOf, guessFit, hasMap, layOf, mapIdOf, roomsOf, sightOf, spotOf } from "../src/utils/house-scene/house/vacuum"
+import { around, rectOf, type LevelId } from "./model"
+import { host } from "./host"
+import { commit, doc, uploadPlan } from "./store"
+
+const WORDS: Record<LevelId, RegExp> = { ground: /parter|ground|d[oó][lł]|main/i, upper: /pi[eę]tro|poddasze|g[oó]r[ay]|upper|first|upstairs|attic/i }
+const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+const states = () => host?.hass().states ?? {}
+const nameOf = (id: string) => String(states()[id]?.attributes.friendly_name ?? id)
+
+export const mapKey = (level: LevelId) => `vacuum_${level}` as const
+export const mapsNow = () => Object.keys(states()).filter((id) => id.startsWith("camera.") && hasMap(states()[id]!.attributes)).map((id) => ({ id, name: nameOf(id) })).sort((a, b) => a.name.localeCompare(b.name))
+export function mapFor(level: LevelId) {
+  const camera = doc.house?.vacuum?.camera
+  const all = mapsNow()
+  const own = all.filter(({ id }) => camera && id.startsWith(camera))
+  const mine = own.length ? own : all
+  const named = mine.find(({ id, name }) => WORDS[level].test(name) || WORDS[level].test(plain(`${name} ${id}`)) || WORDS[level].test(plain(String(states()[id]!.attributes.custom_name ?? ""))))
+  return (named ?? mine.find(({ id }) => id === camera) ?? mine[0])?.id ?? ""
+}
+export function relatives(entity: string): Pick<VacuumSpec, "battery" | "camera"> {
+  const name = entity.split(".")[1]!
+  const all = Object.keys(states())
+  const battery = [`sensor.${name}_battery_level`, `sensor.${name}_battery`, `sensor.${name}_bateria`].find((id) => all.includes(id))
+  const camera = [`camera.${name}_map`, `camera.${name}_mapa`, `camera.${name}`].find((id) => all.includes(id)) ?? all.find((id) => id.startsWith(`camera.${name}`) && hasMap(states()[id]!.attributes))
+  return { ...(battery ? { battery } : {}), ...(camera ? { camera } : {}) }
+}
+function middleOf(level: LevelId) {
+  const walls = (doc.house!.levels.find(({ id }) => id === level) ?? doc.house!.levels[0]!).walls
+  if (!walls.length) return { x: 600, z: 500 }
+  const [x0, x1, z0, z1] = around(walls.map(rectOf))
+  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2 }
+}
+async function pictureOf(address: string) {
+  const answer = await fetch(address)
+  if (!answer.ok) throw new Error(String(answer.status))
+  const picture = await createImageBitmap(await answer.blob())
+  const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height })
+  canvas.getContext("2d")!.drawImage(picture, 0, 0)
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"))
+  if (!blob) throw new Error("png")
+  return { width: picture.width, height: picture.height, file: new File([blob], "map.png", { type: "image/png" }) }
+}
+function chargerNow(attributes: Record<string, any>) {
+  const spot = spotOf(chargerOf(attributes))
+  return spot ? { x: spot.at[0], y: spot.at[1], a: spot.angle } : undefined
+}
+function guessOn(level: LevelId, rooms: Rect[]) {
+  const home = doc.house!.levels.find(({ id }) => id === level)?.rooms.map(({ inside }) => around(inside)) ?? []
+  return guessFit(rooms, home)
+}
+export async function fetchMap(level: LevelId, source: string): Promise<"laid" | "loose" | "none"> {
+  const found = states()[source]?.attributes
+  if (!found?.entity_picture || !hasMap(found)) return "none"
+  const attributes = { ...found }
+  const { width, height, file } = await pictureOf(String(attributes.entity_picture))
+  const sight = sightOf(attributes.calibration_points, width, height)
+  if (!sight) return "none"
+  const name = await uploadPlan(file)
+  const before = doc.extra.plans[mapKey(level)]
+  const rooms = roomsOf(attributes)
+  const map = mapIdOf(attributes)
+  const old = before?.map && before.map.id === map ? fitOf(before.map.sight, before) : null
+  const guess = old ?? guessOn(level, rooms)
+  const scale = Math.hypot(...sight.slice(0, 2) as [number, number]) || 1
+  const laid = guess ? layOf(sight, width / height, guess) : { ...middleOf(level), width: 0.1 / scale, height: (0.1 / scale) * (height / width), turn: 0 }
+  doc.extra.plans[mapKey(level)] = { ...laid, file: name, opacity: before?.opacity ?? 0.75, map: { sight, id: map, rooms, dock: chargerNow(attributes) } }
+  commit()
+  return guess ? "laid" : "loose"
+}
+export function layAgain(level: LevelId) {
+  const one = doc.extra.plans[mapKey(level)]
+  const guess = one?.map && guessOn(level, one.map.rooms)
+  if (!one?.map || !guess) return false
+  Object.assign(one, layOf(one.map.sight, one.width / one.height, guess))
+  commit()
+  return true
+}
+export function dropMap(level: LevelId) {
+  delete doc.extra.plans[mapKey(level)]
+  const maps = doc.house?.vacuum?.maps
+  if (maps) delete maps[level]
+  commit()
+}
+export function dropVacuum() {
+  delete doc.house!.vacuum
+  for (const level of ["ground", "upper"] as const) delete doc.extra.plans[mapKey(level)]
+  commit()
+}

@@ -410,5 +410,5 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
     placeMenu(options.labelBox)
   }
 
-  return { ...createPresence(stage), ...createHeat(stage), release: roomLight.dispose, lightRooms, windowGlow, hover, pointAt, pickRoom, pickDevice, placeButtons, moveButton }
+  return { ...createPresence(stage), ...createHeat(stage), release: roomLight.dispose, lightRooms, windowGlow, hover, pointAt, pickRoom, pickDevice, placeButtons, place, moveButton }
 }

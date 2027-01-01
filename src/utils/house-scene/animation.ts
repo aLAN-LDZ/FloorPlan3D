@@ -21,6 +21,7 @@ import type { DayBars } from "./devices/day-bars"
 import { GLOW_IDLE, GLOW_LIVE, SIGNAL_NONE } from "./devices/effects"
 import type { Gateway } from "./devices/gateway"
 import type { Septic } from "./devices/septic"
+import type { Vacuum } from "./devices/vacuum"
 import type { Water } from "./devices/water"
 import type { WeatherStation } from "./devices/weather-station"
 import type { HeatPump } from "./devices/heat-pump"
@@ -67,7 +68,7 @@ export function createAnimation(
     lawn: Lawn; plants: Plants; windows: Windows; leaves: Leaves; home: Home; cut: Cut; rooms: Rooms; car: Car;
     heatPump: HeatPump; defrost: Defrost; septic: Septic; water: Water; weatherStation: WeatherStation; drivewayGate: DrivewayGate; garages: Garages; wicket: Wicket; bins: Bins; lamps: Lamps; festive: Festive; person: Person; household: HouseholdMoves; campfire: Campfire; birds: Birds;
     chores: Chores; mist: Mist; inverter: Inverter; gateway: Gateway; battery: Battery; powerBox: PowerBox; cables: Cables;
-    dayBars: DayBars; sun: Sun; rainfall: Rainfall; moon: Moon; horizon: Horizon; fireworks: Fireworks; timeline: Timeline; heaven: Heaven;
+    dayBars: DayBars; vacuum: Vacuum; sun: Sun; rainfall: Rainfall; moon: Moon; horizon: Horizon; fireworks: Fireworks; timeline: Timeline; heaven: Heaven;
     controls: Controls
     residents: readonly THREE.Object3D[]
   },
@@ -107,6 +108,7 @@ export function createAnimation(
     travelled, powerFlow, plugCable, batteryCable, pvCables, homeCable, homeDrop, gridCable, gridDrop, waterPipe,
   } = parts.cables
   const { growDayBars } = parts.dayBars
+  const { moveVacuum } = parts.vacuum
   const { sunGlow, sun, beyond, cloudMaterial, clouds } = parts.sun
   const { precipitate } = parts.rainfall
   const { moon, starMaterial, moonlight } = parts.moon
@@ -144,6 +146,7 @@ export function createAnimation(
     const open = arriving ? smoothstep(p.lit, 0.4, 0.54) - smoothstep(p.lit, 0.86, 1) : 0
     lightInterior(p.sun, shared.indoors)
     lightRooms(dt)
+    moveVacuum(time, dt, inside.value)
     trifles.visible = shared.state.view === "ground" && inside.value > 0.2
     showMirrors(p.sun)
     burnHearth(time, clamp(chimneySmoke.age / 2, 0, 1) * smoothstep(inside.value, 0, 0.6))

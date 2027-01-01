@@ -25,6 +25,7 @@ import HomeCorner from "./HomeCorner.vue"
 import ItemPanel from "./ItemPanel.vue"
 import RoomPanel from "./RoomPanel.vue"
 import TimeBar from "./TimeBar.vue"
+import VacuumPanel from "./VacuumPanel.vue"
 
 defineProps<{ trouble?: string }>()
 const emit = defineEmits<{
@@ -114,7 +115,7 @@ const VIEWS: { key: HouseView; label: string; icon: string }[] = [
   ...(HAS_UPPER ? [{ key: "upper" as const, label: LEVEL_NAMES.upper, icon: "i-lucide-bed-double" }] : []),
 ]
 
-const { rooms, doors, drivewayGate, gates, presence, household: reported, cameras, wicket, menus, buttons, act, toggle, failed } = useRooms(() => moment.value)
+const { rooms, doors, drivewayGate, gates, presence, household: reported, cameras, wicket, vacuum, menus, buttons, act, toggle, failed } = useRooms(() => moment.value)
 const startRoom = host?.draft?.start?.room
 const room = ref<string | null>(startRoom && ROOMS.some(({ id }) => id === startRoom) ? startRoom : null)
 
@@ -144,6 +145,12 @@ const gateButton = computed(() => {
   return { ...gate, label: gate.moving ? "Zatrzymaj bramę wjazdową" : gate.on ? "Zamknij bramę wjazdową" : gate.kind === "run" ? "Uruchom bramę wjazdową" : "Otwórz bramę wjazdową" }
 })
 const camera = ref<string | null>(null)
+const robot = computed(() => (moment.value ? undefined : vacuum.value))
+const robotOpen = ref(false)
+function openRobot() {
+  camera.value = asked.value = picks.value = null
+  robotOpen.value = true
+}
 const cameraWide = ref(false)
 const ownButtons = computed(() => {
   if (opened.value || resting.value || heat.value || (view.value === "outside" && !labelsWanted.value && !host?.draft)) return []
@@ -209,6 +216,7 @@ function pressButton(one: ButtonView) {
   if (device.kind === "cover") return moveGarage(device)
   toggle([device])
 }
+const VACUUM_TONES = { cleaning: "text-sky-400", returning: "text-sky-400", docked: "text-emerald-400", paused: "text-amber-400", idle: "text-amber-400", error: "text-red-400", lost: "text-gray-500" }
 const SETTLED_MS = 250
 const HOLD_MS = 450
 const FAR_PX = 6
@@ -366,6 +374,8 @@ function use(id: string) {
 
 const opened = ref<SceneLabel | null>(null)
 watch([view, room, opened], () => { menuOf.value = asked.value = null })
+watch([view, room, opened], () => { robotOpen.value = false })
+watch([camera, () => item.value?.id], (all) => { if (all.some(Boolean)) robotOpen.value = false })
 watch(camera, (id) => { if (id) asked.value = null })
 const known = computed(() => moment.value?.known ?? (!!preview.value.live || energy.hasData.value))
 const { details, loading, hour, picked, dayBars } = useDeviceDetails(opened, computed(() => ({
@@ -404,6 +414,7 @@ const state = computed<SceneState | null>(() => info.value && ({
   wicketOpen: moment.value ? moment.value.wicketOpen : wicket.value?.open,
   past: moment.value ? (playing.value ? "play" : "jump") : undefined,
   waste: waste.value.kinds,
+  vacuum: vacuum.value && (moment.value ? { state: "docked", dock: vacuum.value.pose.dock } : vacuum.value.pose),
   presence: heat.value ? {} : presence.value,
   heat: heat.value,
   alerts: alerts.value.map(({ device }) => device),
@@ -610,6 +621,7 @@ async function goHome() {
   comeBack()
   coolDown()
   camera.value = null
+  robotOpen.value = false
   if (opened.value) closeDetails()
   if (room.value) {
     room.value = null
@@ -761,6 +773,14 @@ onBeforeUnmount(() => {
         </div>
       </Transition>
     </div>
+    <button
+      v-if="robot && !opened && !resting && !heat" type="button" data-vacuum :aria-label="`${robot.name}: ${robot.text}${robot.battery === null ? '' : `, bateria ${robot.battery}%`}`" :title="robot.name" :aria-pressed="robotOpen"
+      class="invisible absolute left-0 top-0 pointer-events-auto cursor-pointer select-none" @pointerdown.stop @click="robotOpen ? (robotOpen = false) : openRobot()"
+    >
+      <span class="flex h-9 min-w-9 -translate-y-8 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gray-950/75 px-2 text-sm font-semibold text-white tabular-nums ring-1 hover:bg-gray-800" :class="robot.pose.state === 'error' ? 'ring-red-400' : robot.pose.state === 'cleaning' ? 'ring-sky-400' : 'ring-white/25'">
+        <UIcon name="i-lucide-disc-3" class="size-4" :class="[VACUUM_TONES[robot.pose.state], robot.pose.state === 'cleaning' && 'animate-spin motion-reduce:animate-none']" /><template v-if="robot.battery !== null">{{ robot.battery }}%</template>
+      </span>
+    </button>
     <span
       v-for="one in heatTags" :key="`ruch ${one.id}`" :data-room="one.id" :title="`${one.name}: wykryć: ${one.visits.slice(0, -1)}`"
       class="invisible absolute left-0 top-0 flex h-8 items-center whitespace-nowrap rounded-full bg-gray-950/75 px-3 text-sm font-semibold text-white tabular-nums ring-1 ring-white/25 transition-[opacity,visibility] duration-300"
@@ -805,7 +825,7 @@ onBeforeUnmount(() => {
   </Transition>
   <Transition enter-active-class="transition duration-500" leave-active-class="transition duration-300" enter-from-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8" leave-to-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8">
     <RoomPanel
-      v-if="entered && !opened && !camera && !item" :id="entered.id" ref="roomPanel" :name="entered.name" :rooms="nearby" :devices="(!moment && menus[entered.id]) || (rooms[entered.id] ?? [])"
+      v-if="entered && !opened && !camera && !item && !(robotOpen && robot)" :id="entered.id" ref="roomPanel" :name="entered.name" :rooms="nearby" :devices="(!moment && menus[entered.id]) || (rooms[entered.id] ?? [])"
       :about="`${APARTMENT ? '' : entered.level === 'ground' ? 'Parter, ' : 'Piętro, '}${entered.area.toLocaleString('pl')} m²`"
       :plan="plan" :switchable="!!config.rooms3d" :marked="marked" @mode="toggleMode()" @turn="turnLook" @tilt="tiltLook()"
       @leave="room = null" @open="room = $event" @toggle="toggle" @act="act" @more="host?.showMore($event)" @item="showItem($event.id, entered!.id)"
@@ -813,6 +833,9 @@ onBeforeUnmount(() => {
   </Transition>
   <Transition enter-active-class="transition duration-500" leave-active-class="transition duration-300" enter-from-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8" leave-to-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8">
     <ItemPanel v-if="item && !opened && !camera" :key="item.id" ref="itemPanel" :item="item" :about="itemPlace" @close="closeItem()" @toggle="toggle" @act="act" @more="host?.showMore($event)" />
+  </Transition>
+  <Transition enter-active-class="transition duration-500" leave-active-class="transition duration-300" enter-from-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8" leave-to-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8">
+    <VacuumPanel v-if="robotOpen && robot && !opened && !camera && !item" :robot="robot" @close="robotOpen = false" @act="act({ ids: [], do: $event })" @more="host?.showMore(robot.id)" />
   </Transition>
   <Transition enter-active-class="transition duration-500" leave-active-class="transition duration-300" enter-from-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8" leave-to-class="opacity-0 max-lg:translate-y-8 lg:translate-x-8">
     <CameraPanel v-if="camera" :id="camera" v-model:wide="cameraWide" :cameras="cameras" @close="camera = null" @open="openCamera" />

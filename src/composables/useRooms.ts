@@ -1,6 +1,6 @@
 import { host } from "../../app/shims"
 import type { PastMoment } from "../../card/past"
-import type { ButtonView, CameraView, FamilyMember, RoomCommand, WicketView } from "../../card/types"
+import type { ButtonView, CameraView, FamilyMember, RoomCommand, VacuumView, WicketView } from "../../card/types"
 import type { Household, Presence, RoomDevice } from "~/utils/house-scene"
 
 const CONFIRM_MS = 4000
@@ -15,6 +15,7 @@ export function useRooms(past: () => PastMoment | null) {
   const gates = shallowRef<Record<string, RoomDevice>>({})
   const household = shallowRef<Household & { family: FamilyMember[] }>()
   const wicket = shallowRef<WicketView>()
+  const vacuum = shallowRef<VacuumView>()
   const menusNow = shallowRef<Record<string, RoomDevice[]>>({})
   const buttonsNow = shallowRef<ButtonView[]>([])
   const cameras = shallowRef<CameraView[]>([])
@@ -33,8 +34,10 @@ export function useRooms(past: () => PastMoment | null) {
     const { [id]: _, ...rest } = guesses.value
     guesses.value = rest
   }
+  const look = () => { vacuum.value = host?.vacuum() }
   function refresh() {
     if (!host) return
+    look()
     real.value = host.rooms()
     menusNow.value = host.menus()
     buttonsNow.value = host.buttons()
@@ -78,16 +81,16 @@ export function useRooms(past: () => PastMoment | null) {
 
   onMounted(() => {
     refresh()
-    if (host) host.roomsChanged = refresh
+    if (host) Object.assign(host, { roomsChanged: refresh, vacuumChanged: look })
   })
   onBeforeUnmount(() => {
-    if (host) host.roomsChanged = undefined
+    if (host) host.roomsChanged = host.vacuumChanged = undefined
     timers.forEach(clearTimeout)
     clearTimeout(failure)
   })
   const then = <K extends "rooms" | "doors" | "drivewayGate" | "gates" | "presence" | "household">(key: K, now: { value: PastMoment[K] | undefined }) => computed(() => (past() ? past()![key] : now.value))
   return {
     rooms: computed(() => past()?.rooms ?? rooms.value), doors: then("doors", doors), drivewayGate: then("drivewayGate", drivewayGate), gates: then("gates", gates),
-    presence: then("presence", presence), household: then("household", household), cameras, wicket, menus, buttons, act, toggle, failed,
+    presence: then("presence", presence), household: then("household", household), cameras, wicket, vacuum, menus, buttons, act, toggle, failed,
   }
 }

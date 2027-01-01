@@ -21,6 +21,7 @@ import { createDefrost } from "./devices/defrost"
 import { createGateway } from "./devices/gateway"
 import { createHeatPump } from "./devices/heat-pump"
 import { createSeptic } from "./devices/septic"
+import { createVacuum } from "./devices/vacuum"
 import { createWater } from "./devices/water"
 import { createWeatherStation } from "./devices/weather-station"
 import { createInverter } from "./devices/inverter"
@@ -130,6 +131,7 @@ export function createHouseScene(
   const powerBox = createPowerBox(stage, { season })
   const cables = createCables(stage, { car })
   const dayBars = createDayBars(stage)
+  const vacuum = createVacuum(stage, { home, rooms })
 
   const rainfall = createRainfall(stage, { lawn })
   const under = scene.children.length
@@ -148,7 +150,7 @@ export function createHouseScene(
   const controls = createControls(stage, { festive, rooms }, renderStill)
   const animation = createAnimation(stage, {
     lawn, plants, windows, leaves, home, cut, rooms, car, heatPump, defrost, septic, water, weatherStation, drivewayGate, garages, wicket, bins, lamps, festive, person, household, campfire, birds, chores,
-    mist, inverter, gateway, battery, powerBox, cables, dayBars, sun, rainfall, moon, horizon, fireworks, timeline, heaven,
+    mist, inverter, gateway, battery, powerBox, cables, dayBars, vacuum, sun, rainfall, moon, horizon, fireworks, timeline, heaven,
     controls, residents,
   })
   const intro = createIntro(stage, { lawn, home, cut, festive, moon })
@@ -181,6 +183,7 @@ export function createHouseScene(
     }
     else renderer.render(scene, camera)
     rooms.placeButtons()
+    vacuum.placeVacuumTag()
     labels.placeLabels(Math.min(1, dt * 5))
   }
   const density = (mode?: "still") => Math.min(window.devicePixelRatio, 2, Math.sqrt(sharpness.pixels(mode) / Math.max(canvas.clientWidth * canvas.clientHeight, 1)))

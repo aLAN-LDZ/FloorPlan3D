@@ -1,7 +1,7 @@
 import { DEMO_CONFIG, demoHass, demoPicture, type Devices } from "../card/demo"
 import type { CreatorHost, Hass } from "../card/types"
 
-const IDS = /"((?:light|switch|input_boolean|fan|media_player|cover|climate|scene|script|button|input_button|camera|sensor|binary_sensor|person|device_tracker|lock|weather|number|input_number)\.[a-z0-9_]+)"/g
+const IDS = /"((?:light|switch|input_boolean|fan|media_player|cover|climate|scene|script|button|input_button|camera|sensor|binary_sensor|person|device_tracker|lock|weather|number|input_number|vacuum)\.[a-z0-9_]+)"/g
 const nameOf = (id: string) => { const name = id.split(".")[1]!.replaceAll("_", " "); return name[0]!.toUpperCase() + name.slice(1) }
 function guess(id: string): Devices[string] {
   const [domain, name] = id.split(".") as [string, string]
@@ -12,6 +12,7 @@ function guess(id: string): Devices[string] {
   if (domain === "camera") return ["idle", { friendly_name, entity_picture: demoPicture(friendly_name) }]
   if (domain === "weather") return ["partlycloudy", { friendly_name, temperature: 5, humidity: 78, wind_speed: 14, wind_bearing: 230 }]
   if (["person", "device_tracker"].includes(domain)) return ["home", { friendly_name }]
+  if (domain === "vacuum") return ["docked", { friendly_name, battery_level: 82 }]
   if (domain === "lock") return ["locked", { friendly_name }]
   if (["scene", "script", "button", "input_button"].includes(domain)) return ["unknown", { friendly_name }]
   if (!["sensor", "number", "input_number"].includes(domain)) return ["off", { friendly_name }]

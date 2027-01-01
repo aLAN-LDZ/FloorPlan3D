@@ -328,6 +328,20 @@ export type SolarSpec =
 export type YardZone = "przed_domem" | "lampki_ogrodowe" | "taras"
 export interface CameraSpec { id: string; name: string; label: string; at: readonly [x: number, h: number, z: number]; /** Na co patrzy; bez tego 360°. */ look?: Point; button: readonly [x: number, h: number, z: number] }
 
+/** Przelicza punkt z mapy odkurzacza na plan: x = a·mx + b·my + x0, z = c·mx + d·my + z0. */
+export type MapFit = readonly [a: number, b: number, c: number, d: number, x0: number, z0: number]
+/** Robot sprzątający: karta pokazuje go tam, gdzie naprawdę jest, według mapy z jego integracji. */
+export interface VacuumSpec {
+  /** Encja `vacuum`: stan i polecenia. */
+  entity?: string
+  /** Poziom baterii; bez wpisu bierze się z encji odkurzacza. */
+  battery?: string
+  /** Kamera z mapą na żywo: jej atrybuty podają położenie robota. */
+  camera?: string
+  /** Dopasowanie mapy do planu, osobno na każdym piętrze. `map` = numer mapy, po którym widać, na którym piętrze robot jeździ. `dock` = gdzie na planie stoi stacja i dokąd patrzy. */
+  maps?: Partial<Record<"ground" | "upper", { fit: MapFit; map?: string; dock?: { at: Point; turn: number } }>>
+}
+
 /** Domownik: część sceny, a nie przedmiot. */
 export interface PersonSpec {
   id: string
@@ -389,6 +403,7 @@ export interface House {
   library?: Record<string, Item>
   solar?: SolarSpec[]
   panels?: PanelField[]
+  vacuum?: VacuumSpec
   kitchen?: KitchenSpec[]
   /** Urządzenia dodane przez użytkownika. Starszy plik nie ma tej listy i wtedy stoją wszystkie. */
   devices?: DeviceId[]
