@@ -135,3 +135,25 @@ export function careOf(attributes: Attributes | undefined): "washing" | "drying"
   const now = wordOf(attributes?.vacuum_state)
   return attributes?.washing === true || now === "washing" ? "washing" : attributes?.drying === true || now === "drying" ? "drying" : undefined
 }
+
+export type Swept = "vacuum" | "mop" | "both"
+export interface Track { kind: Swept; points: Point[] }
+const KINDS: Record<number, Swept> = { 1: "vacuum", 2: "both", 3: "mop" }
+export function tracksOf(fit: MapFit, path: unknown): Track[] {
+  if (!Array.isArray(path)) return []
+  return path.flatMap((one): Track[] => {
+    if (!Array.isArray(one) || one.length < 5) return []
+    const points: Point[] = []
+    for (let i = 1; i + 1 < one.length; i += 2) {
+      const [x, y] = [number(one[i]), number(one[i + 1])]
+      if (x === null || y === null) continue
+      const [px, pz] = through(fit, [x, y])
+      points.push([round(px, 1), round(pz, 1)])
+    }
+    return points.length > 1 ? [{ kind: KINDS[one[0]] ?? "vacuum", points }] : []
+  })
+}
+export function shareIn(tracks: readonly Track[], rooms: readonly Rect[]) {
+  const points = tracks.flatMap((one) => one.points)
+  return points.length ? points.filter(([x, z]) => rooms.some(([x0, x1, z0, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1)).length / points.length : 0
+}

@@ -13,6 +13,7 @@ import { EQUIPMENT, MOUNTS, type Frame } from "../constants"
 import { BUTTON, CM, GROUNDS, H, BUTTONS, LAND, roomOf, POWER_ID, ROOMS, SPACES, TECH_ID, TREE_ID, floorOf, nearestRoom, planAt, under, wx, wy, wz, type Room } from "./plan"
 import { createChristmasTree } from "./christmas-tree"
 import { createHeat } from "./heat"
+import { createTrail } from "./trail"
 import { createPresence } from "./presence"
 import { createSight, houseAway } from "../sight"
 import type { Windows } from "./windows"
@@ -422,5 +423,5 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
     placeMenu(options.labelBox)
   }
 
-  return { ...createPresence(stage), ...createHeat(stage), release: roomLight.dispose, lightRooms, windowGlow, hover, pointAt, pickRoom, pickDevice, placeButtons, place, moveButton }
+  return { ...createPresence(stage), ...createHeat(stage), ...createTrail(stage), release: roomLight.dispose, lightRooms, windowGlow, hover, pointAt, pickRoom, pickDevice, placeButtons, place, moveButton }
 }

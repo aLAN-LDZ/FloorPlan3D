@@ -46,7 +46,7 @@ export function createHeat({ world, shared, options }: Stage) {
     return { level, floor, material, map, pixels }
   })
 
-  function paint(heat: Record<string, number>) {
+  function paint(heat: Record<string, number>, even: boolean) {
     for (const { level, map, pixels } of floors) {
       pixels.fill(0)
       for (const rooms of SPACES) {
@@ -61,7 +61,7 @@ export function createHeat({ world, shared, options }: Stage) {
               mask[at] = 1
               if (value === undefined) continue
               const [u, v] = [(LEFT + (column + 0.5) * CELL - (x0 + x1) / 2) / (x1 - x0), (BACK + (row + 0.5) * CELL - (z0 + z1) / 2) / (z1 - z0)]
-              warmth[at] = value * (0.5 + 0.5 * Math.exp(-(u * u + v * v) * 5))
+              warmth[at] = even ? value : value * (0.5 + 0.5 * Math.exp(-(u * u + v * v) * 5))
               known[at] = 1
             }
           }
@@ -71,7 +71,7 @@ export function createHeat({ world, shared, options }: Stage) {
         for (let at = 0; at < mask.length; at++) {
           if (!mask[at] || known[at]! < 0.02) continue
           const share = warmth[at]! / known[at]!
-          pixels.set([...heatColor(share), Math.min(known[at]!, 1) * (0.42 + 0.4 * share) * 255], at * 4)
+          pixels.set([...heatColor(share), Math.min(known[at]!, 1) * (even ? 0.6 : 0.42 + 0.4 * share) * 255], at * 4)
         }
       }
       map.needsUpdate = true
@@ -80,8 +80,8 @@ export function createHeat({ world, shared, options }: Stage) {
 
   let painted: Record<string, number> | null = null
   function showHeat(dt: number) {
-    const { view, room, heat } = shared.state
-    if (heat && heat !== painted) paint(painted = heat)
+    const { view, room, heat, heatEven } = shared.state
+    if (heat && heat !== painted) paint(painted = heat, !!heatEven)
     const step = options.reducedMotion ? 1 : dt / FADE_SECONDS
     for (const { level, floor, material } of floors) {
       const goal = Number(!!heat && view === level && shared.cutSettled && !room && shared.indoors < 0.3)

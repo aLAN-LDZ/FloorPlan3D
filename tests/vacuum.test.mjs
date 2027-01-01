@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { load } from "../tools/load.mjs"
 
-const { careOf, fitOf, guessFit, layOf, levelIn, modeOf, placeIn, roomsOf, scoreOf, sightOf, through } = await load("src/utils/house-scene/house/vacuum.ts")
+const { careOf, fitOf, guessFit, layOf, levelIn, modeOf, placeIn, roomsOf, scoreOf, shareIn, sightOf, through, tracksOf } = await load("src/utils/house-scene/house/vacuum.ts")
 const near = (a, b, by = 0.5) => a.forEach((one, i) => assert.ok(Math.abs(one - b[i]) <= by, `${a} ≠ ${b}`))
 const home = [[20, 500, 20, 420], [520, 900, 20, 300], [520, 900, 320, 700], [20, 500, 440, 700], [920, 1500, 20, 700]]
 const real = (turn, x, z) => { const [c, s] = [Math.cos(turn * Math.PI / 180) * 0.1, Math.sin(turn * Math.PI / 180) * 0.1]; return [c, s, s, -c, x, z] }
@@ -74,4 +74,13 @@ test("odkurzanie, mopowanie i obsługa mopów", () => {
   assert.equal(careOf({ washing: true }), "washing")
   assert.equal(careOf({ vacuum_state: "drying" }), "drying")
   assert.equal(careOf({ washing: false, drying: false, vacuum_state: "charging" }), undefined)
+})
+test("trasa robota trafia na plan z podziałem na odkurzanie i mopowanie", () => {
+  const fit = real(0, 100, 500)
+  const tracks = tracksOf(fit, [[1, 0, 0, 1000, 0], [3, 1000, 0, 1000, 2000, 2000, 2000], [2, 0, 0, 500, 500], [1, 5, 5], "x", [null, 0, 0, 10, 10]])
+  assert.deepEqual(tracks.map(({ kind }) => kind), ["vacuum", "mop", "both", "vacuum"])
+  assert.deepEqual(tracks[1].points, [[200, 500], [200, 300], [300, 300]])
+  assert.deepEqual(tracksOf(fit, undefined), [])
+  assert.equal(shareIn(tracks.slice(0, 1), [[90, 150, 400, 600]]), 0.5)
+  assert.equal(shareIn([], [[0, 1, 0, 1]]), 0)
 })

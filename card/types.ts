@@ -12,6 +12,8 @@ export interface Hass {
   config: { latitude: number; longitude: number }
   callWS: <T>(message: Record<string, unknown>) => Promise<T>
   callService: (domain: string, service: string, data: Record<string, unknown>) => Promise<unknown>
+  /** Stany są wymyślone: to nie jest prawdziwy Home Assistant. */
+  samples?: boolean
 }
 /** Ustawienia karty: tylko to, co zależy od ekranu, na którym wisi. */
 export interface ScreenConfig {
@@ -48,6 +50,10 @@ export interface TabletBattery { level: number; charging: boolean }
 export interface WicketView { open: boolean; operable?: boolean }
 /** `battery` w procentach; null = nieznana. `pose`: gdzie robot i stacja stoją na planie. */
 export interface VacuumView { id: string; name: string; text: string; available: boolean; battery: number | null; pose: VacuumPose }
+/** Jedno sprzątanie na liście: `at` to początek, a `null` oznacza trasę z mapy na żywo. */
+export interface TrailRun { id: string; at: number | null; busy?: boolean }
+/** Trasa robota w centymetrach planu. */
+export interface TrailView { level: "ground" | "upper"; tracks: { kind: "vacuum" | "mop" | "both"; points: (readonly [number, number])[] }[]; area: number | null }
 /** `picture`: adres bieżącego zdjęcia. */
 export interface CameraView { id: string; name: string; available: boolean; picture?: string }
 /** Miejsce obrazu w ramce domku, w pikselach. */
@@ -72,7 +78,7 @@ export interface HouseHost {
   draft?: Draft
   /** Dom z pliku `house.json`: domek w ramce sam niczego nie pobiera. */
   house: House
-  config: { festive?: boolean; testing?: boolean; fps?: boolean; rooms3d?: boolean; demo?: boolean; bell?: { volume?: number; from?: string; to?: string } }
+  config: { festive?: boolean; testing?: boolean; fps?: boolean; rooms3d?: boolean; demo?: boolean; /** Mapy pokazują przykładowe dane: nie ma tu Home Assistanta. */ samples?: boolean; bell?: { volume?: number; from?: string; to?: string } }
   get: (what: DataKind) => Promise<unknown>
   /** Ustawia domek: karta woła to, gdy zmieni się któraś z encji. */
   changed?: () => void
@@ -93,12 +99,17 @@ export interface HouseHost {
   cameras: () => CameraView[]
   wicket: () => WicketView | undefined
   vacuum: () => VacuumView | undefined
+  /** Sprzątania, których trasę da się pokazać, od najnowszego. */
+  trails: () => TrailRun[]
+  trail: (id: string) => Promise<TrailView>
   /** Ustawia domek: odkurzacz ruszył się albo zmienił stan. */
   vacuumChanged?: () => void
   /** Historia ostatniej doby. */
   travel: () => Promise<Past>
   /** Ile razy wykryto kogoś w pokojach od tej chwili (ms). */
   traffic: (from: number) => Promise<Record<string, number>>
+  /** Przykładowe temperatury pokoi; z prawdziwym Home Assistantem ich nie ma, są w `rooms`. */
+  temperatures?: () => Record<string, number>
   /** Wydarzenia i wywozy śmieci na najbliższe dni. */
   calendar: () => Promise<CalendarNews>
   /** Ustawia domek: zmienił się kalendarz albo termin wywozu. */

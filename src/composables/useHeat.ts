@@ -22,6 +22,7 @@ export function useHeat() {
       const found = await host.traffic(since(span.value))
       if (mine !== turn) return
       traffic.value = found
+      problem.value = ""
     } catch {
       if (mine !== turn) return
       problem.value = "Nie udało się wczytać historii czujników obecności"

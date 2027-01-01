@@ -10,7 +10,7 @@
     "check": "tsc --noEmit -p card/tsconfig.json && node tools/check.mjs && npm test",
     "test": "node --test",
     "dev": "node tools/dev.mjs",
-    "demo": "vite --config demo/vite.config.ts",
+    "demo": "vite build --config app/vite.config.ts && vite build --config card/vite.config.ts && vite --config demo/vite.config.ts",
     "check:house": "node tools/check.mjs"
   },
   "dependencies": {

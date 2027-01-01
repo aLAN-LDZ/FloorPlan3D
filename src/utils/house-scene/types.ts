@@ -45,6 +45,8 @@ export interface RoomDevice {
 export interface VacuumSpot { level: "ground" | "upper"; at: readonly [x: number, z: number]; turn: number }
 export interface VacuumPose { state: "cleaning" | "returning" | "docked" | "paused" | "idle" | "error" | "lost"; mode?: "vacuum" | "mop" | "both"; dock?: VacuumSpot; spot?: VacuumSpot }
 
+export interface SceneTrail { level: "ground" | "upper"; tracks: readonly { kind: "vacuum" | "mop" | "both"; points: readonly (readonly [x: number, z: number])[] }[]; kind: "all" | "vacuum" | "mop" }
+
 export interface SceneWind { speed?: number; from?: number }
 
 export interface Presence { on: boolean; since: number }
@@ -68,6 +70,8 @@ export interface SceneState {
   doors?: Record<string, boolean>
   presence?: Record<string, Presence>
   heat?: Record<string, number> | null
+  heatEven?: boolean
+  trail?: SceneTrail | null
   alerts?: readonly SceneLabel[]
   household?: Household
   live?: SceneLive

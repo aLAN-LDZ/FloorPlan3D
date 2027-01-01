@@ -113,10 +113,13 @@ onBeforeUnmount(() => {
         <HouseLogoLoader v-if="phase === 'loading'" ref="loader" />
       </Transition>
       <slot v-if="phase === 'failed'" name="fallback" />
-      <div v-if="zoomable && built" class="absolute right-0 top-1/2 -translate-y-1/2 glass flex flex-col gap-1 rounded-2xl p-1 pointer-events-auto" @pointerdown.stop>
-        <UButton icon="i-lucide-plus" color="neutral" variant="ghost" class="rounded-xl" aria-label="Przybliż" @click="scene?.zoomBy(1.5)" />
-        <UButton icon="i-lucide-minus" color="neutral" variant="ghost" class="rounded-xl" aria-label="Oddal" @click="scene?.zoomBy(1 / 1.5)" />
-        <slot name="tools" />
+      <div v-if="zoomable && built" class="absolute right-0 top-1/2 flex -translate-y-1/2 flex-col gap-2 pointer-events-auto" @pointerdown.stop>
+        <div class="glass flex flex-col gap-1 rounded-2xl p-1">
+          <UButton icon="i-lucide-plus" color="neutral" variant="ghost" class="rounded-xl" aria-label="Przybliż" @click="scene?.zoomBy(1.5)" />
+          <UButton icon="i-lucide-minus" color="neutral" variant="ghost" class="rounded-xl" aria-label="Oddal" @click="scene?.zoomBy(1 / 1.5)" />
+          <slot name="tools" />
+        </div>
+        <slot name="layers" />
       </div>
     </div>
   </div>
