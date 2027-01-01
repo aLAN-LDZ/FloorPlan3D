@@ -835,7 +835,7 @@ onBeforeUnmount(() => {
       class="invisible absolute left-0 top-0 flex h-8 items-center whitespace-nowrap rounded-full bg-gray-950/75 px-3 text-sm font-semibold text-white tabular-nums ring-1 ring-white/25 transition-[opacity,visibility] duration-300"
     >{{ one.text }}</span>
     <HomeCorner v-if="!opened && !room" :now="time" :past="!!moment" :told="told?.text" :weather="weatherText || null" :trouble="trouble" @weather="openDetails('weather')" :household="household" :family="reported?.family ?? []" :waste="waste" :plans="moment ? [] : plans" @person="moment || host?.showPerson($event)" />
-    <template #tools>
+    <template #view>
       <UButton
         v-if="!opened && !room" data-tilt icon="i-lucide-video" color="neutral" variant="ghost" class="rounded-xl"
         :aria-label="view === 'outside' ? 'Zmień kąt: zwykły, z góry, niżej' : 'Zmień kąt: zwykły, niżej, najniżej'" title="Zmień kąt" @click="boardTilt = ((boardTilt + 1) % 3) as 0 | 1 | 2"
@@ -845,21 +845,25 @@ onBeforeUnmount(() => {
         :aria-label="wideWanted ? 'Pokaż tylko okolicę domu' : 'Pokaż całą działkę'" :title="wideWanted ? 'Okolica domu' : 'Cała działka'" :aria-pressed="wideWanted" @click="toggleWide()"
       />
       <UButton
-        v-if="!opened && view === 'outside'" data-eye :icon="labelsShown ? 'i-lucide-eye' : 'i-lucide-eye-off'" color="neutral" variant="ghost" class="rounded-xl"
-        :aria-label="labelsShown ? 'Ukryj liczby przy urządzeniach' : 'Pokaż liczby przy urządzeniach'" :aria-pressed="!labelsShown" @click="toggleLabels()"
-      />
-      <UButton
         v-if="!opened && view === 'outside'" icon="i-lucide-rotate-3d" :color="moving ? 'primary' : 'neutral'" variant="ghost" class="rounded-xl"
         :aria-label="moving ? 'Zatrzymaj ruch planszy' : 'Włącz ruch planszy'" :aria-pressed="moving" @click="toggleMotion()"
       />
-      <UButton
-        v-if="!opened" icon="i-lucide-history" :color="past ? 'primary' : 'neutral'" variant="ghost" class="rounded-xl" :loading="travelLoading"
-        :aria-label="past ? 'Wróć do teraz' : 'Cofnij czas: ostatnia doba'" :aria-pressed="!!past" title="Wehikuł czasu" @click="past ? comeBack() : startTravel()"
-      />
-      <UButton
-        v-if="!opened && cameras.length" :disabled="!!moment" icon="i-lucide-cctv" color="neutral" variant="ghost" class="rounded-xl"
-        aria-label="Pokaż kamery" title="Kamery" @click="openCamera(cameras[0]?.id)"
-      />
+    </template>
+    <template #tools>
+      <div v-if="!opened" role="group" aria-label="Narzędzia" data-tools class="glass flex flex-col gap-1 rounded-2xl p-1">
+        <UButton
+          v-if="view === 'outside'" data-eye :icon="labelsShown ? 'i-lucide-eye' : 'i-lucide-eye-off'" color="neutral" variant="ghost" class="rounded-xl"
+          :aria-label="labelsShown ? 'Ukryj liczby przy urządzeniach' : 'Pokaż liczby przy urządzeniach'" :aria-pressed="!labelsShown" @click="toggleLabels()"
+        />
+        <UButton
+          icon="i-lucide-history" :color="past ? 'primary' : 'neutral'" variant="ghost" class="rounded-xl" :loading="travelLoading"
+          :aria-label="past ? 'Wróć do teraz' : 'Cofnij czas: ostatnia doba'" :aria-pressed="!!past" title="Wehikuł czasu" @click="past ? comeBack() : startTravel()"
+        />
+        <UButton
+          v-if="cameras.length" :disabled="!!moment" icon="i-lucide-cctv" color="neutral" variant="ghost" class="rounded-xl"
+          aria-label="Pokaż kamery" title="Kamery" @click="openCamera(cameras[0]?.id)"
+        />
+      </div>
     </template>
     <template #layers>
       <div v-if="!opened && layers.length" role="group" aria-label="Warstwy mapy" data-layers class="glass flex flex-col gap-1 rounded-2xl p-1">
