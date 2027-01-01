@@ -1,9 +1,10 @@
 import { copiesOf } from "../src/utils/house-scene/house/parts"
-import type { DeviceId, House, Rect, RoomSpec } from "../src/utils/house-scene/house/format"
+import type { DeviceId, House, Mounted, Rect, RoomSpec } from "../src/utils/house-scene/house/format"
 import { groundsOf } from "../src/utils/house-scene/house/grounds"
 import { cornersOf, inGarage } from "../src/utils/house-scene/house/garages"
 import { crosses } from "../src/utils/house-scene/house/land"
-import { frontOfGarage, plotOf, plotProblem } from "../src/utils/house-scene/house/plot"
+import { frontOfGarage, garageOf, originOf, plotOf, plotProblem } from "../src/utils/house-scene/house/plot"
+import { mountAt } from "../src/utils/house-scene/house/mounts"
 import { stands } from "../src/utils/house-scene/house/outline"
 import { closed, areaOf, around, axisOf, openingRect, overlap, rectOf } from "./model"
 
@@ -29,8 +30,12 @@ export function complete(source: House, moved: Kept[] = []): House {
     return one && wall ? { rect: openingRect(one, wall), axis: axisOf(wall) } : undefined
   }
   const entry = spot("entry")
-  const [doorX, front] = entry ? [(entry.rect[0] + entry.rect[1]) / 2, entry.rect[3]] : [(box[0] + box[1]) / 2, box[3]]
-  const patio: Rect[] = [[doorX - 130, doorX + 130, front, front + 300]]
+  const [originX, originFront] = originOf(house)
+  const beside = house.kind !== "apartment" && entry?.axis === "z"
+  const behind = house.kind !== "apartment" && entry?.axis === "x" && originFront === box[3] && entry.rect[3] < box[3] - 1
+  const doorX = beside ? originX : entry ? (entry.rect[0] + entry.rect[1]) / 2 : (box[0] + box[1]) / 2
+  const front = beside || behind ? originFront : entry?.rect[3] ?? box[3]
+  const patio: Rect[] = [beside ? [doorX - 75, doorX + 75, entry!.rect[2] - 25, front + 300] : behind ? [doorX - 130, doorX + 130, entry!.rect[2] - 150, entry!.rect[2]] : [doorX - 130, doorX + 130, front, front + 300]]
   const terrace = spot("sliding")
   if (terrace?.axis === "x") {
     const garden: Rect = [Math.max(box[0], terrace.rect[0] - 120), Math.min(box[1], terrace.rect[1] + 120), box[2] - 280, box[2]]
@@ -41,9 +46,9 @@ export function complete(source: House, moved: Kept[] = []): House {
     lights.push({ zone: "przed_domem", at: [doorX - 60, front + 70] }, { zone: "przed_domem", at: [doorX + 60, front + 70] })
   }
   const [cx, wide] = [(box[0] + box[1]) / 2, box[1] - box[0]]
-  const garage = spot("garage")
-  if (!house.outside.driveway && !house.outside.drawn?.includes("driveway") && garage?.axis === "x" && !frontOfGarage(house)) {
-    const [x0, x1, , z] = garage.rect
+  const garage = garageOf(house)
+  if (!house.outside.driveway && !house.outside.drawn?.includes("driveway") && garage && !frontOfGarage(house)) {
+    const [x0, x1, , z] = garage
     const more = Math.max(380 - (x1 - x0), 70)
     const toRight = doorX < x0
     const wide: [number, number, number, number] = [x0 - (toRight ? 35 : more - 35), x1 + (toRight ? more - 35 : 35), z, z + 800]
@@ -88,6 +93,11 @@ export function complete(source: House, moved: Kept[] = []): House {
   equipment.water = [dodge(equipment.water[0], 0, equipment.water[1], 20, [[equipment.wallbox[0] - 20, equipment.wallbox[0] + 20]]), equipment.water[1]]
   equipment.heatPump = dodge(equipment.heatPump, 1, box[1], 55)
   equipment.powerBox = dodge(equipment.powerBox, 1, box[1], 40, [[equipment.heatPump - 55, equipment.heatPump + 55]])
+  const mounts = kept.flatMap((key) => { const own = key !== "inverter" && source.equipment.mounts?.[key]; return own ? [[key, own] as const] : [] })
+  if (mounts.length) {
+    equipment.mounts = Object.fromEntries(mounts)
+    for (const [key, { at }] of mounts) equipment.mounts[key as Mounted] = mountAt(house, key as Mounted, at) ?? equipment.mounts[key as Mounted]
+  }
   const living = by("living", "dining", "hall")
   if (living) {
     const [x0, , z0] = largest(living)
@@ -139,8 +149,8 @@ export function problemsOf(house: House): { key: string; name?: string }[] {
   if (bad) out.push({ key: { few: "problem.plotFew", cross: "problem.plotCross", house: "problem.plotHouse" }[bad] })
   const { land, wx, wz } = plotOf(house)
   if (land) {
-    const { gates, farExit } = groundsOf(house)
-    if (!land.frontAt(farExit) || gates.some(({ from, to }) => !land.frontAt(from) || !land.frontAt(to))) out.push({ key: "problem.plotGate" })
+    const { aslant, gates, farExit } = groundsOf(house)
+    if ((!aslant && !land.frontAt(farExit)) || gates.some(({ from, to }) => !land.frontAt(from) || !land.frontAt(to))) out.push({ key: "problem.plotGate" })
     const spots = [...(house.items ?? []).filter(({ room }) => !room).map(({ at }) => at), ...Object.values(house.outside.places ?? {}), ...(house.outside.garages ?? []).flatMap(cornersOf)]
     if (spots.some(([x, z]) => !land.within(wx(x), wz(z)))) out.push({ key: "problem.plotThings" })
   }

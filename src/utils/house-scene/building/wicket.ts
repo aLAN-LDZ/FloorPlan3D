@@ -15,10 +15,11 @@ const angleOf = (x: number) => Math.asin(x / GATE_RADIUS)
 
 export type Wicket = ReturnType<typeof createWicket>
 export function createWicket({ spread, shared, options }: Stage, parts: { walkers: () => readonly THREE.Object3D[] }) {
+  const { aslant } = GROUNDS
   const spanOf = (wicket: readonly [number, number], [from, to]: readonly [number, number]) => [Math.min(wicket[0], from), Math.max(wicket[1], to)] as const
   const [left, right] = spanOf(GROUNDS.wicket, GROUNDS.panel)
   const [first, last] = spanOf(WICKET, GROUNDS.discPanel).map(angleOf) as [number, number]
-  const world = spread.frontGroup((left + right) / 2, Math.sin((first + last) / 2) * GATE_RADIUS, (right - left) / ((last - first) * GATE_RADIUS))
+  const world = spread.frontGroup((left + right) / 2, Math.sin((first + last) / 2) * GATE_RADIUS, (aslant?.wide ?? right - left) / ((last - first) * GATE_RADIUS), aslant)
   const black = mat(0x0b0c0e, { metalness: 0.45, roughness: 0.45 })
   function panel(parent: THREE.Object3D, x0: number, x1: number, low: number) {
     const [from, to] = [angleOf(x0), angleOf(x1)]
@@ -58,7 +59,11 @@ export function createWicket({ spread, shared, options }: Stage, parts: { walker
   spread.unbend(world)
   const at = { open: 0, fresh: true, moving: false }
   const spot = { x: GROUNDS.exit, z: gateZ(GROUNDS.exit) }
-  spread.onMove((value) => { spot.x = THREE.MathUtils.lerp(GROUNDS.exit, GROUNDS.farExit, value); spot.z = value ? spread.rimZ(spot.x) : gateZ(spot.x) })
+  spread.onMove((value) => {
+    if (aslant) [spot.x, spot.z] = [THREE.MathUtils.lerp(GROUNDS.exit, aslant.leaf[0], value), THREE.MathUtils.lerp(gateZ(GROUNDS.exit), aslant.leaf[1], value)]
+    else [spot.x, spot.z] = farAt(value)
+  })
+  function farAt(value: number) { const x = THREE.MathUtils.lerp(GROUNDS.exit, GROUNDS.farExit, value); return [x, value ? spread.rimZ(x) : gateZ(x)] as const }
   function moveWicket(dt: number, expected = false, leap = false) {
     const passing = expected || parts.walkers().some(({ visible, position }) => visible && Math.abs(position.x - spot.x) < 0.7 && Math.abs(position.z - spot.z) < NEAR)
     const goal = passing || shared.state.wicketOpen ? 1 : 0

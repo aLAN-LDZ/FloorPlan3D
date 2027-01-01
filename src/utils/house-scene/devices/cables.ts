@@ -1,10 +1,10 @@
 import * as THREE from "three"
-import { CM, H, PATIO_TOP, wx, wy, wz } from "../building/plan"
-import { EQUIPMENT, FLOW, IDLE_W, POWER_BOX, WALLBOX, WALL_X } from "../constants"
+import { CM, H, PATIO_TOP, wy } from "../building/plan"
+import { EQUIPMENT, FLOW, IDLE_W, MOUNTS, POWER_BOX, WALLBOX } from "../constants"
 import { mat, mesh, type Stage } from "../stage"
 import { WATER_PATH } from "./water"
 import type { Car } from "./car"
-import { besidePort, freeRoute, REARRANGED, walkTo } from "./ways"
+import { besidePort, ROUND_ABOUT, walkTo } from "./ways"
 
 type Point = [x: number, y: number, z: number]
 
@@ -76,33 +76,34 @@ export function createCables(stage: Stage, parts: { car: Car }) {
     return [Number(flowing), travelled[key], watts < 0]
   }
 
-  const { inverter: AT, wall, battery, scale } = EQUIPMENT
-  const inGarage = (x: number, h: number, out = 7): Point => [wx(x), wy(h), wz(wall + out)]
+  const { battery, scale } = EQUIPMENT
+  const inGarage = (along: number, h: number, out = 7): Point => { const [x, z] = EQUIPMENT.put(along * CM, out * CM); return [x, wy(h), z] }
   const [TOP, BOTTOM] = [150, 43]
   const throughCeiling = (x: number, color: number, up = false) => {
-    const ends: Point[] = [[wx(x), wy(H.ceiling + 6), wz(wall + 7)], inGarage(x, TOP)]
+    const ends: Point[] = [inGarage(x, H.ceiling + 6), inGarage(x, TOP)]
     return cable(route(...(up ? ends.reverse() : ends)), color, 0.02)
   }
-  const pvCables = [AT - 4, AT + 8].map((x) => throughCeiling(x, FLOW.pv))
-  const gridDrop = throughCeiling(AT + 20, FLOW.grid)
-  const homeDrop = throughCeiling(AT + 32, FLOW.home, true)
+  const pvCables = [-4, 8].map((x) => throughCeiling(x, FLOW.pv))
+  const gridDrop = throughCeiling(20, FLOW.grid)
+  const homeDrop = throughCeiling(32, FLOW.home, true)
   const side = battery + 0.44 * scale / CM
-  const batteryCable = cable(route(inGarage(AT - 27, BOTTOM), inGarage(AT - 27, 20), inGarage(side + 14, 20), inGarage(side + 14, 60, 30), inGarage(side - 3, 60, 36)), FLOW.battery, 0.024)
-  const { y: boxY, z: boxZ, height, depth, apart } = POWER_BOX
+  const batteryCable = cable(route(inGarage(-27, BOTTOM), inGarage(-27, 20), inGarage(side + 14, 20), inGarage(side + 14, 60, 30), inGarage(side - 3, 60, 36)), FLOW.battery, 0.024)
+  const { y: boxY, height, depth, apart } = POWER_BOX
   const toGround = (side: number, color: number, up: boolean) => {
-    const ends = [boxY - height / 2 - 0.03, wy(PATIO_TOP) - 0.02].map((y) => new THREE.Vector3(WALL_X + depth / 2, y, boxZ + side * apart))
+    const ends = [boxY - height / 2 - 0.03, wy(PATIO_TOP) - 0.02].map((y) => { const [x, z] = MOUNTS.powerBox.put(-side * apart, depth / 2); return new THREE.Vector3(x, y, z) })
     const [from, to] = (up ? ends.reverse() : ends) as [THREE.Vector3, THREE.Vector3]
     return cable(new THREE.LineCurve3(from, to), color, 0.022, SHORT_GAP)
   }
   const homeCable = toGround(1, FLOW.home, false)
   const gridCable = toGround(-1, FLOW.grid, true)
   const { plug } = parts.car
+  const fromBox = (along: number, y: number, out: number) => { const [x, z] = WALLBOX.put(along, out); return new THREE.Vector3(x, y, z) }
   const lying = (): THREE.Vector3[] => {
-    const [from, to] = [[WALLBOX.x - 0.02, WALLBOX.z + 0.45], besidePort([plug.x, plug.z], 0.2)] as const
+    const [from, to] = [WALLBOX.put(-0.02, 0.45), besidePort([plug.x, plug.z], 0.2)] as const
     return [...walkTo(to, from).map(([x, z]) => new THREE.Vector3(x, 0.09, z)), plug.clone()]
   }
-  const plugCable = cable(new THREE.CatmullRomCurve3(freeRoute("suv") && REARRANGED ? [new THREE.Vector3(WALLBOX.x, 0.76, WALLBOX.z + 0.09), new THREE.Vector3(WALLBOX.x - 0.03, 0.16, WALLBOX.z + 0.31), ...lying()] : [
-    new THREE.Vector3(WALLBOX.x, 0.76, WALLBOX.z + 0.09), new THREE.Vector3(WALLBOX.x - 0.03, 0.16, WALLBOX.z + 0.31), new THREE.Vector3(WALLBOX.x - 0.02, 0.08, 1.7),
+  const plugCable = cable(new THREE.CatmullRomCurve3(ROUND_ABOUT ? [fromBox(0, 0.76, 0.09), fromBox(-0.03, 0.16, 0.31), ...lying()] : [
+    fromBox(0, 0.76, 0.09), fromBox(-0.03, 0.16, 0.31), new THREE.Vector3(WALLBOX.x - 0.02, 0.08, 1.7),
     new THREE.Vector3(plug.x + 0.2, 0.12, plug.z - 0.15), plug.clone().setX(plug.x + 0.02),
   ]), FLOW.car, 0.022)
 

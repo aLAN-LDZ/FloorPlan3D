@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { POWER_BOX, WALL_X } from "../constants"
+import { MOUNTS, POWER_BOX } from "../constants"
 import { fuse } from "../fuse"
 import { box, ghostable, mat, mesh, type Stage } from "../stage"
 import type { SeasonLook } from "../world/season"
@@ -7,11 +7,12 @@ import type { SeasonLook } from "../world/season"
 export type PowerBox = ReturnType<typeof createPowerBox>
 export function createPowerBox(stage: Stage, parts: { season: SeasonLook }) {
   const { world, texture } = stage
-  const { width, height, depth, y, z } = POWER_BOX
+  const { width, height, depth, y } = POWER_BOX
+  const [x, z] = MOUNTS.powerBox.put(0, depth / 2)
 
   const powerBox = new THREE.Group()
-  powerBox.position.set(WALL_X + depth / 2, y, z)
-  powerBox.rotation.y = Math.PI / 2
+  powerBox.position.set(x, y, z)
+  powerBox.rotation.y = MOUNTS.powerBox.turn
   world.add(powerBox)
   const casing = mat(0x59626c, { roughness: 0.5, metalness: 0.25, clearcoat: 0.25 })
   const dark = mat(0x1b2026, { roughness: 0.6 })

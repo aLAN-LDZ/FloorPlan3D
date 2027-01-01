@@ -785,7 +785,7 @@ onBeforeUnmount(() => {
       v-for="one in heatTags" :key="`ruch ${one.id}`" :data-room="one.id" :title="`${one.name}: wykryć: ${one.visits.slice(0, -1)}`"
       class="invisible absolute left-0 top-0 flex h-8 items-center whitespace-nowrap rounded-full bg-gray-950/75 px-3 text-sm font-semibold text-white tabular-nums ring-1 ring-white/25 transition-[opacity,visibility] duration-300"
     >{{ one.visits }}</span>
-    <HomeCorner v-if="!opened && !room && !resting" :now="time" :past="!!moment" :told="told?.text" :weather="weatherText || null" :trouble="trouble" @weather="openDetails('weather')" :household="household" :family="reported?.family ?? []" :waste="waste" :plans="moment ? [] : plans" @person="moment || host?.showPerson($event)" />
+    <HomeCorner v-if="!opened && !room" :now="time" :past="!!moment" :told="told?.text" :weather="weatherText || null" :trouble="trouble" @weather="openDetails('weather')" :household="household" :family="reported?.family ?? []" :waste="waste" :plans="moment ? [] : plans" @person="moment || host?.showPerson($event)" />
     <template #tools>
       <UButton
         v-if="!opened && !room" data-tilt icon="i-lucide-video" color="neutral" variant="ghost" class="rounded-xl"

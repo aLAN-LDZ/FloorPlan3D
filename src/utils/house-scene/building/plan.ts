@@ -168,7 +168,8 @@ export const PIECES: Record<Level, Piece[]> = { ground: built.ground.pieces, upp
 export const OPENINGS: Opening[] = [...built.ground.openings, ...built.upper.openings]
 export const ENTRY = OPENINGS.find(({ kind }) => kind === "entry")
 export const PASSAGE = OPENINGS.find(({ kind }) => kind === "passage")
-export const GARAGE_DOOR = OPENINGS.find(({ kind }) => kind === "garage")
+export const GARAGE_DOORS = OPENINGS.filter(({ kind }) => kind === "garage")
+export const GARAGE_DOOR = GARAGE_DOORS[0]
 
 const around = (rects: readonly Rect[]): Rect => [Math.min(...rects.map((r) => r[0])), Math.max(...rects.map((r) => r[1])), Math.min(...rects.map((r) => r[2])), Math.max(...rects.map((r) => r[3]))]
 export const WALLS_BOX = around(PIECES.ground.map(({ rect }) => rect))
@@ -388,7 +389,9 @@ export const yardAt = (x: number, z: number) => (PATIO.some((rect) => has(rect, 
 export function groundAt(x: number, z: number) {
   const [px, pz] = planAt(x, z)
   if (ENTRY_STEP && has(ENTRY_STEP, px, pz)) return wy(-17)
-  const inEntry = ENTRY && px > ENTRY.from - 60 && px < ENTRY.to + 60 && pz > ENTRY.middle - 200 && pz < ENTRY.middle + 30
+  const [along, across] = ENTRY?.axis === "z" ? [pz, px] : [px, pz]
+  const deep = ENTRY ? (across - ENTRY.middle) * (ENTRY.axis === "z" && ENTRY.outward < 0 ? -1 : 1) : 0
+  const inEntry = ENTRY && along > ENTRY.from - 60 && along < ENTRY.to + 60 && deep > -200 && deep < 30
   return inEntry || PATIO.some((rect) => has(rect, px, pz)) ? wy(PATIO_TOP) : 0.07
 }
 export const YARD: { id: YardZone; name: string; label: string; button: readonly [x: number, h: number, z: number] }[] = ([

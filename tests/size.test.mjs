@@ -31,3 +31,18 @@ test("obrys: zamknięty dopiero, gdy ściany się schodzą", () => {
   assert.equal(closed(rects.slice(0, 3)), false)
   assert.equal(closed(rects), true)
 })
+const doorIn = (wall, at, extra = []) => { const one = JSON.parse(readFileSync("examples/bungalow.json", "utf8")); Object.assign(one.levels[0].openings.find(({ kind }) => kind === "entry"), { wall, at }); one.levels[0].walls.push(...extra); return upgrade(one) }
+test("drzwi wejściowe w innej ścianie albo głęboko we wnęce nie powiększają działki do hektarów", () => {
+  const wing = (z) => [{ id: "g", from: [-600, 300], to: [-600, z], thick: 40 }, { id: "g2", from: [-600, z], to: [20, z], thick: 40 }]
+  for (const [wall, at, extra] of [["prawa", 600], ["prawa", 100], ["lewa", 600], ["ogrod", 600], ["ulica", 440, wing(1580)], ["ulica", 440, wing(1980)]]) {
+    const moved = doorIn(wall, at, extra)
+    const { size, wz } = plotOf(moved)
+    assert.ok(size.radius < 13, `${wall} ${at}: ${size.radius}`)
+    for (const { from, to, thick } of moved.levels[0].walls) assert.ok(wz(Math.max(from[1], to[1]) + thick / 2) < 7.2 - 1.5)
+  }
+})
+test("położenie rysunku na planie nie zmienia wielkości działki", () => {
+  const [near, far] = [doorIn("lewa", 600), doorIn("lewa", 600)]
+  for (const wall of far.levels[0].walls) for (const key of ["from", "to"]) wall[key] = wall[key].map((one) => one + 3000)
+  assert.equal(plotOf(near).size.radius.toFixed(6), plotOf(far).size.radius.toFixed(6))
+})

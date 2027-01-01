@@ -1,4 +1,4 @@
-import { edgeZ, ISLAND_RADIUS, ISLAND_Z } from "../constants"
+import { edgeZ, gateZ, ISLAND_RADIUS, ISLAND_Z } from "../constants"
 import { lampPlaces } from "../house/adopt"
 import type { Point, Triple } from "../house/format"
 import * as THREE from "three"
@@ -9,7 +9,7 @@ import type { RoomDevice } from "../types"
 import type { Cut } from "./cut"
 import { FIXTURES } from "./fixtures"
 import type { Home } from "./home"
-import { EQUIPMENT, HEAT_PUMP_Z, WALL_X } from "../constants"
+import { EQUIPMENT, MOUNTS, type Frame } from "../constants"
 import { BUTTON, CM, GROUNDS, H, BUTTONS, LAND, roomOf, POWER_ID, ROOMS, SPACES, TECH_ID, TREE_ID, floorOf, nearestRoom, planAt, under, wx, wy, wz, type Room } from "./plan"
 import { createChristmasTree } from "./christmas-tree"
 import { createHeat } from "./heat"
@@ -29,7 +29,9 @@ const DETAIL = [80, 135] as const
 const STAY = 0.9
 const APART = 40
 const LAMPS = new Map(BUTTONS.flatMap(({ room, entity, lamp }) => (room && entity && Array.isArray(lamp) ? [[`${room} ${entity}`, lamp as Point] as const] : [])))
-interface Gated { rim: (x: number) => number; aside: number }
+type Spot = readonly [x: number, z: number]
+interface Track { from: Spot; to: Spot; base: Spot }
+interface Gated { rim: (x: number) => number; aside: number; track?: Track }
 interface Fixture { room: number; device: string | null; bulb: THREE.MeshPhysicalMaterial }
 
 export type Rooms = ReturnType<typeof createRooms>
@@ -201,14 +203,14 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
     const shape = new THREE.BoxGeometry(size.x, size.y, size.z).translate(middle.x, middle.y, middle.z)
     return { id, room, shown, shape, boxes: [box], place: new THREE.Matrix4() }
   }
-  const { inverter, battery, wall } = EQUIPMENT
+  const corner = (at: Frame, along: number, y: number, out: number) => { const [x, z] = at.put(along, out); return new THREE.Vector3(x, y, z) }
   const base = roomOf(POWER_ID)?.base ?? 0
-  const near = (x: number, high: number, deep: number) => [new THREE.Vector3(wx(x - 48), wy(base), wz(wall)), new THREE.Vector3(wx(x + 48), wy(base + high), wz(wall + deep))] as const
+  const near = (x: number, high: number, deep: number) => [corner(EQUIPMENT, (x - 48) * CM, wy(base), 0), corner(EQUIPMENT, (x + 48) * CM, wy(base + high), deep * CM)] as const
   const solids = [
     ...touchables.map((one) => ({ ...one, shown: () => devicesOf(one.room).some(({ id }) => id === one.id) })),
-    block("@inverter", POWER_ID, () => shared.state.inverter, ...near(inverter, 185, 45)),
-    block("@battery", POWER_ID, () => shared.state.battery, ...near(battery, 150, 65)),
-    block("@heatPump", TECH_ID, () => !!shared.state.heatPump && !shared.state.room, new THREE.Vector3(WALL_X, 0, HEAT_PUMP_Z - 0.55), new THREE.Vector3(WALL_X + 0.65, 1.1, HEAT_PUMP_Z + 0.55)),
+    block("@inverter", POWER_ID, () => shared.state.inverter, ...near(0, 185, 45)),
+    block("@battery", POWER_ID, () => shared.state.battery, ...near(EQUIPMENT.battery, 150, 65)),
+    block("@heatPump", TECH_ID, () => !!shared.state.heatPump && !shared.state.room, corner(MOUNTS.heatPump, -0.55, 0, 0), corner(MOUNTS.heatPump, 0.55, 1.1, 0.65)),
   ].map((one) => {
     const material = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, clippingPlanes: [wholePlane] })
     const mark = new THREE.Mesh(one.shape, material)
@@ -288,6 +290,13 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
   function gatedAt(id: string, does: string | undefined, x: number, z: number): Gated | null {
     const gate = GROUNDS.gates.find(({ button }) => button === id) ?? (does === "gate" ? GROUNDS.gates[0] : undefined)
     if (!does && !gate) return null
+    const { aslant } = GROUNDS
+    if (aslant && !gate) {
+      const x0 = does === "wicket" ? GROUNDS.exit : GROUNDS.discIntercom
+      const [from, to] = [[x0, gateZ(x0)] as const, does === "wicket" ? aslant.leaf : aslant.bell]
+      const [near, far] = [from, to].map(([a, b]) => Math.hypot(a - x, b - z)) as [number, number]
+      return Math.min(near, far) > 1.6 ? null : { rim: discEdge, aside: 0, track: { from, to, base: far < near ? to : from } }
+    }
     const [near, far] = [Math.abs(z - discEdge(x)), Math.abs(z - landEdge(x))]
     if (Math.min(near, far) > 1.2) return null
     const { wicket, exit, farExit } = GROUNDS
@@ -321,8 +330,9 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
     } else {
       const inside = one.view === "outside" ? nearestRoom("ground", hit.x, hit.z, 0) : nearestRoom(one.view, hit.x, hit.z, 0)
       if (one.view === "outside" ? inside || (Math.hypot(hit.x, hit.z - ISLAND_Z) > ISLAND_RADIUS && !LAND?.within(hit.x, hit.z)) : !inside || (shared.state.room && inside.id !== shared.state.room)) return null
-      const x = hit.x - (one.gated ? asideOf(one.gated) : 0)
-      const z = one.gated ? hit.z - spread.rimZ(hit.x) + one.gated.rim(x) : hit.z
+      const off = one.gated?.track && trackOf(one.gated.track)
+      const x = hit.x - (off ? off[0] : one.gated ? asideOf(one.gated) : 0)
+      const z = off ? hit.z - off[1] : one.gated ? hit.z - spread.rimZ(hit.x) + one.gated.rim(x) : hit.z
       for (const at of [one.at, one.flat]) at.set(x, at.y, z)
       one.room = inside?.id
     }
@@ -334,8 +344,10 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
   const inView = new Set<string>()
   const gateAt = new THREE.Vector3()
   const asideOf = ({ aside }: Gated) => aside * (1 - spread.uniform.value)
+  const trackOf = ({ from, to, base }: Track) => [0, 1].map((k) => THREE.MathUtils.lerp(from[k]!, to[k]!, spread.uniform.value) - base[k]!) as [number, number]
   function gatePlace({ at, gated }: { at: THREE.Vector3; gated: Gated | null }) {
     if (!gated) return at
+    if (gated.track) { const [x, z] = trackOf(gated.track); return gateAt.set(at.x + x, at.y, at.z + z) }
     const x = at.x + asideOf(gated)
     return gateAt.set(x, at.y, at.z - gated.rim(at.x) + spread.rimZ(x))
   }

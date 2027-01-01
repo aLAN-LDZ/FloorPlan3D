@@ -153,3 +153,21 @@ test("podjazd i ścieżka nie powstają same, gdy rysuje je użytkownik", () => 
   one.outside.paving = [{ id: "a", ring: [[-4.6, 0.8], [-1.6, 0.8], [-1.6, 13], [-4.6, 13]].map((at) => toPlan(...at)) }]
   assert.equal(groundsOf(one).gates.length, 1)
 })
+
+test("furtka może stać w boku działki prostopadłym do bramy", () => {
+  const one = house([[-20, -22], [22, -21], [22, 12], [-1.5, 12], [-1.5, 8], [-20, 8]])
+  const { toPlan, land } = plotOf(one)
+  one.outside.gates = [{ id: "a", at: toPlan(-3.5, 0)[0], width: 500 }]
+  one.outside.wicket = toPlan(-1.5, 10.6)
+  const { aslant, farRoute, discWicket, gates } = groundsOf(one)
+  assert.ok(Math.abs(aslant.angle + Math.PI / 2) < 1e-6 && aslant.share === 1)
+  assert.ok(Math.abs(aslant.leaf[0] + 1.26) < 1e-6 && Math.abs(aslant.leaf[1] - 10.6) < 0.01)
+  assert.ok(Math.hypot(aslant.bell[0] - aslant.leaf[0], aslant.bell[1] - aslant.leaf[1]) < 1.3)
+  assert.ok(aslant.hole[0] > 0 && aslant.hole[1] < 1)
+  assert.ok(farRoute.slice(1).every((at) => land.within(...at)))
+  assert.deepEqual(farRoute.at(-1).map((v) => +v.toFixed(3)), aslant.leaf.map((v) => +v.toFixed(3)))
+  for (const { disc } of gates) assert.ok(disc.to < discWicket[0] || disc.from > discWicket[1])
+  one.outside.wicket = toPlan(12, 12)
+  assert.equal(groundsOf(one).aslant, null)
+  assert.ok(Math.abs((groundsOf(one).wicket[0] + groundsOf(one).wicket[1]) / 2 - 12) < 0.01)
+})

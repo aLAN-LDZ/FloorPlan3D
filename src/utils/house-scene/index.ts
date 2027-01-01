@@ -115,7 +115,7 @@ export function createHouseScene(
   const umbrella = createUmbrella(stage, { person, snowClearing })
   const snowman = createSnowman(stage, { yard, season, plants, person })
   const raking = createRaking(stage, { yard, season, leaves, person, snowClearing })
-  const carCable = createCarCable(stage, { person })
+  const carCable = createCarCable(stage, { person, car })
   const sparkler = createSparkler(stage, { person })
   const chores = createChores(stage, {
     yard, season, lawn, home, household, person, dog, campfire, snowClearing, mowing, umbrella, snowman, raking, car, carCable,

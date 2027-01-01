@@ -7,6 +7,9 @@
  */
 import type { Item, ItemIcon, Triple } from "./item"
 export type { Triple }
+export type Mounted = "heatPump" | "powerBox" | "wallbox" | "water"
+/** Punkt na ścianie i strona, w którą patrzy urządzenie: 0 = ulica, 90 = w prawo, 180 = ogród, 270 = w lewo. */
+export interface Mount { at: Point; turn: number }
 export type Point = readonly [x: number, z: number]
 export type Rect = readonly [x0: number, x1: number, z0: number, z1: number]
 
@@ -25,7 +28,7 @@ export interface WallSpec { id: string; from: Point; to: Point; thick: number; o
  * - `window`: okno; `sliding`: drzwi tarasowe, przesuwne albo otwierane; `glass`: szklana ścianka bez czujnika
  * - `door`: skrzydło na zawiasie; `gap`: samo przejście
  * Okno narożne to dwa otwory `window`, `glass` albo `sliding` w dwóch ścianach, które dochodzą do ich wspólnego końca: `at` równe 0 albo `at + width` równe długości ściany. W narożniku zostaje wtedy sam słupek.
- * - `entry`: drzwi wejściowe, w ścianie od ulicy; `passage`: przejście do garażu; `garage`: brama garażowa
+ * - `entry`: drzwi wejściowe, w ścianie od ulicy; `passage`: przejście do garażu; `garage`: brama garażowa, może ich być kilka
  */
 export interface OpeningSpec {
   id: string
@@ -36,6 +39,8 @@ export interface OpeningSpec {
   low?: number
   high?: number
   name?: string
+  /** `garage`: przycisk, którego encja rusza tą bramą. Bez wpisu pierwsza brama słucha `garage_door`. */
+  button?: string
   /** Na ile równych kwater dzieli się okno. */
   panes?: number
   /** Własne podziały zamiast równych: `posts` = słupki, licząc od początku otworu, `rails` = poprzeczki, wysokość nad podłogą. */
@@ -211,8 +216,8 @@ export interface StairsSpec {
   skirting?: { x: number; outline: (readonly [z: number, h: number])[] }
 }
 
-/** `at` = środek, `size` = szerokość ściany z bramą i głębokość, `turn` = dokąd patrzy brama: 0 ulica, 90 prawo, 180 ogród, 270 lewo, a pomiędzy skosem. `door` = szerokość bramy. `button` = przycisk, którego encja nią rusza. */
-export interface GarageSpec { id: string; at: Point; size: Point; turn?: number; door?: number; roof?: "flat" | "gable"; /** Kolor dachu. */ color?: string; /** Kolor ścian. */ wall?: string; button?: string }
+/** `at` = środek, `size` = szerokość ściany z bramą i głębokość, `turn` = dokąd patrzy brama: 0 ulica, 90 prawo, 180 ogród, 270 lewo, a pomiędzy skosem. `door` = szerokość bramy. `button` = przycisk, którego encja nią rusza. `more` = kolejne bramy w tej samej ścianie, od lewej. */
+export interface GarageSpec { id: string; at: Point; size: Point; turn?: number; door?: number; roof?: "flat" | "gable"; /** Kolor dachu. */ color?: string; /** Kolor ścian. */ wall?: string; button?: string; more?: { button?: string }[] }
 export interface PavingSpec { id: string; ring: Point[] }
 /** `at` = środek bramy na planie (x). `button` = przycisk, którego encja nią rusza; bez wpisu pierwsza brama słucha `driveway_gate`. */
 export interface GateSpec { id: string; at: number; width: number; button?: string }
@@ -429,8 +434,8 @@ export interface House {
     path?: Rect[]
     /** Czego karta nie dokłada sama, bo rysuje to użytkownik: podjazdu, ścieżki albo obu. Bez wpisu dokłada, tak jak w starszych plikach. */
     drawn?: ("driveway" | "path")[]
-    /** Środek furtki na planie (x). Bez wpisu stoi na końcu ścieżki albo na wprost drzwi. Domofon wisi zawsze obok niej. */
-    wicket?: number
+    /** Środek furtki: samo x, gdy stoi w granicy od ulicy, albo [x, z], gdy w innym boku działki. Bez wpisu stoi na końcu ścieżki albo na wprost drzwi. Domofon wisi zawsze obok niej. */
+    wicket?: number | Point
     /** Z tej liczby losują się drzewa i krzewy, zawsze tak samo. Omijają dom, podjazd, ścieżkę i rzeczy na działce. */
     seed?: number
     /** Oczka w podsufitce daszków. */
@@ -447,7 +452,9 @@ export interface House {
   equipment: {
     /** Pokój z falownikiem i baterią; bez wpisu garaż. */
     room?: string
-    inverter: { wall: number; at: number; battery: number }
+    inverter: { wall: number; at: number; battery: number; /** Do której ściany pokoju stoją plecami: 0 = od ogrodu, 90 = lewa, 180 = od ulicy, 270 = prawa. */ turn?: 0 | 90 | 180 | 270 }
+    /** Urządzenia przypięte do innej ściany niż zwykle. Ważniejsze niż pola niżej. */
+    mounts?: Partial<Record<Mounted, Mount>>
     wallbox: Point
     /** Na prawej ścianie domu: odległość od ogrodu. */
     powerBox: number

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
-import type { DeviceId, KitchenSpec, OpeningSpec, PanelField, PartSpec, Point, Rect, RoomKind, WallSpec, YardZone } from "../src/utils/house-scene/house/format"
+import type { DeviceId, KitchenSpec, Mounted, OpeningSpec, PanelField, PartSpec, Point, Rect, RoomKind, WallSpec, YardZone } from "../src/utils/house-scene/house/format"
 import { groundsOf } from "../src/utils/house-scene/house/grounds"
 import { alongOf, freeOf, frontOf, kitchenItem, spotOn, wideOf } from "../src/utils/house-scene/house/kitchen"
 import { fieldIn, laidOf, snapField } from "../src/utils/house-scene/house/panels"
 import { crosses } from "../src/utils/house-scene/house/land"
+import { mountAt, mountOf } from "../src/utils/house-scene/house/mounts"
 import { CAR_SIZE, CM, plotOf, plotProblem, type Placed } from "../src/utils/house-scene/house/plot"
 import { LAMP_DROPS } from "../src/utils/house-scene/house/adopt"
 import { buttonIconOf } from "../src/utils/item-icons"
@@ -18,8 +19,8 @@ import { leafOf, panesOf, swingOf, wingsOf } from "../src/utils/house-scene/hous
 import { boundsOf, moveSide, ringsOf } from "../src/utils/house-scene/house/ring"
 import { copiesOf, lookOf, narrowOf, ringOf } from "../src/utils/house-scene/house/parts"
 import { OVERHANG, roofOf } from "../src/utils/house-scene/house/roofs"
-import { cornersOf, doorWide, inGarage } from "../src/utils/house-scene/house/garages"
-import { addGarage, addGate, addPaving, dropCovered, dropYard, garageFits, drawOwn, gateAt, gateLine, movedRing, moveMover, placeWicket, turnCar, wicketLine } from "./yard"
+import { cornersOf, doorsOf, inGarage } from "../src/utils/house-scene/house/garages"
+import { addGarage, addGate, addPaving, dropCovered, dropMovers, dropYard, garageFits, garageMovers, drawOwn, gateAt, gateLine, movedRing, moveMover, placeWicket, turnCar, wicketLine } from "./yard"
 import { apartment, commit, commitRoads, devices, doc, fence, fresh, gatesNow, level, ownGates, library, plan, planUrl, removeThing, result, roadAt, ui } from "./store"
 import { frameOf, lowFirst, topView } from "./topview"
 
@@ -35,7 +36,7 @@ const turn = ref<Turn>(0)
 const calibration = ref<Point[]>([])
 const emit = defineEmits<{ calibrate: [points: [Point, Point]] }>()
 type Drag = { kind: "layPanels"; from: Point } | { kind: "kitchen"; from: Point; id: string } | { kind: "panels" | "moveKitchen"; id: string; dx: number; dz: number } | { kind: "kitchenEdge"; id: string; side: number } | { kind: "kitchenSpot"; id: string; key: "sink" | "hob" } | { kind: "part"; id: string; dx: number; dz: number } | { kind: "partEdge"; id: string; side: number } | { kind: "roof"; from: Point; id: string } | { kind: "roofEdge"; id: string; side: number } | { kind: "pan"; px: number; pz: number; x: number; z: number; moved: boolean } | { kind: "wall"; id: string; last: number } | { kind: "end"; id: string; end: "from" | "to" }
-  | { kind: "opening"; id: string; grab: number } | { kind: "edge"; id: string; start: boolean; off: number; was: OpeningSpec; all: string; turned: boolean; origin?: Point } | { kind: "item" | "button" | "lamp" | "thing"; id: string; dx: number; dz: number } | { kind: "plan"; dx: number; dz: number } | { kind: "stairs" | "road"; from: Point } | { kind: "moveRoad"; id: string; dx: number; dz: number } | { kind: "wicket"; dx: number } | { kind: "yard"; what: "paving" | "gate" | "garage"; id: string; dx: number; dz: number; from: Point }
+  | { kind: "opening"; id: string; grab: number } | { kind: "edge"; id: string; start: boolean; off: number; was: OpeningSpec; all: string; turned: boolean; origin?: Point } | { kind: "item" | "button" | "lamp" | "thing"; id: string; dx: number; dz: number } | { kind: "plan"; dx: number; dz: number } | { kind: "stairs" | "road"; from: Point } | { kind: "moveRoad"; id: string; dx: number; dz: number } | { kind: "wicket"; dx: number; dz: number } | { kind: "yard"; what: "paving" | "gate" | "garage"; id: string; dx: number; dz: number; from: Point }
 let drag: Drag | { kind: "corner"; index: number; insert: boolean; from: Point } | null = null
 let fenceWas: ReturnType<typeof fence> | null = null
 
@@ -231,7 +232,7 @@ function addOpening() {
   const draft = draftOpening.value
   if (!draft || !level.value) return
   const names = { window: "okno", sliding: "taras", glass: "szyba", door: "drzwi", gap: "przejscie", entry: "wejscie", passage: "do_garazu", garage: "brama" }
-  if (["garage", "passage"].includes(ui.kind)) for (const one of doc.house!.levels) one.openings = one.openings.filter(({ kind }) => kind !== ui.kind)
+  if (ui.kind === "passage") for (const one of doc.house!.levels) one.openings = one.openings.filter(({ kind }) => kind !== ui.kind)
   const one: OpeningSpec = { id: freeId(doc.house!, names[ui.kind]), ...draft.spec }
   if (one.kind === "door") {
     const [a, b] = besides(level.value, one)
@@ -382,9 +383,12 @@ function remove() {
   } else if (at.type === "stairs") delete doc.house!.stairs
   else if (at.type === "wall") {
     now.walls = now.walls.filter(({ id }) => id !== at.id)
+    dropMovers(now.openings.filter(({ wall }) => wall === at.id))
     now.openings = now.openings.filter(({ wall }) => wall !== at.id)
-  } else if (at.type === "opening") now.openings = now.openings.filter(({ id }) => id !== at.id)
-  else {
+  } else if (at.type === "opening") {
+    dropMovers(now.openings.filter(({ id }) => id === at.id))
+    now.openings = now.openings.filter(({ id }) => id !== at.id)
+  } else {
     now.rooms = now.rooms.filter(({ id }) => id !== at.id)
     doc.house!.items = doc.house!.items?.filter(({ room }) => room !== at.id)
     for (const one of now.openings) for (const field of ["into", "room"] as const) if (one[field] === at.id) delete one[field]
@@ -417,16 +421,18 @@ const things = computed<Thing[]>(() => {
   const whole = result()!
   const { equipment } = whole
   const { placeOf } = plotOf(whole)
-  const right = around(doc.house!.levels[0]!.walls.map(rectOf))[1]
-  const thing = (id: Thing["id"], at: Point, box: Rect, fill: string, round = false): Thing => ({ id, at, box, fill, round, name: t(`thing.${id}`) })
+  const thing = (id: Thing["id"], at: Point, box: Rect, fill: string, round = false): Thing => ({ id, at, box, fill, round, turn: whole.outside.turns?.[id as "suv"], name: t(`thing.${id}`) })
+  const hung = (id: Mounted, box: Rect, fill: string): Thing => { const { at, turn } = mountOf(whole, id); return { ...thing(id, at, box, fill), turn } }
+  const { inverter } = equipment
+  const standing = (id: "inverter" | "battery", along: number, box: Rect, fill: string): Thing => ({ ...thing(id, (inverter.turn ?? 0) % 180 ? [inverter.wall, along] : [along, inverter.wall], box, fill), turn: inverter.turn })
   const [w, d] = CAR_SIZE.map((one) => one / CM / 2) as [number, number]
   return [
     thing("suv", placeOf("suv"), [-w, w, -d, d], "#2563eb"), thing("sedan", placeOf("sedan"), [-w, w, -d, d], "#111827"),
     thing("septic", placeOf("septic"), [-62, 62, -62, 62], "#8b8f94", true), thing("station", placeOf("station"), [-45, 45, -45, 45], "#e2e8f0", true),
-    thing("heatPump", [right, equipment.heatPump], [8, 108, -55, 55], "#475569"), thing("powerBox", [right, equipment.powerBox], [0, 30, -40, 40], "#64748b"),
-    thing("wallbox", equipment.wallbox, [-20, 20, 0, 24], "#a78bfa"), thing("water", equipment.water, [-20, 20, 0, 24], "#38bdf8"),
-    thing("inverter", [equipment.inverter.at, equipment.inverter.wall], [-46, 46, 0, 42], "#f59e0b"), thing("battery", [equipment.inverter.battery, equipment.inverter.wall], [-55, 55, 0, 60], "#34d399"),
-  ].filter(({ id }) => devices.value.includes(id)).map((one) => ({ ...one, turn: whole.outside.turns?.[one.id as "suv"] }))
+    hung("heatPump", [-55, 55, 8, 108], "#475569"), hung("powerBox", [-40, 40, 0, 30], "#64748b"),
+    hung("wallbox", [-20, 20, 0, 24], "#a78bfa"), hung("water", [-20, 20, 0, 24], "#38bdf8"),
+    standing("inverter", inverter.at, [-46, 46, 0, 42], "#f59e0b"), standing("battery", inverter.battery, [-55, 55, 0, 60], "#34d399"),
+  ].filter(({ id }) => devices.value.includes(id))
 })
 function moveThing(id: Thing["id"], [x, z]: Point) {
   const { outside, equipment } = doc.house!
@@ -434,7 +440,6 @@ function moveThing(id: Thing["id"], [x, z]: Point) {
     if (onPlot(x, z)) (outside.places ??= {})[id] = [x, z]
     return
   }
-  const [x0, x1, z0, z1] = around(doc.house!.levels[0]!.walls.map(rectOf))
   const within = (value: number, a: number, b: number, half = 25) => Math.max(a + half, Math.min(b - half, value))
   if (id === "inverter" || id === "battery") {
     const room = roomAt(level.value!, x, z)
@@ -446,19 +451,26 @@ function moveThing(id: Thing["id"], [x, z]: Point) {
     }
     const { inverter } = equipment
     const other = id === "inverter" ? "battery" : "at"
-    const now = within(x, rect[0], rect[1], 55)
+    const sides = ([[0, z - rect[2]], [90, x - rect[0]], [180, rect[3] - z], [270, rect[1] - x]] as const).filter(([turn]) => (turn % 180 ? rect[3] - rect[2] : rect[1] - rect[0]) >= 110)
+    if (!sides.length) return
+    const [turn] = sides.reduce((best, one) => (one[1] < best[1] ? one : best))
+    const [low, high, wall] = turn % 180 ? [rect[2], rect[3], rect[turn === 90 ? 0 : 1]] : [rect[0], rect[1], rect[turn ? 3 : 2]]
+    const now = within(turn % 180 ? z : x, low, high, 55)
     inverter[id === "inverter" ? "at" : "battery"] = now
-    if (equipment.room !== room.id || inverter.wall !== rect[2] || Math.abs(inverter[other] - now) < 105) inverter[other] = now - 115 - 55 < rect[0] || (now + 170 < rect[1] && inverter[other] > now) ? now + 115 : now - 115
+    if (equipment.room !== room.id || inverter.wall !== wall || Math.abs(inverter[other] - now) < 105) inverter[other] = now - 115 - 55 < low || (now + 170 < high && inverter[other] > now) ? now + 115 : now - 115
     Object.assign(equipment, { room: room.id })
-    inverter.wall = rect[2]
+    inverter.wall = wall
+    if (turn) inverter.turn = turn
+    else delete inverter.turn
     return
   }
+  const mount = mountAt(result()!, id, [x, z])
+  if (!mount) return
   if (doc.extra.auto) {
     equipment[id] = JSON.parse(JSON.stringify(result()!.equipment[id])) as never
     doc.extra.kept = [...new Set([...doc.extra.kept ?? [], id])]
   }
-  if (id === "heatPump" || id === "powerBox") equipment[id] = within(z, z0, z1)
-  else equipment[id] = [within(x, x0, x1), equipment[id][1]]
+  ;(equipment.mounts ??= {})[id] = mount
 }
 const grounds = computed(() => (plot.value ? groundsOf(result()!) : null))
 const mainEntry = computed(() => doc.house && mainEntryOf(doc.house)?.id)
@@ -562,7 +574,7 @@ function holdYard(type: string, id: string, at: Point) {
     const line = wicketLine()
     if (plotting.value) ui.yard = "wicket"
     ui.selected = null
-    drag = { kind: "wicket", dx: line ? (line[0][0] + line[1][0]) / 2 - at[0] : 0 }
+    drag = { kind: "wicket", dx: line ? (line[0][0] + line[1][0]) / 2 - at[0] : 0, dz: line ? (line[0][1] + line[1][1]) / 2 - at[1] : 0 }
     return true
   }
   if (type !== "paving" && type !== "gate" && type !== "garage") return false
@@ -592,7 +604,7 @@ function moveYard({ what, id, dx, dz, from }: Extract<Drag, { kind: "yard" }>, a
   } else {
     const one = outside.garages!.find((garage) => garage.id === id)!
     if (!garageFits({ ...one, at: [x, z] }, onPlot)) return
-    moveMover(one, x - one.at[0], z - one.at[1])
+    for (const door of garageMovers(one)) moveMover(door, x - one.at[0], z - one.at[1])
     one.at = [x, z]
   }
 }
@@ -640,7 +652,7 @@ function down(event: PointerEvent) {
     ui.selected = null
     ui.shape = ""
     if (ui.yard === "wicket") {
-      placeWicket(at[0])
+      placeWicket(at)
       return commitRoads(fenceWas = before)
     }
     if (ui.yard === "path") return void (drag = { kind: "road", from: cursor.value })
@@ -810,7 +822,12 @@ function move(event: PointerEvent) {
     const wall = level.value.walls.find((other) => other.id === one.wall)!
     const middle = alongWall(wall, at) - grab
     const free = gapAt(wall, middle)
-    if (free[1] - free[0] >= one.width) one.at = slide(free, one.width, middle)
+    if (free[1] - free[0] < one.width) return
+    const was = one.at
+    one.at = slide(free, one.width, middle)
+    const k = axisOf(wall) === "x" ? 0 : 1
+    const by = Math.round((one.at - was) * (Math.sign(wall.to[k] - wall.from[k]) || 1))
+    moveMover(one, k ? 0 : by, k ? by : 0)
   } else if (drag.kind === "item") {
     const { id } = drag
     const one = doc.house!.items!.find((item) => item.id === id)!
@@ -885,7 +902,7 @@ function move(event: PointerEvent) {
     const rect = roadAt(drag.id)!
     const [x, z] = [grid(at[0] + drag.dx), grid(at[1] + drag.dz)]
     Object.assign(rect, [x, x + rect[1] - rect[0], z, z + rect[3] - rect[2]])
-  } else if (drag.kind === "wicket") placeWicket(at[0] + drag.dx)
+  } else if (drag.kind === "wicket") placeWicket([at[0] + drag.dx, at[1] + drag.dz])
   else if (drag.kind === "yard") {
     moveYard(drag, at)
   } else if (drag.kind === "thing") {
@@ -1187,7 +1204,7 @@ const arrow = computed(() => {
       <title>{{ t("yard.garage") }}</title>
       <rect :x="-one.size[0] / 2" :y="-one.size[1] / 2" :width="one.size[0]" :height="one.size[1]" fill="#353b45" fill-opacity=".85" :stroke="picked('garage', one.id) ? '#fbbf24' : '#e2e8f0'" :stroke-width="view.k * 2" />
       <line v-if="one.roof === 'gable'" x1="0" x2="0" :y1="-one.size[1] / 2" :y2="one.size[1] / 2" stroke="#94a3b8" :stroke-width="view.k" :stroke-dasharray="view.k * 5" />
-      <line :x1="-doorWide(one) / 2" :x2="doorWide(one) / 2" :y1="one.size[1] / 2" :y2="one.size[1] / 2" stroke="#38bdf8" :stroke-width="view.k * 6" />
+      <line v-for="door in doorsOf(one)" :key="door.key" :x1="door.x - door.wide / 2" :x2="door.x + door.wide / 2" :y1="one.size[1] / 2" :y2="one.size[1] / 2" stroke="#38bdf8" :stroke-width="view.k * 6" />
     </g>
     <g v-for="one in things" :key="`h${one.id}`" :transform="spot(one)" :data-hit="`thing:${one.id}`" class="cursor-move">
       <title>{{ one.name }}</title>

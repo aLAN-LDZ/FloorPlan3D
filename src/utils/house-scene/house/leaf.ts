@@ -10,6 +10,9 @@ export function swingOf(one: Pick<OpeningSpec, "kind" | "hinge" | "into">, axis:
   const side = one.into === OUTSIDE ? (a ? 1 : -1) : one.into && one.into === a?.id ? -1 : one.into && one.into === b?.id ? 1 : usual.side
   return { hinge: one.hinge ?? usual.hinge, side }
 }
+export const hangOf = (axis: "x" | "z", { hinge, side }: Swing, along: number, deep: number) => axis === "x"
+  ? { at: [along, deep] as const, flip: [hinge === "end", side < 0] as const, turn: 0 }
+  : { at: [deep, along] as const, flip: [hinge === "end", side > 0] as const, turn: -Math.PI / 2 }
 export const leafOf = ({ kind, width, leaf = 100 }: Pick<OpeningSpec, "kind" | "width" | "leaf">) => (kind === "entry" && width > leaf + 15 ? leaf : width)
 export function panesOf({ kind, width, posts, panes = kind === "sliding" ? 2 : 1 }: Pick<OpeningSpec, "kind" | "width" | "posts" | "panes">): number[] {
   return posts ? [0, ...posts, width] : Array.from({ length: panes + 1 }, (_, i) => (i * width) / panes)

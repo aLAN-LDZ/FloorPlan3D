@@ -128,11 +128,11 @@ export const redo = () => go(future, past)
 type Fence = Record<NonNullable<ButtonSpec["does"]>, readonly [number, number]>
 export function fence(): Fence {
   const now = result()
-  const { drive, farExit, gates, intercom } = groundsOf(now)
+  const { aslant, drive, farExit, gates, intercom } = groundsOf(now)
   const { land, toPlan, size } = plotOf(now)
   const at = (x: number) => (Math.abs(x) < size.radius - 0.5 ? toPlan(x, size.middle + Math.sqrt((size.radius - 0.24) ** 2 - x ** 2)) : toPlan(x, (land?.frontAt(x)?.z ?? size.middle) - 0.24))
   const [first] = gates
-  return { gate: at(first ? (first.from + first.to) / 2 : (drive[0] + drive[1]) / 2), wicket: at(farExit), doorbell: at(intercom) }
+  return { gate: at(first ? (first.from + first.to) / 2 : (drive[0] + drive[1]) / 2), wicket: aslant ? toPlan(...aslant.leaf) : at(farExit), doorbell: aslant ? toPlan(...aslant.bell) : at(intercom) }
 }
 export function commitRoads(before: Fence) {
   const after = fence()
