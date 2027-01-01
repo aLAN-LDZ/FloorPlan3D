@@ -135,7 +135,7 @@ Ikony przeciągniesz na planie i w podglądzie 3D. Wysokość zmienia niebieska 
 
 | Co kliknąć w kreatorze | Co podepniesz |
 |---|---|
-| pokój | termometr, termostat, czujniki ruchu, inne urządzenia i **menu pokoju**, czyli co jest w jego panelu i w jakiej kolejności |
+| pokój | termometr, termostat, czujniki ruchu, inne urządzenia i **menu pokoju**, czyli co jest w jego panelu i w jakiej kolejności. Pokój bez termometru bierze na mapie temperaturę z otwartej strefy, a inny pokój wybierzesz w **Temperatura na mapie** |
 | drzwi, brama garażowa | czujnik otwarcia albo napęd: w karcie otwierają się tak jak prawdziwe |
 | auto, ładowarka | moc ładowania, podłączony kabel, czy auto jest w domu |
 | pompa ciepła, licznik wody, szambo, stacja pogodowa, falownik, bateria, panele | ich czujniki |

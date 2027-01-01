@@ -8,7 +8,8 @@ import { useTrail } from "~/composables/useTrail"
 import { useRooms } from "~/composables/useRooms"
 import type { ButtonView } from "../../../card/types"
 import type { Triple } from "~/utils/house-scene/house/format"
-import { APARTMENT, BUTTON, HAS_UPPER, LAND, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, TECH_ID, YARD, type RoomKind } from "~/utils/house-scene/building/plan"
+import { APARTMENT, BUTTON, HAS_UPPER, HOUSE, LAND, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, SPACES, TECH_ID, YARD, type RoomKind } from "~/utils/house-scene/building/plan"
+import { spreadTemperatures } from "~/utils/house-scene/house/temperature"
 import type { Chore, Covered, HouseView, RoomDevice, SceneCamera, SceneLabel, SceneState, SceneWeather, SceneWind, Yard } from "~/utils/house-scene"
 import type { WaterNow } from "../../../card/water"
 import { litres, SEPTIC_FULL, septicTone, useDeviceDetails, watts } from "~/composables/useDeviceDetails"
@@ -130,11 +131,13 @@ const hasPresence = computed(() => !!config.samples || Object.keys(presence.valu
 const { run: trailRun, view: trailView, trail, kind: trailKind, loading: trailLoading, problem: trailProblem, older: olderTrail, newer: newerTrail, load: loadTrail, show: findTrail, hide: hideTrail } = useTrail()
 const hasTrails = computed(() => (!!config.samples || !!vacuum.value) && !!host?.trails().length)
 const LEAST_SPREAD = 3
+const TEMPERATURE_FROM = Object.fromEntries(HOUSE.levels.flatMap((one) => one.rooms.map(({ id, temperatureFrom }) => [id, temperatureFrom])))
 const temperatures = computed<Record<string, number>>((before) => {
-  const found = host?.temperatures?.() ?? Object.fromEntries(ROOMS.flatMap(({ id }) => {
+  const own = host?.temperatures?.() ?? Object.fromEntries(ROOMS.flatMap(({ id }) => {
     const known = [...(rooms.value[id] ?? []), ...buttons.value.filter((one) => one.room === id).map(({ device }) => device)].find((one) => one.temperature && one.available && typeof one.current === "number")
     return known ? [[id, known.current!]] : []
   }))
+  const found = spreadTemperatures(own, SPACES, TEMPERATURE_FROM)
   return before && JSON.stringify(before) === JSON.stringify(found) ? before : found
 })
 const scale = computed(() => {

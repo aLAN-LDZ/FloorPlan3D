@@ -96,6 +96,8 @@ export interface RoomSpec {
   side?: 0 | 1 | 2 | 3
   /** Menu pokoju: encje i przedmioty (`item.` i jego `id`) po kolei. Bez wpisu karta układa je sama. */
   menu?: string[]
+  /** `id` pokoju, z którego bierze się temperaturę na mapie. Bez wpisu: własny termometr, a gdy go nie ma, najbliższy w tej samej otwartej strefie. */
+  temperatureFrom?: string
   /** Lampa: wygląd, miejsce i o ile zwisa. */
   lamp?: { style?: "plain" | "pendant" | "dome" | "globes" | "bar" | "spot" | "tubes" | "small"; at?: Point; drop?: number }
 }

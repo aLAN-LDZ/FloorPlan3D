@@ -1,9 +1,11 @@
+import { SPACES } from "../src/utils/house-scene/building/plan"
 import type { House } from "../src/utils/house-scene/house/format"
 import type { TrailRun, TrailView } from "./types"
 
 const HOUR_MS = 3_600_000
 const [EDGE, STEP] = [18, 20]
 const SKIPPED = ["garage", "stairs"]
+const MEASURED = SPACES.map((rooms) => (rooms.find(({ kind }) => kind === "living") ?? rooms[0]!).id)
 
 export function createSamples(house: () => House) {
   const started = Date.now()
@@ -21,6 +23,6 @@ export function createSamples(house: () => House) {
     return { level, tracks, area: null }
   }
   const traffic = async (): Promise<Record<string, number>> => Object.fromEntries(house().levels.flatMap(({ rooms }) => rooms.map(({ id }, i) => [id, 3 + ((i * 7) % 15)])))
-  const temperatures = (): Record<string, number> => Object.fromEntries(house().levels.flatMap(({ rooms }) => rooms.map(({ id, kind }, i) => [id, kind === "garage" ? 15.5 : kind === "bathroom" ? 24.5 : 19 + ((i * 5) % 9) / 2])))
+  const temperatures = (): Record<string, number> => Object.fromEntries(house().levels.flatMap(({ rooms }) => rooms.flatMap(({ id, kind }, i) => (MEASURED.includes(id) ? [[id, kind === "garage" ? 15.5 : kind === "bathroom" ? 24.5 : 19 + ((i * 5) % 9) / 2]] : []))))
   return { trails, trail, traffic, temperatures }
 }
