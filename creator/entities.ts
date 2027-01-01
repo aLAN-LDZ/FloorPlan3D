@@ -3,6 +3,8 @@ import { BUTTON_DOMAINS, type DeviceGroup } from "../src/utils/house-scene/house
 import { doc } from "./store"
 
 const POWER = ["sensor"]
+/** `event` zgłasza wykrycia z typem: osoba, auto, zwierzę (np. UniFi Protect). */
+export const MOTION = ["binary_sensor", "event", "input_boolean"]
 const YES_NO = ["binary_sensor", "sensor", "input_boolean", "switch"]
 const WHO = ["person", "device_tracker", "binary_sensor", "input_boolean"]
 const WASTE = ["sensor", "calendar", "input_datetime"]
@@ -70,9 +72,8 @@ export function setKind(one: ButtonSpec, kind: DeviceKind) {
 export const roomFields = (id: string): Field[] => [
   { key: `temperatures.${id}`, kind: "many", domains: ["sensor", "climate"], name: "room_temperatures" },
   { key: `rooms.${id}`, kind: "many", domains: ["light", "switch", "input_boolean", "fan", "media_player", "cover", "climate", "scene", "script", "button", "input_button", "sensor", "binary_sensor"], name: "room_devices" },
-  { key: `presence.${id}`, kind: "many", domains: ["binary_sensor", "input_boolean"], name: "room_presence" },
+  { key: `presence.${id}`, kind: "many", domains: MOTION, name: "room_presence" },
 ]
-export const zoneFields = (id: string): Field[] => [{ key: `presence.${id}`, kind: "many", domains: ["binary_sensor", "input_boolean"], name: "zone_motion" }]
 export const doorField = (id: string): Field[] => [{ key: `doors.${id}`, domains: ["binary_sensor", "cover", "input_boolean"], name: "door" }]
 export const GARAGE: Field[] = [{ key: "garage_door", domains: GATE }]
 

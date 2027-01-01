@@ -1,4 +1,5 @@
-import { PLACE_IDS, presenceIds } from "./rooms"
+import { PLACE_IDS, presenceIds, presenceKinds } from "./rooms"
+import { asMotion, isEvent, type EventRow } from "./sightings"
 import type { CardConfig, Hass } from "./types"
 
 interface Row { s: string; lu: number }
@@ -27,13 +28,16 @@ export function createTraffic(hass: () => Hass, config: CardConfig) {
   async function visits(from: number): Promise<Visits> {
     const places = PLACE_IDS.map((id) => ({ id, sensors: presenceIds(config, id) })).filter(({ sensors }) => sensors.length)
     const to = Date.now()
-    const rows = await hass().callWS<Record<string, Row[]>>({
+    const ids = [...new Set(places.flatMap(({ sensors }) => sensors))]
+    const load = (entity_ids: string[], plain: boolean) => (entity_ids.length ? hass().callWS<Record<string, EventRow[]>>({
       type: "history/history_during_period", start_time: new Date(from).toISOString(), end_time: new Date(to).toISOString(),
-      entity_ids: [...new Set(places.flatMap(({ sensors }) => sensors))], minimal_response: true, no_attributes: true, significant_changes_only: false,
-    })
+      entity_ids, minimal_response: plain, no_attributes: plain, significant_changes_only: false,
+    }) : {})
+    const [plain, typed] = await Promise.all([load(ids.filter((id) => !isEvent(id)), true), load(ids.filter(isEvent), false)])
+    const rows: Record<string, EventRow[]> = { ...plain, ...typed }
     const found = places.filter(({ sensors }) => sensors.some((id) => rows[id]?.length))
     if (!found.length) throw new Error("Home Assistant nie ma historii czujników obecności")
-    return (since, until) => Object.fromEntries(found.map(({ id, sensors }) => [id, visitsOf(sensors.map((one) => rows[one] ?? []), Math.max(since, from), Math.min(until, to))]))
+    return (since, until) => Object.fromEntries(found.map(({ id, sensors }) => [id, visitsOf(sensors.map((one) => (isEvent(one) ? asMotion(rows[one] ?? [], presenceKinds(config, id)) : rows[one] ?? [])), Math.max(since, from), Math.min(until, to))]))
   }
   return { visits, traffic: async (from: number) => (await visits(from))(from, Date.now()) }
 }

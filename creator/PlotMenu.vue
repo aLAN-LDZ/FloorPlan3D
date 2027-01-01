@@ -9,7 +9,7 @@ import { groundsOf } from "../src/utils/house-scene/house/grounds"
 import { commit, doc, result, ui, type Yard } from "./store"
 import { dropUsual, resetWicket } from "./yard"
 
-const YARD: { id: Yard; icon: string }[] = [{ id: "plot", icon: "i-lucide-land-plot" }, { id: "paving", icon: "i-lucide-grid-2x2" }, { id: "zone", icon: "i-lucide-radar" }, { id: "gate", icon: "i-lucide-fence" }, { id: "path", icon: "i-lucide-footprints" }, { id: "wicket", icon: "i-lucide-door-open" }, { id: "garage", icon: "i-lucide-warehouse" }]
+const YARD: { id: Yard; icon: string }[] = [{ id: "plot", icon: "i-lucide-land-plot" }, { id: "paving", icon: "i-lucide-grid-2x2" }, { id: "gate", icon: "i-lucide-fence" }, { id: "path", icon: "i-lucide-footprints" }, { id: "wicket", icon: "i-lucide-door-open" }, { id: "garage", icon: "i-lucide-warehouse" }]
 function open(id: Yard) {
   ui.yard = id
   ui.selected = null

@@ -19,9 +19,9 @@ export interface Underlay { file: string; x: number; z: number; width: number; h
 export interface Extra { auto: boolean; plans: Partial<Record<LevelId | "plot" | `vacuum_${LevelId}`, Underlay>>; kept?: Kept[]; items?: Record<string, Item> }
 export type Claude = { kind: "furnish" | "item" } | { kind: "own"; id: string } | null
 export type Tool = "select" | "build" | "opening" | "room" | "split" | "stairs" | "plot" | "roof" | "kitchen" | "item" | "light" | "device" | "people" | "plan" | "house" | "setup"
-export type Yard = "plot" | "paving" | "zone" | "gate" | "path" | "wicket" | "garage"
+export type Yard = "plot" | "paving" | "gate" | "path" | "wicket" | "garage"
 export type Build = "wall" | PartSpec["kind"]
-export type Selected = { type: "panels" | "kitchen" | "part" | "roof" | "road" | "corner" | "paving" | "zone" | "gate" | "garage" | "wall" | "opening" | "room" | "item" | "button" | "thing"; id: string } | { type: "stairs" } | null
+export type Selected = { type: "panels" | "kitchen" | "part" | "roof" | "road" | "corner" | "paving" | "gate" | "garage" | "wall" | "opening" | "room" | "item" | "button" | "thing"; id: string } | { type: "stairs" } | null
 
 export const COLORS = ["#2b2f35", "#5b6068", "#8c9096", "#4a3428", "#8f3f2c", "#b5653a", "#3d5243", "#c9c4b8"]
 export const doc = reactive({ house: null as House | null, extra: { auto: true, plans: {} } as Extra })
@@ -45,7 +45,6 @@ export const pick = computed(() => {
   if (at.type === "thing") return devices.value.includes(at.id as DeviceId) ? { type: at.type, one: { id: at.id as DeviceId } } : null
   if (at.type === "button") { const one = doc.house.buttons?.find(({ id }) => id === at.id); return one ? { type: at.type, one: one as ButtonSpec } : null }
   if (at.type === "paving") { const one = doc.house.outside.paving?.find(({ id }) => id === at.id); return one ? { type: at.type, one } : null }
-  if (at.type === "zone") { const one = doc.house.outside.zones?.find(({ id }) => id === at.id); return one ? { type: at.type, one } : null }
   if (at.type === "gate") { const one = gatesNow().find(({ id }) => id === at.id); return one ? { type: at.type, one } : null }
   if (at.type === "garage") { const one = doc.house.outside.garages?.find(({ id }) => id === at.id); return one ? { type: at.type, one } : null }
   if (at.type === "corner") return null

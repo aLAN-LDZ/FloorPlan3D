@@ -1,6 +1,7 @@
 import { BUTTON_DOMAINS, ITEM_DOMAINS } from "../src/utils/house-scene/house/item"
-import { BUTTON, DOORS, GARAGE_ID, HOUSE, ITEM, ROOMS, SIGHTS, TREE_ID, YARD, ZONES } from "../src/utils/house-scene/building/plan"
+import { BUTTON, DOORS, GARAGE_ID, HOUSE, ITEM, ROOMS, SIGHTS, TREE_ID, YARD } from "../src/utils/house-scene/building/plan"
 import type { Presence, RoomDevice } from "../src/utils/house-scene/types"
+import { createSightings, HOLD_MS, isEvent, wantedKind, type Sighting } from "./sightings"
 import type { ButtonView, CardConfig, Hass, HassState, RoomCommand, SceneView } from "./types"
 
 const KINDS: Record<string, RoomDevice["kind"]> = {
@@ -9,8 +10,8 @@ const KINDS: Record<string, RoomDevice["kind"]> = {
 }
 const domainOf = (id: string) => id.split(".")[0]!
 export const ROOM_IDS = ROOMS.map(({ id }) => id)
-/** Wszystko, co ma czujniki obecności: pokoje, strefy na działce i pola widzenia kamer. */
-export const PLACE_IDS = [...ROOM_IDS, ...ZONES.map(({ id }) => id).filter((id) => !ROOM_IDS.includes(id)), ...SIGHTS.map(({ id }) => id)]
+/** Wszystko, co ma czujniki obecności: pokoje i pola widzenia kamer. */
+export const PLACE_IDS = [...ROOM_IDS, ...SIGHTS.map(({ id }) => id)]
 const LIGHT_IDS = [...YARD.map(({ id }) => id as string), ...ROOM_IDS]
 
 const lightIds = (config: CardConfig, room: string) => [config.lights?.[room] ?? []].flat()
@@ -36,6 +37,8 @@ export const sceneEntities = (config: CardConfig) => [config.scenes ?? []].flat(
 export const doorEntities = (config: CardConfig) => DOORS.flatMap(({ id }) => config.doors?.[id] || [])
 const sightIds = ({ buttons = [] }: CardConfig, place: string) => listOf(buttons.find(({ id }) => BUTTON + id === place)?.sight?.sensors)
 export const presenceIds = (config: CardConfig, place: string) => (place.startsWith(BUTTON) ? sightIds(config, place) : [config.presence?.[place] ?? []].flat().filter(Boolean))
+/** Na które typy zdarzeń reaguje to miejsce; `undefined` = na wszystkie. */
+export const presenceKinds = ({ buttons = [] }: CardConfig, place: string) => buttons.find(({ id }) => BUTTON + id === place)?.sight?.kinds
 export const presenceEntities = (config: CardConfig) => PLACE_IDS.flatMap((room) => presenceIds(config, room))
 const GATE_DOMAINS = ["cover", "switch", "input_boolean", "button", "input_button", "script"]
 const gateControl = (config: CardConfig) => [config.driveway_gate_control, config.driveway_gate].find((id) => id && GATE_DOMAINS.includes(domainOf(id)))
@@ -73,7 +76,7 @@ function describe(id: string, one: HassState | undefined, isLight: boolean): Roo
   return device
 }
 
-export function createRooms(hass: () => Hass, config: CardConfig, draft = false) {
+export function createRooms(hass: () => Hass, config: CardConfig, draft = false, sightings: (id: string) => Sighting[] = createSightings(hass)) {
   const allowed = new Set([...roomEntities(config), ...sceneEntities(config)])
   function markTemperature(room: string, devices: RoomDevice[]) {
     const chosen = temperatureIds(config, room)
@@ -151,11 +154,16 @@ export function createRooms(hass: () => Hass, config: CardConfig, draft = false)
   function presence(): Record<string, Presence> {
     const { states } = hass()
     return Object.fromEntries(PLACE_IDS.flatMap((room) => {
-      const known = presenceIds(config, room).map((id) => states[id]).filter((one): one is HassState => !!one && !["unavailable", "unknown"].includes(one.state))
+      const known = presenceIds(config, room).flatMap((id) => (states[id] && !["unavailable", "unknown"].includes(states[id].state) ? [{ ...states[id], id }] : []))
       if (!known.length) return []
-      const on = known.some((one) => one.state === "on")
-      const times = known.filter((one) => (one.state === "on") === on).map((one) => Date.parse(one.last_changed ?? one.last_updated) || 0)
-      return [[room, { on, since: on ? Math.min(...times) : Math.max(...times) }]]
+      const sensors = known.filter((one) => !isEvent(one.id))
+      const events = known.filter((one) => isEvent(one.id))
+      const seen = events.flatMap(({ id }) => sightings(id)).filter((one) => wantedKind(presenceKinds(config, room), one)).sort((a, b) => b.at - a.at)
+      const on = !!seen.length || sensors.some((one) => one.state === "on")
+      const changed = sensors.filter((one) => (one.state === "on") === on).map((one) => Date.parse(one.last_changed ?? one.last_updated) || 0)
+      const times = [...changed, ...(on ? seen.map(({ at }) => at) : events.map(({ state }) => Date.parse(state) || 0))]
+      const kinds = [...new Set(seen.flatMap(({ kind }) => kind ?? []))]
+      return [[room, { on, since: on ? Math.min(...times) : Math.max(...times), ...(kinds.length ? { kinds } : {}), ...(seen[0] ? { until: seen[0].at + HOLD_MS } : {}) }]]
     }))
   }
   const doors = () => Object.fromEntries(DOORS.flatMap(({ id }) => {

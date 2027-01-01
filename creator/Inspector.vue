@@ -3,12 +3,14 @@ import { computed } from "vue"
 import type { FloorKind, KitchenSpec, OpeningSpec, PartSpec, RoofArea, RoofSide, RoomKind } from "../src/utils/house-scene/house/format"
 import { OWN } from "./claude"
 import { ITEM_DOMAINS } from "../src/utils/house-scene/house/item"
+import { host as assistant } from "./host"
+import { detectionOf } from "../src/utils/detections"
 import { firstSight } from "../src/utils/house-scene/house/camera-sight"
 import { ITEM_ICONS, buttonIconOf } from "../src/utils/item-icons"
 import CloseButton from "./CloseButton.vue"
 import EntityFields from "./EntityFields.vue"
 import EntityPicker from "./EntityPicker.vue"
-import { DEVICE_KINDS, DOES, GARAGE, KIND_DOMAINS, SETUP, THINGS, doorField, kindOf, outdoorOnly, renameRoom, roomFields, zoneFields, setKind as setDevice, setValue, type DeviceKind } from "./entities"
+import { DEVICE_KINDS, DOES, GARAGE, KIND_DOMAINS, MOTION, SETUP, THINGS, doorField, kindOf, outdoorOnly, renameRoom, roomFields, setKind as setDevice, setValue, type DeviceKind } from "./entities"
 import NumberField from "./NumberField.vue"
 import { copiesOf, lengthwise, lookOf, narrowOf, spanOf } from "../src/utils/house-scene/house/parts"
 import { COUNTER, frontOf, LOOKS, roomHigh, TOPS, wideOf } from "../src/utils/house-scene/house/kitchen"
@@ -41,7 +43,6 @@ function resizeRoad(value: number) {
   commitRoads(before)
 }
 const paving = computed(() => (pick.value?.type === "paving" ? pick.value.one : null))
-const zone = computed(() => (pick.value?.type === "zone" ? pick.value.one : null))
 const gate = computed(() => (pick.value?.type === "gate" ? pick.value.one : null))
 const mainGate = computed(() => !!gate.value && !gate.value.button && gatesNow()[0]?.id === gate.value.id)
 const freeGarage = computed(() => (pick.value?.type === "garage" ? pick.value.one : null))
@@ -231,6 +232,21 @@ function changeSight(kind: keyof typeof SIGHTS) {
   const next = firstSight(doc.house!, one, SIGHTS[kind])
   put(one, "sight", one.sight ? { ...one.sight, angle: next.angle } : next)
 }
+/** Typy, które umieją zgłosić przypięte encje `event`. */
+const sightKinds = computed(() => {
+  const { sensors = [], kinds = [] } = button.value?.sight ?? {}
+  const events = sensors.filter((id) => id.startsWith("event."))
+  const states = assistant?.hass().states ?? {}
+  return events.length ? [...new Set([...events.flatMap((id) => (states[id]?.attributes.event_types ?? []) as string[]), ...kinds])] : []
+})
+const kindName = (kind: string) => { const { id, name } = detectionOf(kind); return id ? t(`detected.${id}`) : name }
+function toggleKind(kind: string) {
+  const sight = button.value!.sight!
+  const now = sight.kinds ?? sightKinds.value
+  const next = now.includes(kind) ? now.filter((one) => one !== kind) : [...now, kind]
+  if (next.length) put(sight, "kinds", sightKinds.value.every((one) => next.includes(one)) ? undefined : next)
+  else commit()
+}
 const LAMPS = ["light", "switch", "input_boolean"]
 const home = computed(() => (button.value && level.value ? roomAt(level.value, button.value.at[0], button.value.at[2]) : undefined))
 function setEntity(id: string | undefined) {
@@ -328,12 +344,6 @@ function changeDevice(kind: DeviceKind) {
         <h2>{{ t("yard.paving") }}: {{ Math.round(Math.abs(areaOf(paving.ring)) / 10_000) }} m²</h2>
         <p class="small">{{ t("yard.pavingEdit") }}</p>
       </template>
-      <template v-else-if="zone">
-        <h2>{{ t("yard.zone") }}: {{ Math.round(Math.abs(areaOf(zone.ring)) / 10_000) }} m²</h2>
-        <label>{{ t("field.name") }}<input :value="zone.name" data-zone-name @change="zone!.name = ($event.target as HTMLInputElement).value.trim() || zone!.name; commit()"></label>
-        <EntityFields :fields="zoneFields(zone.id)" />
-        <p class="small">{{ t("yard.zoneEdit") }}</p>
-      </template>
       <template v-else-if="gate">
         <h2>{{ t("yard.gate") }}</h2>
         <NumberField :label="t('field.width')" :model-value="gate.width" :min="100" :max="1200" data-gate-width @update:model-value="(width) => setGate({ width })" />
@@ -379,7 +389,11 @@ function changeDevice(kind: DeviceKind) {
             <NumberField v-if="sightKind === 'normal'" :label="t('sight.angle')" :model-value="button.sight.angle" :min="10" :max="220" @update:model-value="(value) => put(button!.sight!, 'angle', value)" />
             <NumberField v-if="sightKind === 'normal'" :label="t('sight.turn')" :model-value="button.sight.turn" :min="0" :max="359" @update:model-value="(value) => put(button!.sight!, 'turn', value)" />
             <NumberField :label="t('sight.reach')" :model-value="button.sight.reach / 100" :min="1" :max="40" @update:model-value="(value) => put(button!.sight!, 'reach', Math.round(value * 100))" />
-            <EntityPicker :key="`${button.id} sight`" :label="t('sight.sensors')" :domains="['binary_sensor', 'input_boolean']" data-sight-sensors :model-value="button.sight.sensors ?? []" @update:model-value="(ids) => put(button!.sight!, 'sensors', ids.length ? ids : undefined)" />
+            <EntityPicker :key="`${button.id} sight`" :label="t('sight.sensors')" :domains="MOTION" data-sight-sensors :model-value="button.sight.sensors ?? []" @update:model-value="(ids) => put(button!.sight!, 'sensors', ids.length ? ids : undefined)" />
+            <div v-if="sightKinds.length" role="group" :aria-label="t('sight.kinds')" class="space-y-1">
+              <p class="small">{{ t("sight.kinds") }}</p>
+              <label v-for="one in sightKinds" :key="one" class="flex! flex-row! items-center gap-2"><input type="checkbox" class="w-auto!" :data-kind="one" :checked="!button.sight.kinds || button.sight.kinds.includes(one)" @change="toggleKind(one)">{{ kindName(one) }}</label>
+            </div>
             <p class="small">{{ t("sight.hint") }}</p>
           </template>
         </template>

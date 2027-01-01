@@ -61,13 +61,6 @@ for (const path of houses) {
     if (!Array.isArray(ring) || ring.length < 3 || !ring.every((one) => numbers(one, 2))) bad(`kostka ${id}: to co najmniej trzy pary liczb`)
     else if (crosses(ring)) bad(`kostka ${id}: jej boki się przecinają`)
   }
-  for (const { id, name, ring } of yard.zones ?? []) {
-    own("strefa", id)
-    if (house.levels.some(({ rooms }) => rooms.some((room) => room.id === id))) bad(`strefa ${id}: taki sam id ma pokój`)
-    if (typeof name !== "string" || !name) bad(`strefa ${id}: brakuje nazwy`)
-    if (!Array.isArray(ring) || ring.length < 3 || !ring.every((one) => numbers(one, 2))) bad(`strefa ${id}: to co najmniej trzy pary liczb`)
-    else if (crosses(ring)) bad(`strefa ${id}: jej boki się przecinają`)
-  }
   for (const [what, all] of [["brama", yard.gates ?? []], ["garaż", yard.garages ?? []]]) for (const one of all) {
     own(what, one.id)
     if (what === "brama" ? !(Number.isFinite(one.at) && one.width > 0) : !numbers(one.at, 2) || !numbers(one.size, 2) || !(one.size[0] >= 200 && one.size[1] >= 200)) bad(`${what} ${one.id}: złe miejsce albo rozmiar`)

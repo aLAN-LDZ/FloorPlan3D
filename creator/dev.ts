@@ -2,8 +2,9 @@ import { DEMO_CONFIG, demoHass, demoPicture, type Devices } from "../card/demo"
 import type { CreatorHost, Hass } from "../card/types"
 import { pretendVacuum } from "../card/demo-vacuum"
 
-const IDS = /"((?:light|switch|input_boolean|fan|media_player|cover|climate|scene|script|button|input_button|camera|sensor|binary_sensor|person|device_tracker|lock|weather|number|input_number|vacuum)\.[a-z0-9_]+)"/g
+const IDS = /"((?:light|switch|input_boolean|fan|media_player|cover|climate|scene|script|button|input_button|camera|sensor|binary_sensor|event|person|device_tracker|lock|weather|number|input_number|vacuum)\.[a-z0-9_]+)"/g
 const nameOf = (id: string) => { const name = id.split(".")[1]!.replaceAll("_", " "); return name[0]!.toUpperCase() + name.slice(1) }
+const DETECTED = ["person", "vehicle", "license_plate", "face", "animal"]
 function guess(id: string): Devices[string] {
   const [domain, name] = id.split(".") as [string, string]
   const friendly_name = nameOf(id)
@@ -14,6 +15,7 @@ function guess(id: string): Devices[string] {
   if (domain === "weather") return ["partlycloudy", { friendly_name, temperature: 5, humidity: 78, wind_speed: 14, wind_bearing: 230 }]
   if (["person", "device_tracker"].includes(domain)) return ["home", { friendly_name }]
   if (domain === "vacuum") return ["docked", { friendly_name, battery_level: 82 }]
+  if (domain === "event") return [new Date(Date.now() - 3_600_000).toISOString(), { friendly_name, event_types: DETECTED, event_type: "person" }]
   if (domain === "lock") return ["locked", { friendly_name }]
   if (["scene", "script", "button", "input_button"].includes(domain)) return ["unknown", { friendly_name }]
   if (!["sensor", "number", "input_number"].includes(domain)) return ["off", { friendly_name }]
@@ -23,7 +25,11 @@ function guess(id: string): Devices[string] {
 }
 
 const own: Devices = {}
-const learn = (text: string) => { for (const [, id] of text.matchAll(IDS)) if (id && !hass.states[id]) own[id] = guess(id) }
+let bell = ""
+const learn = (text: string) => {
+  bell = /"doorbell_ring":\s*"([^"]+)"/.exec(text)?.[1] ?? ""
+  for (const [, id] of text.matchAll(IDS)) if (id && !hass.states[id]) own[id] = guess(id)
+}
 const refresh = () => {
   now = { ...hass, states: { ...hass.states } }
   frame.creatorHost?.changed?.()
@@ -81,3 +87,12 @@ frame.creatorHost = {
 frame.src = "./index.html"
 document.body.prepend(frame)
 setInterval(refresh, 10_000)
+/** Udawane kamery co jakiś czas coś wykrywają, za każdym razem co innego. */
+let turn = 0
+setInterval(() => {
+  const events = Object.keys(own).filter((id) => id.startsWith("event.") && id !== bell)
+  if (!events.length) return
+  const id = events[turn % events.length]!
+  own[id] = [new Date().toISOString(), { ...own[id]![1], event_type: DETECTED[turn++ % DETECTED.length] }]
+  refresh()
+}, 40_000)

@@ -8,7 +8,8 @@ import { useTrail } from "~/composables/useTrail"
 import { useRooms } from "~/composables/useRooms"
 import type { ButtonView } from "../../../card/types"
 import type { Triple } from "~/utils/house-scene/house/format"
-import { APARTMENT, BUTTON, HAS_UPPER, HOUSE, LAND, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, SIGHTS, SPACES, TECH_ID, YARD, ZONES, type RoomKind } from "~/utils/house-scene/building/plan"
+import { detectionOf } from "~/utils/detections"
+import { APARTMENT, BUTTON, HAS_UPPER, HOUSE, LAND, LEVEL_NAMES, panelsShow, placed, POWER_ID, ROOMS, shows, SIGHTS, SPACES, TECH_ID, YARD, type RoomKind } from "~/utils/house-scene/building/plan"
 import { spreadTemperatures } from "~/utils/house-scene/house/temperature"
 import { sweepRooms } from "~/utils/house-scene/house/vacuum"
 import type { Chore, Covered, HouseView, RoomDevice, SceneCamera, SceneLabel, SceneState, SceneWeather, SceneWind, Yard } from "~/utils/house-scene"
@@ -127,8 +128,8 @@ const { rooms, doors, drivewayGate, gates, presence, household: reported, camera
 const startRoom = host?.draft?.start?.room
 const room = ref<string | null>(startRoom && ROOMS.some(({ id }) => id === startRoom) ? startRoom : null)
 
-const ZONE_IDS = new Set([...ZONES, ...SIGHTS.filter((one) => one.view === "outside")].map(({ id }) => id))
-const { span: heatSpan, traffic, heat, loading: heatLoading, problem: heatProblem, show: warmUp, hide: coolDown, reload: reheat } = useHeat(() => moment.value?.at ?? null, (id) => ZONE_IDS.has(id))
+const OUTDOORS = new Set(SIGHTS.filter((one) => one.view === "outside").map(({ id }) => id))
+const { span: heatSpan, traffic, heat, loading: heatLoading, problem: heatProblem, show: warmUp, hide: coolDown, reload: reheat } = useHeat(() => moment.value?.at ?? null, (id) => OUTDOORS.has(id))
 const layer = ref<"presence" | "vacuum" | "temperature" | null>(null)
 const hasPresence = computed(() => !!config.samples || Object.keys(presence.value).length > 0)
 const { run: trailRun, view: trailView, trail, kind: trailKind, loading: trailLoading, problem: trailProblem, older: olderTrail, newer: newerTrail, load: loadTrail, show: findTrail, hide: hideTrail, robot: pastRobot } = useTrail(() => (moment.value && past.value ? { at: moment.value.at, cleaning: past.value.cleaning } : null))
@@ -157,7 +158,7 @@ const warmth = computed(() => {
 })
 const inDegrees = (value: number) => `${value.toLocaleString("pl", { maximumFractionDigits: 1 })}°`
 const LAYERS = [
-  { id: "presence", label: "Obecność", icon: "i-lucide-person-standing", outside: ZONE_IDS.size > 0, ready: () => hasPresence.value, show: () => warmUp(), hide: coolDown },
+  { id: "presence", label: "Obecność", icon: "i-lucide-person-standing", outside: OUTDOORS.size > 0, ready: () => hasPresence.value, show: () => warmUp(), hide: coolDown },
   { id: "vacuum", label: "Odkurzacz", icon: "i-lucide-vacuum", outside: false, ready: () => hasTrails.value, show: findTrail, hide: hideTrail },
   { id: "temperature", label: "Temperatura", icon: "i-lucide-thermometer", outside: false, ready: () => Object.keys(temperatures.value).length > 0, show: () => {}, hide: () => {} },
 ] as const
@@ -183,11 +184,15 @@ function closeMaps() {
 watch([trailView, layer] as const, ([now, shown], [before, was]) => { if (shown === "vacuum" && now && (shown !== was || now.level !== before?.level)) view.value = now.level })
 watch(() => !!moment.value, () => { if (layer.value === "presence") void reheat() })
 watch(view, (now) => { if (now === "outside" && !shownLayer.value?.outside) closeMaps() })
-const PLACES = [...ROOMS.map(({ id, name, level }) => ({ id, name, level: level as HouseView })), ...ZONES.map(({ id, name }) => ({ id, name, level: "outside" as HouseView })), ...SIGHTS.map(({ id, name, view: level }) => ({ id, name, level: level as HouseView }))]
+const PLACES = [...ROOMS.map(({ id, name, level }) => ({ id, name, level: level as HouseView })), ...SIGHTS.map(({ id, name, view: level }) => ({ id, name, level: level as HouseView }))]
 const heatTags = computed(() => PLACES.flatMap(({ id, name, level }) => {
   const one = layer.value !== "temperature" ? traffic.value?.[id] : spread.value.shown.includes(id) ? temperatures.value[id] : undefined
   return one !== undefined && level === view.value && !room.value && !resting.value ? [{ id, name, text: layer.value === "temperature" ? inDegrees(one) : `${one}×` }] : []
 }))
+const seenTags = computed(() => (layer.value || room.value || resting.value || opened.value ? [] : PLACES.flatMap(({ id, name, level }) => {
+  const { on, kinds = [] } = presence.value[id] ?? {}
+  return on && kinds.length && level === view.value && !ROOMS.some((one) => one.id === id) ? [{ id, name, seen: kinds.map(detectionOf) }] : []
+})))
 const ROOM_ICONS: Record<RoomKind, string> = {
   hall: "i-lucide-door-open", stairs: "i-lucide-footprints", living: "i-lucide-sofa", dining: "i-lucide-utensils", kitchen: "i-lucide-cooking-pot", pantry: "i-lucide-package", bathroom: "i-lucide-shower-head",
   bedroom: "i-lucide-bed-double", kid: "i-lucide-bed-single", office: "i-lucide-briefcase", wardrobe: "i-lucide-shirt", utility: "i-lucide-heater", garage: "i-lucide-warehouse",
@@ -865,6 +870,10 @@ onBeforeUnmount(() => {
       v-for="one in heatTags" :key="`ruch ${one.id}`" :data-room="one.id" :title="`${one.name}: ${one.text}`"
       class="invisible absolute left-0 top-0 flex h-8 items-center whitespace-nowrap rounded-full bg-gray-950/75 px-3 text-sm font-semibold text-white tabular-nums ring-1 ring-white/25 transition-[opacity,visibility] duration-300"
     ><UIcon v-if="one.id.startsWith(BUTTON)" name="i-lucide-cctv" class="mr-1.5 size-4" />{{ one.text }}</span>
+    <span
+      v-for="one in seenTags" :key="`wykrycie ${one.id}`" :data-room="one.id" data-seen :title="one.name"
+      class="invisible pointer-events-none absolute left-0 top-0 flex h-8 items-center gap-2 whitespace-nowrap rounded-full bg-teal-300 px-3 text-sm font-semibold text-gray-950 ring-1 ring-white/60 transition-[opacity,visibility] duration-300" :class="one.id.startsWith(BUTTON) && '-mt-10'"
+    ><span v-for="what in one.seen" :key="what.name" class="flex items-center gap-1"><UIcon :name="what.icon" class="size-4" />{{ what.name }}</span></span>
     <span
       v-for="one in sweepTags" :key="`sprzątanie ${one.key}`" :data-room="one.at" :data-sweep="one.key"
       class="invisible absolute left-0 top-0 flex h-10 min-w-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-3 text-sm font-semibold text-gray-950 ring-2 ring-white/70 max-sm:px-0"

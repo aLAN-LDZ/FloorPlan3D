@@ -221,8 +221,6 @@ export interface StairsSpec {
 /** `at` = środek, `size` = szerokość ściany z bramą i głębokość, `turn` = dokąd patrzy brama: 0 ulica, 90 prawo, 180 ogród, 270 lewo, a pomiędzy skosem. `door` = szerokość bramy. `button` = przycisk, którego encja nią rusza. `more` = kolejne bramy w tej samej ścianie, od lewej. */
 export interface GarageSpec { id: string; at: Point; size: Point; turn?: number; door?: number; roof?: "flat" | "gable"; /** Kolor dachu. */ color?: string; /** Kolor ścian. */ wall?: string; button?: string; more?: { button?: string }[] }
 export interface PavingSpec { id: string; ring: Point[] }
-/** Strefa na działce: narożniki po kolei. Jej czujniki ruchu są w `entities.presence` pod tym samym `id`, więc `id` nie może powtarzać pokoju. */
-export interface ZoneSpec { id: string; name: string; ring: Point[] }
 /** `at` = środek bramy na planie (x). `button` = przycisk, którego encja nią rusza; bez wpisu pierwsza brama słucha `driveway_gate`. */
 export interface GateSpec { id: string; at: number; width: number; button?: string }
 
@@ -264,7 +262,7 @@ export interface ButtonSpec {
 }
 
 /** Pole widzenia kamery. `turn` = dokąd patrzy jego środek: 0 ulica, 90 prawo, 180 ogród, 270 lewo. `angle` w stopniach, 360 = dookoła. `reach` w centymetrach. */
-export interface SightSpec { turn: number; angle: number; reach: number; /** Czujniki ruchu tej kamery: osoba, auto, zwierzę. */ sensors?: string[] }
+export interface SightSpec { turn: number; angle: number; reach: number; /** Czujniki ruchu tej kamery: `binary_sensor` albo `event` z typem wykrycia. */ sensors?: string[]; /** Na które typy zdarzeń `event` reagować; bez wpisu na wszystkie. */ kinds?: string[] }
 
 type Ids = string[] | string
 /** Encje z Home Assistanta, które nie mają własnego przycisku ani przedmiotu. Ustawia je kreator. */
@@ -298,7 +296,7 @@ export interface HouseEntities {
   temperatures?: Record<string, Ids>
   /** Urządzenia i czujniki w panelu pokoju. */
   rooms?: Record<string, Ids>
-  /** Czujniki obecności i ruchu według pokoi i stref na działce (`outside.zones`); wystarczy, że jeden kogoś widzi. */
+  /** Czujniki obecności i ruchu według pokoi; wystarczy, że jeden kogoś widzi. */
   presence?: Record<string, Ids>
   /** Czujniki otwarcia według drzwi. */
   doors?: Record<string, string>
@@ -435,8 +433,6 @@ export interface House {
     driveway?: Rect
     /** Kostka w dowolnym kształcie: narożniki po kolei. Kawałek, który dochodzi do ulicy, sam ma tam bramę, a leżący przed garażem zastępuje podjazd, który ustawia się sam. */
     paving?: PavingSpec[]
-    /** Strefy do map i wykrywania ruchu na zewnątrz: podjazd, ogród, taras. Nic nie budują, mogą na siebie nachodzić. */
-    zones?: ZoneSpec[]
     /** Bramy w granicy od ulicy. Bez wpisu stoją tam, gdzie do ulicy dochodzi podjazd albo kostka, a pusta lista to brak bram. */
     gates?: GateSpec[]
     /** Garaże wolnostojące: osobne budynki na działce. */

@@ -54,7 +54,6 @@ Najłatwiej rysuje się po rzucie domu. Przygotuj go jako obrazek PNG, JPG albo 
 6. **Działka.** Tu jest wszystko, co leży wokół domu:
    - **Granice.** Klikaj narożniki po kolei, także na skos, a długość boku możesz wpisać z klawiatury. Działkę zamyka kliknięcie pierwszego narożnika. Potem możesz przeciągać narożniki, dodawać nowe na środku boku i wybrać ogrodzenie: metalowe, drewniane albo żywopłot. Karta nadal pokazuje okolicę domu, a przycisk z chorągiewką całą działkę. Bez rysowania zostaje samo koło wokół domu.
    - **Podjazd i kostka.** Obrysuj kostkę tak samo jak działkę, w dowolnym kształcie i w kilku kawałkach. Bez rysowania podjazd stanie przed garażem. Dom bez garażu nie ma podjazdu, dopóki go nie narysujesz albo nie dodasz auta lub bramy wjazdowej.
-   - **Strefa.** Obrysuj kawałek działki, na przykład podjazd albo ogród za domem, nazwij go i przypnij czujniki ruchu. Strefa niczego nie buduje: służy mapom i pokazuje ruch na zewnątrz.
    - **Brama.** Staje sama tam, gdzie kostka dochodzi do ulicy. Możesz ją przesunąć wzdłuż granicy, zmienić jej szerokość i dodać następne, każdą z własną encją.
    - **Ścieżka do furtki.** Złóż ją z jednego albo kilku prostokątów. Bez rysowania pobiegnie prosto od drzwi.
    - **Garaż.** To garaż wolnostojący: ustawisz mu rozmiar, obrót, dach płaski albo dwuspadowy, kolory, liczbę bram i encję każdej z nich. Auto postawione w środku samo stanie przodem do bramy.
@@ -145,15 +144,15 @@ Ikony przeciągniesz na planie i w podglądzie 3D. Wysokość zmienia niebieska 
 
 **Odkurzacz.** Wejdź w **Urządzenia → Sprzęt domowy → Odkurzacz**, wybierz robota i kliknij **Ustaw wszystko samo**. Kreator pobierze mapy i dopasuje je do pokoi, a Ty tylko sprawdź, czy się zgadzają. Jeśli nie, przesuń mapę na planie albo ją obróć. Na karcie zobaczysz, gdzie robot jest, czy odkurza, czy mopuje, i ile ma baterii. Możesz go też uruchomić, zatrzymać i odesłać do stacji. Z integracją Dreame Vacuum wybierzesz także, czy ma odkurzać, czy mopować, oraz które pokoje ma posprzątać i w jakiej kolejności. Potrzebna jest integracja, która daje w Home Assistancie kamerę z mapą robota. Sprawdzone na odkurzaczu Dreame, inne marki mogą nie działać.
 
-**Pole widzenia kamery.** Zaznacz kamerę na planie i wybierz **Pole widzenia**: zwykła kamera albo 360°. Białym kółkiem obrócisz ją i ustawisz zasięg, a ściany same zasłonią resztę. Przypnij jej czujniki ruchu (osoba, auto, zwierzę): gdy coś zobaczy, jej pole widzenia pulsuje, a mapa obecności liczy ruch także dla niej.
+**Pole widzenia kamery.** Zaznacz kamerę na planie i wybierz **Pole widzenia**: zwykła kamera albo 360°. Białym kółkiem obrócisz ją i ustawisz zasięg, a ściany same zasłonią resztę. Przypnij jej czujniki ruchu: zwykły `binary_sensor` albo encję `event` z typem wykrycia, na przykład `event.…_smart_detection` z UniFi Protect. Przy `event` wybierzesz, na co reagować (osoba, auto, tablica, twarz, zwierzę), a karta pokaże przy kamerze, co wykryła. Gdy kamera coś zobaczy, jej pole widzenia pulsuje, a mapa obecności liczy ruch także dla niej.
 
 **Mapy domu.** Po prawej stronie karty, pod ikoną warstw, są mapy, które pojawiają się, gdy jest z czego je zrobić:
 
-- **Obecność:** w których pokojach był największy ruch, według czujników ruchu. W widoku z zewnątrz pokazuje to samo dla stref na działce.
+- **Obecność:** w których pokojach był największy ruch, według czujników ruchu. W widoku z zewnątrz pokazuje to samo dla kamer z czujnikami ruchu.
 - **Odkurzacz:** gdzie robot sprzątał. Pasy to odkurzanie, a niebieski to mopowanie.
 - **Temperatura:** kolory od najzimniejszego do najcieplejszego pokoju.
 
-Mapy działają też po cofnięciu czasu: obecność liczy się wtedy do wybranej chwili, a temperatura jest z tej chwili. Mapa odkurzacza pokazuje sprzątanie z tej chwili i robota tam, gdzie wtedy był. Gdy czujnik ruchu w strefie na działce kogoś widzi, strefa pulsuje w widoku z zewnątrz.
+Mapy działają też po cofnięciu czasu: obecność liczy się wtedy do wybranej chwili, a temperatura jest z tej chwili. Mapa odkurzacza pokazuje sprzątanie z tej chwili i robota tam, gdzie wtedy był.
 
 Jeśli dom pokazuje pobór prądu odwrotnie, włącz w **Ustawieniach** „Odwróć znak sieci” albo „Odwróć znak baterii”.
 

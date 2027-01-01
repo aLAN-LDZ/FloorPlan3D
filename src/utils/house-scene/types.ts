@@ -49,7 +49,8 @@ export interface SceneTrail { level: "ground" | "upper"; tracks: readonly { kind
 
 export interface SceneWind { speed?: number; from?: number }
 
-export interface Presence { on: boolean; since: number }
+/** `kinds`: co wykryły encje `event` (osoba, auto), najnowsze pierwsze. `until`: kiedy ich wykrycie wygaśnie. */
+export interface Presence { on: boolean; since: number; kinds?: string[]; until?: number }
 
 export interface SceneState {
   view?: HouseView

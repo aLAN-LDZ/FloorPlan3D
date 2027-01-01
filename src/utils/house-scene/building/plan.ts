@@ -412,5 +412,3 @@ export const CAMERAS = (HOUSE.outside.cameras ?? []).map((one): CameraSpec => {
   const way = sight.turn * Math.PI / 180
   return { ...one, look: sight.angle >= 360 ? undefined : [one.at[0] + Math.sin(way) * 300, one.at[2] + Math.cos(way) * 300] }
 })
-/** Strefy na działce: `middle` = środek ciężkości narożników, tam stoi etykieta mapy. */
-export const ZONES = (APARTMENT ? [] : HOUSE.outside.zones ?? []).filter(({ ring }) => ring.length > 2).map(({ id, name, ring }) => ({ id, name, ring, middle: [0, 1].map((k) => ring.reduce((sum, at) => sum + at[k]!, 0) / ring.length) as [number, number] }))

@@ -22,7 +22,7 @@ export function createSamples(house: () => House) {
     }))
     return { level, tracks, area: null }
   }
-  const traffic = async (): Promise<Record<string, number>> => Object.fromEntries([...house().levels.flatMap(({ rooms }) => rooms.map(({ id }, i) => [id, 3 + ((i * 7) % 15)])), ...(house().outside.zones ?? []).map(({ id }, i) => [id, 2 + ((i * 5) % 9)]), ...SIGHTS.filter(({ sensors }) => sensors).map(({ id }, i) => [id, 2 + ((i * 7) % 9)])])
+  const traffic = async (): Promise<Record<string, number>> => Object.fromEntries([...house().levels.flatMap(({ rooms }) => rooms.map(({ id }, i) => [id, 3 + ((i * 7) % 15)])), ...SIGHTS.filter(({ sensors }) => sensors).map(({ id }, i) => [id, 2 + ((i * 7) % 9)])])
   const temperatures = (): Record<string, number> => Object.fromEntries(house().levels.flatMap(({ rooms }) => rooms.flatMap(({ id, kind }, i) => (MEASURED.includes(id) ? [[id, kind === "garage" ? 15.5 : kind === "bathroom" ? 24.5 : 19 + ((i * 5) % 9) / 2]] : []))))
   return { trails, trail, traffic, temperatures }
 }

@@ -22,6 +22,8 @@ export function useRooms(past: () => PastMoment | null) {
   const scenes = shallowRef<SceneView[]>([])
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   let failure: ReturnType<typeof setTimeout> | undefined
+  /** Encja `event` nie zgłasza końca wykrycia, więc widok sam pyta jeszcze raz, gdy ono wygaśnie. */
+  let expiry: ReturnType<typeof setTimeout> | undefined
 
   const guessed = (one: RoomDevice): RoomDevice => ({ ...one, ...guesses.value[one.id], ...(one.members ? { members: one.members.map(guessed) } : {}) })
   const rooms = computed(() => Object.fromEntries(Object.entries(real.value).map(([room, all]) => [room, all.map(guessed)])))
@@ -44,6 +46,9 @@ export function useRooms(past: () => PastMoment | null) {
     buttonsNow.value = host.buttons()
     doors.value = host.doors()
     presence.value = host.presence()
+    clearTimeout(expiry)
+    const until = Math.min(...Object.values(presence.value).map((one) => one.until ?? Infinity))
+    if (until < Infinity) expiry = setTimeout(refresh, Math.max(until - Date.now(), 0) + 100)
     drivewayGate.value = host.drivewayGate()
     gates.value = host.gates()
     household.value = host.household()
@@ -89,6 +94,7 @@ export function useRooms(past: () => PastMoment | null) {
     if (host) host.roomsChanged = host.vacuumChanged = undefined
     timers.forEach(clearTimeout)
     clearTimeout(failure)
+    clearTimeout(expiry)
   })
   const then = <K extends "rooms" | "doors" | "drivewayGate" | "gates" | "presence" | "household">(key: K, now: { value: PastMoment[K] | undefined }) => computed(() => (past() ? past()![key] : now.value))
   return {

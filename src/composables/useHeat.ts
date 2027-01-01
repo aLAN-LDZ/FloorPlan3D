@@ -9,7 +9,7 @@ type Visits = (from: number, until: number) => Record<string, number>
 
 /**
  * Mapa ruchu. `then` = chwila z wehikułu czasu: okno kończy się na niej, nie na teraz.
- * `apart` = miejsca liczone osobno (strefy na działce), żeby ruchliwy ogród nie gasił pokoi.
+ * `apart` = miejsca liczone osobno (kamery na zewnątrz), żeby ruchliwy podjazd nie gasił pokoi.
  */
 export function useHeat(then: () => number | null = () => null, apart: (id: string) => boolean = () => false) {
   const span = ref<HeatSpan>("day")

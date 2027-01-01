@@ -99,7 +99,10 @@ const CONDITIONS = ["partlycloudy", "cloudy", "rainy", "cloudy", "sunny", "snowy
 
 /** Przykładowe sprzątanie sprzed trzech godzin, to samo co w `samples.ts`. */
 const SWEPT = Date.now() - 3 * 3_600_000
+const DETECTED_EVERY = 100 * 60_000
+const DETECTED = ["person", "vehicle", "animal"]
 function pastOf(id: string, ms: number): string | undefined {
+  if (id.startsWith("event.")) return new Date(Math.floor(ms / DETECTED_EVERY) * DETECTED_EVERY).toISOString()
   if (id.startsWith("vacuum.")) return ms >= SWEPT && ms < SWEPT + 70 * 60_000 ? "cleaning" : "docked"
   const date = new Date(ms)
   const h = date.getHours() + date.getMinutes() / 60
@@ -178,7 +181,7 @@ export function demoHass(real: Hass | undefined, changed: () => void, own: Devic
           const rows: { s: string; lu: number; a?: object }[] = []
           for (const [ms, one] of all) {
             const s = pastOf(id, ms) ?? one[id]
-            if (s !== undefined && s !== rows.at(-1)?.s) rows.push({ s, lu: ms / 1000, ...(id.startsWith("cover") ? { a: { current_position: s === "open" ? 100 : 0 } } : {}) })
+            if (s !== undefined && s !== rows.at(-1)?.s) rows.push({ s, lu: ms / 1000, ...(id.startsWith("cover") ? { a: { current_position: s === "open" ? 100 : 0 } } : id.startsWith("event.") ? { a: { event_type: DETECTED[Math.round(Date.parse(s) / DETECTED_EVERY) % DETECTED.length] } } : {}) })
           }
           return [id, rows]
         })) as T

@@ -115,29 +115,7 @@ export function addPaving(ring: Point[]) {
   commitRoads(before)
   return id
 }
-/** Strefa niczego nie buduje, więc ogrodzenie i drogi zostają, a jej `id` nie może powtórzyć pokoju: czujniki obu są w `entities.presence`. */
-export function addZone(ring: Point[]) {
-  if (crosses(ring)) return void (ui.notice = t("yard.cross"))
-  const all = (doc.house!.outside.zones ??= [])
-  const taken = [...all, ...doc.house!.levels.flatMap(({ rooms }) => rooms)]
-  const id = freeItemId(taken, "zone")
-  all.push({ id, name: `${t("yard.zone")} ${all.length + 1}`, ring })
-  ui.shape = id
-  ui.selected = { type: "zone", id }
-  commit()
-  return id
-}
-export function dropZone(id: string) {
-  const { outside, entities } = doc.house!
-  outside.zones = outside.zones?.filter((one) => one.id !== id)
-  if (!outside.zones?.length) delete outside.zones
-  if (entities?.presence?.[id] !== undefined) delete entities.presence[id]
-  if (entities?.presence && !Object.keys(entities.presence).length) delete entities.presence
-  ui.selected = null
-  ui.shape = ""
-  commit()
-}
-export const movedRing = ({ ring }: Pick<PavingSpec, "ring">, dx: number, dz: number): Point[] => ring.map(([x, z]) => [x + dx, z + dz])
+export const movedRing = ({ ring }: PavingSpec, dx: number, dz: number): Point[] => ring.map(([x, z]) => [x + dx, z + dz])
 export const garageFits = (one: Pick<GarageSpec, "at" | "size" | "turn">, onPlot: (x: number, z: number) => boolean) => cornersOf(one).every(([x, z]) => onPlot(x, z))
 export function addGarage(at: Point, onPlot: (x: number, z: number) => boolean) {
   const house = doc.house!

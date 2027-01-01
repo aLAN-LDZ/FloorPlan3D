@@ -5,11 +5,12 @@ import { outdoorId } from "./snow"
 import { createWicket, doorbellEntities } from "./doorbell"
 import { createHousehold, householdEntities, nameOf } from "./household"
 import { createRooms, doorEntities, gateEntities, presenceEntities, roomEntities } from "./rooms"
+import { isEvent, PAST_HOLD_MS, sightingsOf } from "./sightings"
 import { createWater, waterAt, type WaterNow } from "./water"
 import type { CardConfig, Hass, HassState, HouseHost } from "./types"
 
 const SPAN_MS = 24 * 3_600_000
-const RICH = new Set(["light", "cover", "climate", "weather", "media_player", "fan"])
+const RICH = new Set(["light", "cover", "climate", "weather", "media_player", "fan", "event"])
 const domainOf = (id: string) => id.split(".")[0]!
 const APART_MS = 3 * 60_000
 
@@ -119,13 +120,16 @@ export function createPast(hass: () => Hass, config: CardConfig) {
 
     const draws = config.water_meter ? await createWater(hass, config).draws().catch(() => null) : null
     const openings = openingsOf(rows, config)
+    const seen = Object.fromEntries(ids.filter(isEvent).map((id) => [id, sightingsOf(rows[id] ?? [])]))
+    let moment = from
     let past = hass()
     const then = () => past
-    const [data, rooms, household, wicket] = [createData(then, config, true), createRooms(then, config), createHousehold(then, config), createWicket(then, config)]
+    const [data, rooms, household, wicket] = [createData(then, config, true), createRooms(then, config, false, (id) => (seen[id] ?? []).filter(({ at }) => at <= moment && moment - at < PAST_HOLD_MS)), createHousehold(then, config), createWicket(then, config)]
     return {
       from, to, events: eventsOf(rows, hass(), config), cleaning: cleaningOf(rows[config.vacuum?.entity ?? ""] ?? [], to),
       opened: (after, until) => openings.filter(({ at }) => at > after && at <= until).map(({ id }) => id),
       at(ms) {
+        moment = ms
         const real = hass()
         const states: Record<string, HassState> = Object.create(real.states)
         for (const id of ids) {

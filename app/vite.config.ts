@@ -21,7 +21,7 @@ export default defineConfig({
   define: { "import.meta.dev": "false", "import.meta.client": "true", "import.meta.server": "false" },
   plugins: [
     frameHouse(),
-    houseIcons(["src/components/live", "src/components/house", "src/composables/useDeviceDetails.ts", "src/utils/item-icons.ts", "app/App.vue"]),
+    houseIcons(["src/components/live", "src/components/house", "src/composables/useDeviceDetails.ts", "src/utils/item-icons.ts", "src/utils/detections.ts", "app/App.vue"]),
     inlineLogo,
     vue(),
     ui({
