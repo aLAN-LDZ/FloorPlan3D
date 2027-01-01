@@ -70,7 +70,7 @@ export interface SceneState {
   doors?: Record<string, boolean>
   presence?: Record<string, Presence>
   heat?: Record<string, number> | null
-  heatEven?: boolean
+  heatBlend?: boolean
   trail?: SceneTrail | null
   alerts?: readonly SceneLabel[]
   household?: Household

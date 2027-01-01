@@ -128,7 +128,7 @@ const layer = ref<"presence" | "vacuum" | "temperature" | null>(null)
 const hasPresence = computed(() => !!config.samples || Object.keys(presence.value).length > 0)
 const { run: trailRun, view: trailView, trail, kind: trailKind, loading: trailLoading, problem: trailProblem, older: olderTrail, newer: newerTrail, load: loadTrail, show: findTrail, hide: hideTrail } = useTrail()
 const hasTrails = computed(() => (!!config.samples || !!vacuum.value) && !!host?.trails().length)
-const [COLD, HOT] = [16, 28]
+const LEAST_SPREAD = 3
 const temperatures = computed<Record<string, number>>((before) => {
   const found = host?.temperatures?.() ?? Object.fromEntries(ROOMS.flatMap(({ id }) => {
     const known = [...(rooms.value[id] ?? []), ...buttons.value.filter((one) => one.room === id).map(({ device }) => device)].find((one) => one.temperature && one.available && typeof one.current === "number")
@@ -136,7 +136,18 @@ const temperatures = computed<Record<string, number>>((before) => {
   }))
   return before && JSON.stringify(before) === JSON.stringify(found) ? before : found
 })
-const warmth = computed(() => (layer.value === "temperature" ? Object.fromEntries(Object.entries(temperatures.value).map(([id, value]) => [id, (value - COLD) / (HOT - COLD)])) : null))
+const scale = computed(() => {
+  const all = Object.values(temperatures.value)
+  const [low, high] = [Math.min(...all), Math.max(...all)]
+  const spare = Math.max(LEAST_SPREAD - (high - low), 0) / 2
+  return { from: low - spare, to: high + spare }
+})
+const warmth = computed(() => {
+  if (layer.value !== "temperature") return null
+  const { from, to } = scale.value
+  return Object.fromEntries(Object.entries(temperatures.value).map(([id, value]) => [id, (value - from) / (to - from)]))
+})
+const inDegrees = (value: number) => `${value.toLocaleString("pl", { maximumFractionDigits: 1 })}°`
 const LAYERS = [
   { id: "presence", label: "Obecność", icon: "i-lucide-person-standing", ready: () => hasPresence.value, show: () => warmUp(), hide: coolDown },
   { id: "vacuum", label: "Odkurzacz", icon: "i-lucide-route", ready: () => hasTrails.value, show: findTrail, hide: hideTrail },
@@ -166,7 +177,7 @@ watch(() => !!moment.value, (past) => { if (past) closeMaps() })
 watch(view, (now) => { if (now === "outside") closeMaps() })
 const heatTags = computed(() => ROOMS.flatMap(({ id, name, level }) => {
   const one = layer.value === "temperature" ? temperatures.value[id] : traffic.value?.[id]
-  return one !== undefined && level === view.value && !room.value && !resting.value ? [{ id, name, text: layer.value === "temperature" ? `${one.toLocaleString("pl", { maximumFractionDigits: 1 })}°` : `${one}×` }] : []
+  return one !== undefined && level === view.value && !room.value && !resting.value ? [{ id, name, text: layer.value === "temperature" ? inDegrees(one) : `${one}×` }] : []
 }))
 const ROOM_ICONS: Record<RoomKind, string> = {
   hall: "i-lucide-door-open", stairs: "i-lucide-footprints", living: "i-lucide-sofa", dining: "i-lucide-utensils", kitchen: "i-lucide-cooking-pot", pantry: "i-lucide-package", bathroom: "i-lucide-shower-head",
@@ -454,7 +465,7 @@ const state = computed<SceneState | null>(() => info.value && ({
   presence: layer.value ? {} : presence.value,
   trail: trail.value,
   heat: warmth.value ?? heat.value,
-  heatEven: !!warmth.value,
+  heatBlend: !!warmth.value,
   alerts: alerts.value.map(({ device }) => device),
   household: household.value,
   live: flowing.value,
@@ -924,7 +935,7 @@ onBeforeUnmount(() => {
     >
       <MapBar v-if="shownLayer" :title="shownLayer.label" :icon="shownLayer.icon" :sample="config.samples" @leave="closeMaps">
         <HeatBar v-if="heat" :span="heatSpan" :loading="heatLoading" @pick="warmUp" />
-        <TemperatureBar v-else-if="layer === 'temperature'" :from="COLD" :to="HOT" />
+        <TemperatureBar v-else-if="layer === 'temperature'" :from="inDegrees(scale.from)" :to="inDegrees(scale.to)" />
         <TrailBar v-else-if="trailRun && trailView" :run="trailRun" :view="trailView" :kind="trailKind" :loading="trailLoading" :older="olderTrail" :newer="newerTrail" @pick="loadTrail" @kind="trailKind = $event" />
         <p v-else class="px-3 py-2 text-sm text-gray-300" data-empty>{{ layerLoading ? "Wczytuję mapę…" : "Nie ma teraz danych do tej mapy" }}</p>
       </MapBar>
