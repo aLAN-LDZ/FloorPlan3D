@@ -142,6 +142,14 @@ Ikony przeciągniesz na planie i w podglądzie 3D. Wysokość zmienia niebieska 
 | narzędzie **Ludzie** | po czym widać, że ktoś jest w domu, i bateria jego telefonu |
 | narzędzie **Ustawienia** | energia, pogoda, kalendarz, wywóz śmieci, świąteczne ozdoby oraz to, czy do pokoi wchodzi się w 3D i czy na karcie widać licznik FPS i przycisk „Warunki” |
 
+**Odkurzacz.** Wejdź w **Urządzenia → Sprzęt domowy → Odkurzacz**, wybierz robota i kliknij **Ustaw wszystko samo**. Kreator pobierze mapy i dopasuje je do pokoi, a Ty tylko sprawdź, czy się zgadzają. Jeśli nie, przesuń mapę na planie albo ją obróć. Na karcie zobaczysz, gdzie robot jest, czy odkurza, czy mopuje, i ile ma baterii. Możesz go też uruchomić, zatrzymać i odesłać do stacji. Potrzebna jest integracja, która daje w Home Assistancie kamerę z mapą robota. Sprawdzone na odkurzaczu Dreame, inne marki mogą nie działać.
+
+**Mapy domu.** Po prawej stronie karty, pod ikoną warstw, są mapy, które pojawiają się, gdy jest z czego je zrobić:
+
+- **Obecność:** w których pokojach był największy ruch, według czujników ruchu.
+- **Odkurzacz:** gdzie robot sprzątał. Pasy to odkurzanie, a niebieski to mopowanie.
+- **Temperatura:** kolory od najzimniejszego do najcieplejszego pokoju.
+
 Jeśli dom pokazuje pobór prądu odwrotnie, włącz w **Ustawieniach** „Odwróć znak sieci” albo „Odwróć znak baterii”.
 
 W ustawieniach samej karty zostaje tylko to, co dotyczy ekranu, na którym wisi: bateria tabletu, przyciemnianie, głośność dzwonka i wysokość.
@@ -174,6 +182,7 @@ Nie pomogło? Opisz problem w [zgłoszeniach](https://github.com/aLAN-LDZ/FloorP
 - więcej niż parteru i jednego piętra,
 - wczytywania rzutów z PDF,
 - więcej niż dwóch aut,
+- robota koszącego: nie pokazuje się na działce i nie ma swojej mapy,
 - karty po angielsku.
 
 ---
