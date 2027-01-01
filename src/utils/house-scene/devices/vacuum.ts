@@ -19,6 +19,8 @@ const TURN_PACE = 5
 const TAG_HIGH = 0.4 * SIZE
 const TONES: Record<VacuumPose["state"], number> = { cleaning: 0x38bdf8, returning: 0x38bdf8, docked: 0x34d399, paused: 0xfbbf24, idle: 0xfbbf24, error: 0xf87171, lost: 0x6b7280 }
 
+const MOPPING = 0xa78bfa
+
 interface Place { level: VacuumSpot["level"]; x: number; y: number; z: number; turn: number }
 const radians = (turn: number) => (turn * Math.PI) / 180
 function floorAt({ level, at: [x, z] }: VacuumSpot) {
@@ -145,10 +147,11 @@ export function createVacuum({ world, shared, options }: Stage, parts: { home: H
     robot.rotation.y = now.turn
     const state = vacuum?.state ?? "docked"
     const busy = state === "cleaning" || state === "returning"
-    halo.material.color.setHex(TONES[state])
+    halo.material.color.setHex(vacuum?.mode === "mop" ? MOPPING : TONES[state])
     halo.material.opacity = busy || state === "error" ? 0.65 + Math.sin(time * 4) * 0.3 : 0.7
     wave.visible = state === "cleaning" && !options.reducedMotion
     if (wave.visible) {
+      wave.material.color.setHex(vacuum?.mode === "mop" || vacuum?.mode === "both" ? MOPPING : TONES.cleaning)
       const t = (time * 0.6) % 1
       wave.scale.setScalar(1 + t * 1.3)
       wave.material.opacity = (1 - t) * 0.55

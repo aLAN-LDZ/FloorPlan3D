@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { load } from "../tools/load.mjs"
 
-const { fitOf, guessFit, layOf, levelIn, placeIn, roomsOf, sightOf, through } = await load("src/utils/house-scene/house/vacuum.ts")
+const { careOf, fitOf, guessFit, layOf, levelIn, modeOf, placeIn, roomsOf, scoreOf, sightOf, through } = await load("src/utils/house-scene/house/vacuum.ts")
 const near = (a, b, by = 0.5) => a.forEach((one, i) => assert.ok(Math.abs(one - b[i]) <= by, `${a} ≠ ${b}`))
 const home = [[20, 500, 20, 420], [520, 900, 20, 300], [520, 900, 320, 700], [20, 500, 440, 700], [920, 1500, 20, 700]]
 const real = (turn, x, z) => { const [c, s] = [Math.cos(turn * Math.PI / 180) * 0.1, Math.sin(turn * Math.PI / 180) * 0.1]; return [c, s, s, -c, x, z] }
@@ -52,4 +52,26 @@ test("piętro wynika z numeru mapy", () => {
   assert.equal(levelIn({ maps: { ground: { fit, map: "11" } } }, { map_id: 22 }), null)
   assert.equal(levelIn({ maps: { ground: { fit } } }, {}), "ground")
   assert.equal(levelIn({}, { map_id: 11 }), null)
+})
+test("dopasowanie znosi połączone pokoje i niedokładne pomiary", () => {
+  const plan = [[20, 500, 20, 420], [500, 900, 20, 420], [20, 300, 440, 800], [320, 600, 440, 620], [620, 900, 440, 800], [320, 600, 640, 800]]
+  const swept = [[26, 893, 24, 415], [28, 296, 446, 790], [325, 592, 444, 611], [628, 897, 447, 793], [326, 590, 648, 796]]
+  for (const turn of [0, 90, 180, 270]) {
+    const fit = real(turn, 640, 380)
+    const rooms = roomsOf({ rooms: Object.fromEntries(swept.map((one, i) => [i, seenIn(fit, one)])) })
+    const found = guessFit(rooms, plan)
+    near(through(found, [1500, -700]), through(fit, [1500, -700]), 12)
+    assert.ok(scoreOf(found, rooms, plan) > 0.5)
+    assert.ok(scoreOf(real(turn, 1040, 680), rooms, plan) < 0.4)
+  }
+})
+test("odkurzanie, mopowanie i obsługa mopów", () => {
+  assert.equal(modeOf({ vacuum_state: "sweeping", cleaning_mode: "Sweeping and mopping" }), "vacuum")
+  assert.equal(modeOf({ vacuum_state: "mopping" }), "mop")
+  assert.equal(modeOf({ cleaning_mode: "Sweeping and mopping" }), "both")
+  assert.equal(modeOf({ cleaning_mode: "Mopping after sweeping" }), undefined)
+  assert.equal(modeOf(undefined), undefined)
+  assert.equal(careOf({ washing: true }), "washing")
+  assert.equal(careOf({ vacuum_state: "drying" }), "drying")
+  assert.equal(careOf({ washing: false, drying: false, vacuum_state: "charging" }), undefined)
 })

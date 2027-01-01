@@ -36,3 +36,4 @@ html, body { margin: 0; background: #030712; overscroll-behavior: none; }
 .plan .name { fill: #fff; paint-order: stroke; stroke: #0b1220; stroke-width: 0.18em; stroke-linejoin: round; }
 .preview, .preview > div { height: 100dvh; }
 .preview .cursor-grab { aspect-ratio: auto; height: calc(100dvh - 5rem); }
+.plan.mapping :is([data-hit^="item:"], [data-hit^="thing:"], [data-hit^="button:"], [data-hit^="kitchen:"], [data-hit^="part:"], [data-hit^="roof:"], [data-hit^="panels:"]) { display: none; }

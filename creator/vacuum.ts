@@ -1,9 +1,10 @@
 import type { Rect, VacuumSpec } from "../src/utils/house-scene/house/format"
-import { chargerOf, fitOf, guessFit, hasMap, layOf, mapIdOf, roomsOf, sightOf, spotOf } from "../src/utils/house-scene/house/vacuum"
+import { chargerOf, fitOf, guessFit, hasMap, layOf, mapIdOf, roomsOf, scoreOf, sightOf, spotOf } from "../src/utils/house-scene/house/vacuum"
 import { around, rectOf, type LevelId } from "./model"
 import { host } from "./host"
 import { commit, doc, uploadPlan } from "./store"
 
+const GOOD = 0.5
 const WORDS: Record<LevelId, RegExp> = { ground: /parter|ground|d[oó][lł]|main/i, upper: /pi[eę]tro|poddasze|g[oó]r[ay]|upper|first|upstairs|attic/i }
 const plain = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
 const states = () => host?.hass().states ?? {}
@@ -11,13 +12,54 @@ const nameOf = (id: string) => String(states()[id]?.attributes.friendly_name ?? 
 
 export const mapKey = (level: LevelId) => `vacuum_${level}` as const
 export const mapsNow = () => Object.keys(states()).filter((id) => id.startsWith("camera.") && hasMap(states()[id]!.attributes)).map((id) => ({ id, name: nameOf(id) })).sort((a, b) => a.name.localeCompare(b.name))
-export function mapFor(level: LevelId) {
+function mapsOf() {
   const camera = doc.house?.vacuum?.camera
   const all = mapsNow()
   const own = all.filter(({ id }) => camera && id.startsWith(camera))
   const mine = own.length ? own : all
-  const named = mine.find(({ id, name }) => WORDS[level].test(name) || WORDS[level].test(plain(`${name} ${id}`)) || WORDS[level].test(plain(String(states()[id]!.attributes.custom_name ?? ""))))
-  return (named ?? mine.find(({ id }) => id === camera) ?? mine[0])?.id ?? ""
+  const saved = mine.filter(({ id }) => id !== camera)
+  return saved.length ? saved : mine
+}
+const named = (level: LevelId, { id, name }: { id: string; name: string }) => WORDS[level].test(plain(`${name} ${states()[id]!.attributes.custom_name ?? ""}`))
+const homeOf = (level: LevelId) => doc.house!.levels.find(({ id }) => id === level)?.rooms.map(({ inside }) => around(inside)) ?? []
+export function mapsByLevel(): Partial<Record<LevelId, string>> {
+  const out: Partial<Record<LevelId, string>> = {}
+  let [maps, levels] = [mapsOf(), doc.house!.levels.map(({ id }) => id as LevelId)]
+  const take = (level: LevelId, id: string) => {
+    out[level] = id
+    maps = maps.filter((one) => one.id !== id)
+    levels = levels.filter((one) => one !== level)
+  }
+  for (const level of [...levels]) {
+    const one = maps.find((map) => named(level, map))
+    if (one) take(level, one.id)
+  }
+  const pairs = levels.flatMap((level) => maps.filter((map) => !(["ground", "upper"] as const).some((other) => named(other, map))).map(({ id }) => {
+    const [rooms, home] = [roomsOf(states()[id]!.attributes), homeOf(level)]
+    const fit = guessFit(rooms, home)
+    return { level, id, score: fit ? scoreOf(fit, rooms, home) : 0 }
+  })).sort((a, b) => b.score - a.score)
+  for (const { level, id } of pairs) if (!out[level] && !Object.values(out).includes(id)) take(level, id)
+  return out
+}
+export const vacuums = () => Object.keys(states()).filter((id) => id.startsWith("vacuum."))
+export function fitsWell(level: LevelId) {
+  const [one, fit] = [doc.extra.plans[mapKey(level)], doc.house?.vacuum?.maps?.[level]?.fit]
+  return !!one?.map && !!fit && scoreOf(fit, one.map.rooms, homeOf(level)) >= GOOD
+}
+export function pickVacuum(entity: string) {
+  if (doc.house!.vacuum?.entity !== entity) {
+    for (const level of ["ground", "upper"] as const) delete doc.extra.plans[mapKey(level)]
+    doc.house!.vacuum = { entity, ...relatives(entity) }
+  }
+  commit()
+}
+export async function fetchAll() {
+  const missed: LevelId[] = []
+  for (const [level, source] of Object.entries(mapsByLevel()) as [LevelId, string][]) {
+    try { if (await fetchMap(level, source, true) === "none") missed.push(level) } catch { missed.push(level) }
+  }
+  return missed
 }
 export function relatives(entity: string): Pick<VacuumSpec, "battery" | "camera"> {
   const name = entity.split(".")[1]!
@@ -46,11 +88,8 @@ function chargerNow(attributes: Record<string, any>) {
   const spot = spotOf(chargerOf(attributes))
   return spot ? { x: spot.at[0], y: spot.at[1], a: spot.angle } : undefined
 }
-function guessOn(level: LevelId, rooms: Rect[]) {
-  const home = doc.house!.levels.find(({ id }) => id === level)?.rooms.map(({ inside }) => around(inside)) ?? []
-  return guessFit(rooms, home)
-}
-export async function fetchMap(level: LevelId, source: string): Promise<"laid" | "loose" | "none"> {
+const guessOn = (level: LevelId, rooms: Rect[]) => guessFit(rooms, homeOf(level))
+export async function fetchMap(level: LevelId, source: string, fresh = false): Promise<"laid" | "loose" | "none"> {
   const found = states()[source]?.attributes
   if (!found?.entity_picture || !hasMap(found)) return "none"
   const attributes = { ...found }
@@ -61,11 +100,11 @@ export async function fetchMap(level: LevelId, source: string): Promise<"laid" |
   const before = doc.extra.plans[mapKey(level)]
   const rooms = roomsOf(attributes)
   const map = mapIdOf(attributes)
-  const old = before?.map && before.map.id === map ? fitOf(before.map.sight, before) : null
+  const old = !fresh && before?.map && before.map.id === map ? fitOf(before.map.sight, before) : null
   const guess = old ?? guessOn(level, rooms)
   const scale = Math.hypot(...sight.slice(0, 2) as [number, number]) || 1
   const laid = guess ? layOf(sight, width / height, guess) : { ...middleOf(level), width: 0.1 / scale, height: (0.1 / scale) * (height / width), turn: 0 }
-  doc.extra.plans[mapKey(level)] = { ...laid, file: name, opacity: before?.opacity ?? 0.75, map: { sight, id: map, rooms, dock: chargerNow(attributes) } }
+  doc.extra.plans[mapKey(level)] = { ...laid, file: name, opacity: before?.opacity ?? 0.9, map: { sight, id: map, rooms, dock: chargerNow(attributes) } }
   commit()
   return guess ? "laid" : "loose"
 }

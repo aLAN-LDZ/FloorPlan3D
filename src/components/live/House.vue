@@ -777,8 +777,8 @@ onBeforeUnmount(() => {
       v-if="robot && !opened && !resting && !heat" type="button" data-vacuum :aria-label="`${robot.name}: ${robot.text}${robot.battery === null ? '' : `, bateria ${robot.battery}%`}`" :title="robot.name" :aria-pressed="robotOpen"
       class="invisible absolute left-0 top-0 pointer-events-auto cursor-pointer select-none" @pointerdown.stop @click="robotOpen ? (robotOpen = false) : openRobot()"
     >
-      <span class="flex h-9 min-w-9 -translate-y-8 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gray-950/75 px-2 text-sm font-semibold text-white tabular-nums ring-1 hover:bg-gray-800" :class="robot.pose.state === 'error' ? 'ring-red-400' : robot.pose.state === 'cleaning' ? 'ring-sky-400' : 'ring-white/25'">
-        <UIcon name="i-lucide-disc-3" class="size-4" :class="[VACUUM_TONES[robot.pose.state], robot.pose.state === 'cleaning' && 'animate-spin motion-reduce:animate-none']" /><template v-if="robot.battery !== null">{{ robot.battery }}%</template>
+      <span class="flex h-9 min-w-9 -translate-y-8 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-gray-950/75 px-2 text-sm font-semibold text-white tabular-nums ring-1 hover:bg-gray-800" :class="robot.pose.state === 'error' ? 'ring-red-400' : robot.pose.state === 'cleaning' ? (robot.pose.mode === 'mop' ? 'ring-violet-400' : 'ring-sky-400') : 'ring-white/25'">
+        <UIcon v-if="robot.pose.mode !== 'mop'" name="i-lucide-disc-3" class="size-4" :class="[VACUUM_TONES[robot.pose.state], robot.pose.state === 'cleaning' && 'animate-spin motion-reduce:animate-none']" /><UIcon v-if="robot.pose.mode === 'mop' || robot.pose.mode === 'both'" name="i-lucide-droplets" data-mopping class="size-4 text-violet-400" /><template v-if="robot.battery !== null">{{ robot.battery }}%</template>
       </span>
     </button>
     <span

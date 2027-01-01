@@ -14,7 +14,7 @@ const THING_ICONS: Record<string, string> = {
   suv: "i-lucide-car", sedan: "i-lucide-car", wallbox: "i-lucide-plug", station: "i-lucide-cloud-sun", heatPump: "i-lucide-fan", powerBox: "i-lucide-zap", water: "i-lucide-droplet", septic: "i-lucide-cylinder", inverter: "i-lucide-cpu", battery: "i-lucide-battery-charging", panels: "i-lucide-solar-panel",
 }
 const open = ref<string | null>(null)
-const robot = ref(false)
+const charted = computed(() => Object.keys(doc.house!.vacuum?.maps ?? {}).length > 0)
 const groups = computed(() => !apartment.value ? DEVICE_GROUPS : DEVICE_GROUPS.filter(({ id }) => !["gates", "cars", "heating"].includes(id)).map((one) => ({
   ...one, kinds: one.kinds?.filter((kind) => !outdoorOnly(kind)), things: one.things?.filter((id) => id !== "panels" && !OUTDOOR.includes(id as DeviceId)),
 })))
@@ -56,7 +56,7 @@ function back() {
     <UButton :icon="placing ? 'i-lucide-x' : 'i-lucide-plus'" size="sm" color="neutral" variant="soft" data-devices :label="t(placing ? 'device.cancel' : 'device.more')" @click="back()" />
   </div>
   <div v-else class="panel flex max-h-full w-64 flex-col gap-3 overflow-y-auto p-3">
-    <VacuumMenu v-if="robot" @back="robot = false" />
+    <VacuumMenu v-if="ui.mapping" @back="ui.mapping = false" />
     <template v-else-if="!group">
       <h2>{{ t("device.title") }}</h2>
       <div class="grid grid-cols-2 gap-1">
@@ -69,7 +69,7 @@ function back() {
       <div class="grid grid-cols-2 gap-1">
         <button v-for="one in group.kinds" :key="one" type="button" class="tool" :data-device="one" @click="place(one)"><UIcon :name="KIND_ICONS[one]" class="size-5" />{{ t(`button.${one}`) }}<small v-if="standing(one)" class="text-emerald-300">{{ t("device.standing") }}</small></button>
         <button v-for="one in group.things" :key="one" type="button" class="tool" :data-standing="one" @click="show(one)"><UIcon :name="THING_ICONS[one]!" class="size-5" />{{ t(`thing.${one}`) }}<small v-if="stands(one)" class="text-emerald-300">{{ t("device.standing") }}</small></button>
-        <button v-if="group.id === 'home'" type="button" class="tool" data-robot @click="robot = true"><UIcon name="i-lucide-disc-3" class="size-5" />{{ t("vacuum.title") }}<small v-if="doc.house!.vacuum" class="text-emerald-300">{{ t("device.standing") }}</small></button>
+        <button v-if="group.id === 'home'" type="button" class="tool" data-robot @click="ui.mapping = true"><UIcon name="i-lucide-disc-3" class="size-5" />{{ t("vacuum.title") }}<small v-if="doc.house!.vacuum" :class="charted ? 'text-emerald-300' : 'text-amber-300'">{{ t(charted ? "device.standing" : "vacuum.noMap") }}</small></button>
         <div v-for="{ id, item } in models" :key="id" class="relative">
           <button type="button" class="tool w-full" :data-model="id" @click="ui.dragging = id"><svg :viewBox="frameOf(item).join(' ')" class="h-10 w-16" v-html="topView(item)" />{{ nameOf(id) }}</button>
           <UButton v-if="id.startsWith(OWN)" icon="i-lucide-ellipsis" size="xs" color="neutral" variant="soft" class="absolute right-0 top-0" :aria-label="t('claude.own')" :title="t('claude.own')" :data-own="id" @click="ui.claude = { kind: 'own', id }" />

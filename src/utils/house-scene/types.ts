@@ -43,7 +43,7 @@ export interface RoomDevice {
 }
 
 export interface VacuumSpot { level: "ground" | "upper"; at: readonly [x: number, z: number]; turn: number }
-export interface VacuumPose { state: "cleaning" | "returning" | "docked" | "paused" | "idle" | "error" | "lost"; dock?: VacuumSpot; spot?: VacuumSpot }
+export interface VacuumPose { state: "cleaning" | "returning" | "docked" | "paused" | "idle" | "error" | "lost"; mode?: "vacuum" | "mop" | "both"; dock?: VacuumSpot; spot?: VacuumSpot }
 
 export interface SceneWind { speed?: number; from?: number }
 

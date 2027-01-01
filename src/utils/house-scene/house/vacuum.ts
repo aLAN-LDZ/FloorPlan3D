@@ -58,16 +58,24 @@ function likeness(a: Rect, b: Rect) {
   const shared = Math.max(Math.min(a[1], b[1]) - Math.max(a[0], b[0]), 0) * Math.max(Math.min(a[3], b[3]) - Math.max(a[2], b[2]), 0)
   return shared / (areaOf(a) + areaOf(b) - shared)
 }
+const boxIn = (fit: MapFit, [x0, x1, y0, y1]: Rect): Rect => {
+  const all = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map((one) => through(fit, one as unknown as Point))
+  const [xs, zs] = [all.map(([x]) => x), all.map(([, z]) => z)]
+  return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)]
+}
+export function scoreOf(fit: MapFit, rooms: readonly Rect[], home: readonly Rect[]) {
+  if (!rooms.length || !home.length) return 0
+  const boxes = rooms.map((one) => boxIn(fit, one))
+  const whole = boxes.reduce((sum, one) => sum + areaOf(one), 0)
+  return boxes.reduce((sum, box) => sum + areaOf(box) * Math.max(...home.map((one) => likeness(box, one))), 0) / whole
+}
 const QUARTERS = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const
 export function guessFit(rooms: readonly Rect[], home: readonly Rect[]): MapFit | null {
   if (!rooms.length || !home.length) return null
   let best: { score: number; fit: MapFit } | null = null
   for (const [cos, sin] of QUARTERS) {
     const turned: MapFit = [cos * MM, sin * MM, sin * MM, -cos * MM, 0, 0]
-    const boxes = rooms.map(([x0, x1, y0, y1]): Rect => {
-      const [[a, b], [c, d]] = [through(turned, [x0, y0]), through(turned, [x1, y1])]
-      return [Math.min(a, c), Math.max(a, c), Math.min(b, d), Math.max(b, d)]
-    })
+    const boxes = rooms.map((one) => boxIn(turned, one))
     const score = (x: number, z: number): number => boxes.reduce((sum, [x0, x1, z0, z1]) => {
       const box: Rect = [x0 + x, x1 + x, z0 + z, z1 + z]
       return sum + areaOf(box) * Math.max(...home.map((one) => likeness(box, one)))
@@ -116,3 +124,14 @@ export function placeIn(fit: MapFit, value: unknown) {
   return { at: [round(x, 10), round(z, 10)] as Point, turn: turnIn(fit, spot.angle) }
 }
 export const chargerOf = (attributes: Attributes | undefined) => attributes?.charger_position ?? attributes?.charger
+
+const MODES = { sweeping: "vacuum", mopping: "mop", sweeping_and_mopping: "both" } as const
+const wordOf = (value: unknown) => String(value ?? "").trim().toLowerCase().replaceAll(" ", "_")
+export function modeOf(attributes: Attributes | undefined): "vacuum" | "mop" | "both" | undefined {
+  const [now, set] = [wordOf(attributes?.vacuum_state), wordOf(attributes?.cleaning_mode)]
+  return MODES[now as keyof typeof MODES] ?? MODES[set as keyof typeof MODES]
+}
+export function careOf(attributes: Attributes | undefined): "washing" | "drying" | undefined {
+  const now = wordOf(attributes?.vacuum_state)
+  return attributes?.washing === true || now === "washing" ? "washing" : attributes?.drying === true || now === "drying" ? "drying" : undefined
+}
