@@ -109,6 +109,9 @@ export function createRoomLight({ world, textures, renderer, canvas, shared }: S
       .replace("#include <project_vertex>", "#include <project_vertex>\nvIsland = (uToIsland * modelMatrix * vec4(transformed, 1.0)).xyz;")
     shader.fragmentShader = `uniform sampler2D uRooms;\nuniform mat4 uToIsland;\nuniform vec4 uLamp[${count}];\nuniform vec3 uGlow[${count}];\nuniform vec3 uTree;\nuniform vec3 uTreeGlow;\nuniform float uTreeRooms[${count}];\nuniform vec4 uDoorway[${COUNT}];\nuniform vec3 uDoorRooms[${COUNT}];\nuniform float uDoorOpen[${COUNT}];\nvarying vec3 vIsland;\n${lampShadows.glsl}\n${shadeGlsl}\n${lampGlsl}\n${shader.fragmentShader}`
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        #ifdef USE_COLOR
+          totalEmissiveRadiance *= vColor.rgb;
+        #endif
         float roomShade = 1.0;
         {
           vec3 facing = normalize(mat3(uToIsland) * inverseTransformDirection(normal, viewMatrix));

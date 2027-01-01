@@ -16,6 +16,7 @@ export const SETUP: { id: string; fields: Field[] }[] = [
   ] },
   { id: "weather", fields: [{ key: "weather", domains: ["weather"] }, { key: "temperatures.na_dworze", domains: ["sensor"], name: "outdoor" }, { key: "wind_speed", domains: ["sensor"] }, { key: "wind_bearing", domains: ["sensor"] }, { key: "outdoor_humidity", domains: ["sensor"] }, { key: "outdoor_pressure", domains: ["sensor"] }] },
   { id: "calendar", fields: [{ key: "calendars", kind: "many", domains: ["calendar"] }, ...["bio", "zmieszane", "papier", "plastik", "szklo"].map((one): Field => ({ key: `waste_${one}`, domains: WASTE }))] },
+  { id: "scenes", fields: [{ key: "scenes", kind: "many", domains: ["scene", "script"] }] },
   { id: "card", fields: [{ key: "rooms_3d", kind: "check" }, { key: "show_fps", kind: "check" }, { key: "show_conditions", kind: "check" }] },
   { id: "festive", fields: [{ key: "festive", kind: "check" }, { key: "christmas_tree", domains: ["light", "switch", "input_boolean"] }] },
 ]

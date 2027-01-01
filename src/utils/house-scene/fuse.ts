@@ -11,32 +11,45 @@ function lookOf(m: THREE.Material) {
   ].join()
 }
 
-function placed(o: THREE.Mesh, matrix: THREE.Matrix4) {
+function placed(o: THREE.Mesh, matrix: THREE.Matrix4, tinted: boolean) {
   const geometry = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()
   for (const name of Object.keys(geometry.attributes)) {
-    if (!["position", "normal", "uv"].includes(name)) geometry.deleteAttribute(name)
+    if (!(tinted ? ["position", "normal"] : ["position", "normal", "uv"]).includes(name)) geometry.deleteAttribute(name)
+  }
+  if (tinted) {
+    const { color } = o.material as THREE.MeshPhysicalMaterial
+    const tints = new Float32Array(geometry.getAttribute("position").count * 3)
+    for (let i = 0; i < tints.length; i += 3) color.toArray(tints, i)
+    geometry.setAttribute("color", new THREE.BufferAttribute(tints, 3))
   }
   return geometry.applyMatrix4(matrix)
 }
 
-export function fuse(root: THREE.Object3D, moving: readonly THREE.Object3D[] = []) {
+/** Jeden materiał dla wielu kolorów: kolor trafia do wierzchołków. `null` = ten materiał zostaje osobno. */
+export type Blend = (material: THREE.Material) => THREE.Material | null
+
+export function fuse(root: THREE.Object3D, moving: readonly THREE.Object3D[] = [], blend?: Blend) {
   root.updateWorldMatrix(true, true)
   const toRoot = root.matrixWorld.clone().invert()
   const alike = new Map<string, THREE.Mesh[]>()
+  const shared = new Map<string, THREE.Material>()
   const visit = (o: THREE.Object3D) => {
     if (!o.visible || moving.includes(o)) return
     o.children.forEach(visit)
     if (o === root || !(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || Array.isArray(o.material) || o.material.transparent) return
     if (o.matrixWorld.determinant() * root.matrixWorld.determinant() < 0) return
-    const key = [lookOf(o.material), o.castShadow, o.receiveShadow].join()
+    const one = o.geometry.hasAttribute("normal") ? blend?.(o.material) : null
+    const key = [one ? `blend ${one.uuid}` : lookOf(o.material), o.castShadow, o.receiveShadow].join()
+    if (one) shared.set(key, one)
     alike.set(key, [...(alike.get(key) ?? []), o])
   }
   visit(root)
-  for (const meshes of alike.values()) {
+  for (const [key, meshes] of alike) {
     if (meshes.length < 2) continue
     const [first] = meshes as [THREE.Mesh]
-    const parts = meshes.map((o) => placed(o, toRoot.clone().multiply(o.matrixWorld)))
-    const whole = new THREE.Mesh(mergeGeometries(parts)!, first.material)
+    const one = shared.get(key)
+    const parts = meshes.map((o) => placed(o, toRoot.clone().multiply(o.matrixWorld), !!one))
+    const whole = new THREE.Mesh(mergeGeometries(parts)!, one ?? first.material)
     whole.castShadow = first.castShadow
     whole.receiveShadow = first.receiveShadow
     for (const o of meshes) {

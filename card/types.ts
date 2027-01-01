@@ -62,6 +62,8 @@ export interface TrailRun { id: string; at: number | null; busy?: boolean }
 export interface TrailView { level: "ground" | "upper"; tracks: { kind: "vacuum" | "mop" | "both"; points: (readonly [number, number])[] }[]; area: number | null }
 /** `picture`: adres bieżącego zdjęcia. */
 export interface CameraView { id: string; name: string; available: boolean; picture?: string }
+/** Scena albo skrypt na pasku; `at` = kiedy ostatnio ją uruchomiono (ms), 0 = nie wiadomo. */
+export interface SceneView { id: string; name: string; at: number }
 /** Miejsce obrazu w ramce domku, w pikselach. */
 export interface PictureBox { left: number; top: number; width: number; height: number; radius: number }
 /** O co domek pyta kartę. */
@@ -100,6 +102,8 @@ export interface HouseHost {
   /** Pozostałe bramy i garaże wolnostojące, według przycisków, które nimi ruszają. */
   gates: () => Record<string, RoomDevice>
   presence: () => Record<string, Presence>
+  /** Sceny na pasek, w kolejności z kreatora. */
+  scenes?: () => SceneView[]
   /** `family`: osoby z imieniem albo podpiętą encją; te widać na karcie. */
   household: () => Household & { family: FamilyMember[] }
   cameras: () => CameraView[]

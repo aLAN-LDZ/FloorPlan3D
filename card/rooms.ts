@@ -1,7 +1,7 @@
 import { BUTTON_DOMAINS, ITEM_DOMAINS } from "../src/utils/house-scene/house/item"
 import { BUTTON, DOORS, GARAGE_ID, HOUSE, ITEM, ROOMS, TREE_ID, YARD } from "../src/utils/house-scene/building/plan"
 import type { Presence, RoomDevice } from "../src/utils/house-scene/types"
-import type { ButtonView, CardConfig, Hass, HassState, RoomCommand } from "./types"
+import type { ButtonView, CardConfig, Hass, HassState, RoomCommand, SceneView } from "./types"
 
 const KINDS: Record<string, RoomDevice["kind"]> = {
   light: "light", switch: "switch", input_boolean: "switch", fan: "switch", media_player: "media", cover: "cover", climate: "climate",
@@ -30,6 +30,7 @@ const idsOf = (config: CardConfig, room: string) => {
 }
 export const roomEntities = (config: CardConfig) => [...new Set([...LIGHT_IDS.flatMap((room) => idsOf(config, room)), ...itemEntities(config), ...buttonEntities(config), ...menuEntities])]
 
+export const sceneEntities = (config: CardConfig) => [config.scenes ?? []].flat().filter((id) => ["scene", "script"].includes(domainOf(id)))
 export const doorEntities = (config: CardConfig) => DOORS.flatMap(({ id }) => config.doors?.[id] || [])
 export const presenceIds = (config: CardConfig, room: string) => [config.presence?.[room] ?? []].flat().filter(Boolean)
 export const presenceEntities = (config: CardConfig) => ROOM_IDS.flatMap((room) => presenceIds(config, room))
@@ -70,7 +71,7 @@ function describe(id: string, one: HassState | undefined, isLight: boolean): Roo
 }
 
 export function createRooms(hass: () => Hass, config: CardConfig, draft = false) {
-  const allowed = new Set(roomEntities(config))
+  const allowed = new Set([...roomEntities(config), ...sceneEntities(config)])
   function markTemperature(room: string, devices: RoomDevice[]) {
     const chosen = temperatureIds(config, room)
     const pick = (kind: RoomDevice["kind"], fits = (_: RoomDevice) => true) => devices.find((one) => one.kind === kind && chosen.includes(one.id)) ?? devices.find((one) => one.kind === kind && fits(one))
@@ -200,5 +201,9 @@ export function createRooms(hass: () => Hass, config: CardConfig, draft = false)
     }
   }
   const gates = (): Record<string, RoomDevice> => Object.fromEntries((config.buttons ?? []).flatMap(({ id, entity }) => (movers.has(id) && entity && KINDS[domainOf(entity)] ? [[id, describe(entity, hass().states[entity], false)]] : [])))
-  return { list, menu, buttons: buttonViews, doors, drivewayGate, gates, presence, act }
+  const scenes = (): SceneView[] => sceneEntities(config).flatMap((id) => {
+    const one = hass().states[id]
+    return one && one.state !== "unavailable" ? [{ id, name: String(one.attributes.friendly_name ?? id), at: Date.parse(one.state) || 0 }] : []
+  })
+  return { list, menu, buttons: buttonViews, doors, drivewayGate, gates, presence, scenes, act }
 }

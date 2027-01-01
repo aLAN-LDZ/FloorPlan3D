@@ -31,6 +31,7 @@ import FrameRate from "./FrameRate.vue"
 import HomeCorner from "./HomeCorner.vue"
 import ItemPanel from "./ItemPanel.vue"
 import RoomPanel from "./RoomPanel.vue"
+import SceneBar from "./SceneBar.vue"
 import TimeBar from "./TimeBar.vue"
 import VacuumPanel from "./VacuumPanel.vue"
 
@@ -122,7 +123,7 @@ const VIEWS: { key: HouseView; label: string; icon: string }[] = [
   ...(HAS_UPPER ? [{ key: "upper" as const, label: LEVEL_NAMES.upper, icon: "i-lucide-bed-double" }] : []),
 ]
 
-const { rooms, doors, drivewayGate, gates, presence, household: reported, cameras, wicket, vacuum, menus, buttons, act, toggle, failed } = useRooms(() => moment.value)
+const { rooms, doors, drivewayGate, gates, presence, household: reported, cameras, scenes, wicket, vacuum, menus, buttons, act, toggle, failed } = useRooms(() => moment.value)
 const startRoom = host?.draft?.start?.room
 const room = ref<string | null>(startRoom && ROOMS.some(({ id }) => id === startRoom) ? startRoom : null)
 
@@ -977,6 +978,7 @@ onBeforeUnmount(() => {
         <p v-else class="px-3 py-2 text-sm text-gray-300" data-empty>{{ layerLoading ? "Wczytuję mapę…" : "Nie ma teraz danych do tej mapy" }}</p>
       </MapBar>
     </Transition>
+    <SceneBar v-if="scenes.length && !moment && !shownLayer" :scenes="scenes" @run="act({ ids: [$event], do: 'run' })" />
     <div v-if="!APARTMENT" role="group" aria-label="Widok domu" class="pointer-events-auto glass flex gap-1 rounded-3xl p-2">
       <UButton
         v-for="one in VIEWS" :key="one.key" class="rounded-2xl px-3 py-2 whitespace-nowrap sm:px-4" :icon="one.icon" :color="view === one.key ? 'primary' : 'neutral'" :variant="view === one.key ? 'solid' : 'ghost'"

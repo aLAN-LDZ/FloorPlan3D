@@ -140,7 +140,7 @@ Ikony przeciągniesz na planie i w podglądzie 3D. Wysokość zmienia niebieska 
 | auto, ładowarka | moc ładowania, podłączony kabel, czy auto jest w domu |
 | pompa ciepła, licznik wody, szambo, stacja pogodowa, falownik, bateria, panele | ich czujniki |
 | narzędzie **Ludzie** | po czym widać, że ktoś jest w domu, i bateria jego telefonu |
-| narzędzie **Ustawienia** | energia, pogoda, kalendarz, wywóz śmieci, świąteczne ozdoby oraz to, czy do pokoi wchodzi się w 3D i czy na karcie widać licznik FPS i przycisk „Warunki” |
+| narzędzie **Ustawienia** | energia, pogoda, kalendarz, wywóz śmieci, sceny i skrypty na pasek karty (jedno dotknięcie uruchamia scenę, a światła w domku płynnie się zmieniają), świąteczne ozdoby oraz to, czy do pokoi wchodzi się w 3D i czy na karcie widać licznik FPS i przycisk „Warunki” |
 
 **Odkurzacz.** Wejdź w **Urządzenia → Sprzęt domowy → Odkurzacz**, wybierz robota i kliknij **Ustaw wszystko samo**. Kreator pobierze mapy i dopasuje je do pokoi, a Ty tylko sprawdź, czy się zgadzają. Jeśli nie, przesuń mapę na planie albo ją obróć. Na karcie zobaczysz, gdzie robot jest, czy odkurza, czy mopuje, i ile ma baterii. Możesz go też uruchomić, zatrzymać i odesłać do stacji. Z integracją Dreame Vacuum wybierzesz także, czy ma odkurzać, czy mopować, oraz które pokoje ma posprzątać i w jakiej kolejności. Potrzebna jest integracja, która daje w Home Assistancie kamerę z mapą robota. Sprawdzone na odkurzaczu Dreame, inne marki mogą nie działać.
 

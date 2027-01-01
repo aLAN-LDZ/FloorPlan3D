@@ -57,7 +57,7 @@ export function createSolids(parent: THREE.Object3D) {
       if (low < CUT[level] && high > CUT[level]) sections[level].push({ rect, color })
     }
   }
-  const WALL_CAP = 0x353b44
+  const WALL_CAP = 0xc9c3b8
 
   const block = (rect: Rect, low: number, high: number, { material, tile = 100, cap = WALL_CAP }: Look, to = parent) => {
     const [x0, x1, z0, z1] = rect

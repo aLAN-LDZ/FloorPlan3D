@@ -1,5 +1,5 @@
 import * as THREE from "three"
-import { fuse } from "../fuse"
+import { fuse, type Blend } from "../fuse"
 import { mat, mesh, type Stage } from "../stage"
 import { CM, FLATS, GLAZED, H, OPENINGS, PIECES, ROOMS, SKIN, overlaps, roomOf, wx, wy, wz, type Rect } from "./plan"
 import { createLeaves } from "./doors"
@@ -140,11 +140,24 @@ export function createInterior(stage: Stage, home: THREE.Object3D) {
       material.emissiveIntensity = 0.03 + daylight * (0.09 + indoors * 0.34)
     }
   }
+  const blends = new Map<string, THREE.MeshPhysicalMaterial>()
+  const plain = new Set<THREE.Material>(surfaces.flatMap(({ material }) => (material.map || material.bumpMap || material.transparent || material.vertexColors ? [] : [material])))
+  const blend: Blend = (material) => {
+    if (!plain.has(material)) return null
+    const { roughness, metalness, clearcoat, clearcoatRoughness, side, userData: { whole } } = material as THREE.MeshPhysicalMaterial
+    const key = [roughness, metalness, clearcoat, clearcoatRoughness, side, !!whole].join()
+    if (!blends.has(key)) {
+      const one = surface(0xffffff, { roughness, metalness, clearcoat, clearcoatRoughness, side, vertexColors: true })
+      one.userData.whole = whole
+      blends.set(key, one)
+    }
+    return blends.get(key)!
+  }
   lightInterior(0)
   const { burnHearth } = createHearth(stage, interior, fires)
   fuse(yard)
-  fuse(interior, [trifles, ...leaves.map(({ group }) => group)])
-  fuse(trifles)
+  fuse(interior, [trifles, ...leaves.map(({ group }) => group)], blend)
+  fuse(trifles, [], blend)
   const { showMirrors, disposeMirrors } = createMirrors(stage, interior, mirrors)
   trifles.traverse((o) => {
     o.userData.loose = true

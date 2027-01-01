@@ -1,6 +1,6 @@
 import { host } from "../../app/shims"
 import type { PastMoment } from "../../card/past"
-import type { ButtonView, CameraView, FamilyMember, RoomCommand, VacuumView, WicketView } from "../../card/types"
+import type { ButtonView, CameraView, FamilyMember, RoomCommand, SceneView, VacuumView, WicketView } from "../../card/types"
 import type { Household, Presence, RoomDevice } from "~/utils/house-scene"
 
 const CONFIRM_MS = 4000
@@ -19,6 +19,7 @@ export function useRooms(past: () => PastMoment | null) {
   const menusNow = shallowRef<Record<string, RoomDevice[]>>({})
   const buttonsNow = shallowRef<ButtonView[]>([])
   const cameras = shallowRef<CameraView[]>([])
+  const scenes = shallowRef<SceneView[]>([])
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   let failure: ReturnType<typeof setTimeout> | undefined
 
@@ -47,6 +48,7 @@ export function useRooms(past: () => PastMoment | null) {
     gates.value = host.gates()
     household.value = host.household()
     cameras.value = host.cameras()
+    scenes.value = host.scenes?.() ?? []
     wicket.value = host.wicket()
     for (const one of [...Object.values(real.value).flat(), ...Object.values(menusNow.value).flat(), ...buttonsNow.value.map(({ device }) => device)].flatMap((device) => [device, ...device.members ?? []])) {
       const guess = guesses.value[one.id]
@@ -91,6 +93,6 @@ export function useRooms(past: () => PastMoment | null) {
   const then = <K extends "rooms" | "doors" | "drivewayGate" | "gates" | "presence" | "household">(key: K, now: { value: PastMoment[K] | undefined }) => computed(() => (past() ? past()![key] : now.value))
   return {
     rooms: computed(() => past()?.rooms ?? rooms.value), doors: then("doors", doors), drivewayGate: then("drivewayGate", drivewayGate), gates: then("gates", gates),
-    presence: then("presence", presence), household: then("household", household), cameras, wicket, vacuum, menus, buttons, act, toggle, failed,
+    presence: then("presence", presence), household: then("household", household), cameras, scenes, wicket, vacuum, menus, buttons, act, toggle, failed,
   }
 }

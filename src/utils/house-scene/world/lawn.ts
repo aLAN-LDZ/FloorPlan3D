@@ -50,6 +50,8 @@ function paving(left: number, right: number, from: number, thick: number, edge =
 }
 
 const FIELDS = 6
+const BLADE_TALL = 0.2
+const FINE_PIXELS = [17, 20] as const
 
 export type Lawn = ReturnType<typeof createLawn>
 export function createLawn(stage: Stage, parts: { yard: YardMemory; season: SeasonLook }) {
@@ -125,37 +127,41 @@ export function createLawn(stage: Stage, parts: { yard: YardMemory; season: Seas
 
   const coarse = matchMedia("(pointer: coarse)").matches
   const wind = { value: 0 }
-  const fields: { grass: THREE.InstancedMesh; all: number }[] = []
+  const fields: { grass: THREE.InstancedMesh; all: number; fine: THREE.BufferGeometry; far: THREE.BufferGeometry; close: boolean; x: number; z: number; reach: number }[] = []
   const mowRoute = season === "summer" ? mowingRoute(LAWN_OBSTACLES) : []
   const mowMap = mowRoute.length ? mowingMap(mowRoute) : null
   const mown = { value: mowMap && lasts("mow") ? mowMap.length + 1 : 0 }
   const regrown = { value: Math.min(ageOf("mow"), 1) }
 
   {
-    const LEVELS = 4
-    const positions: number[] = []
-    const colors: number[] = []
-    const normals: number[] = []
-    const indices: number[] = []
-    for (let l = 0; l <= LEVELS; l++) {
-      const h = l / LEVELS
-      const half = 0.013 * (1 - h ** 1.6)
-      const light = 0.35 + h * 0.65
-      for (const side of [-1, 1]) {
-        positions.push(side * half, h, h * h * 0.4)
-        colors.push(light * (0.9 + h * 0.15), light, light * 0.75)
-        normals.push(side * 0.25, 1, 0.15)
-      }
-      if (l < LEVELS) {
+    const bladeOf = (heights: readonly number[], widths?: readonly number[]) => {
+      const positions: number[] = []
+      const colors: number[] = []
+      const normals: number[] = []
+      const indices: number[] = []
+      heights.forEach((h, l) => {
+        const half = 0.013 * (widths?.[l] ?? 1 - h ** 1.6)
+        const light = 0.35 + h * 0.65
+        const tip = l === heights.length - 1
+        for (const side of tip ? [0] : [-1, 1]) {
+          positions.push(side * half, h, h * h * 0.4)
+          colors.push(light * (0.9 + h * 0.15), light, light * 0.75)
+          normals.push(side * 0.25, 1, 0.15)
+        }
+        if (tip) return
         const i = l * 2
-        indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2)
-      }
+        if (l === heights.length - 2) indices.push(i, i + 1, i + 2)
+        else indices.push(i, i + 1, i + 2, i + 1, i + 3, i + 2)
+      })
+      const blade = new THREE.BufferGeometry()
+      blade.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3))
+      blade.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3))
+      blade.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3))
+      blade.setIndex(indices)
+      return blade
     }
-    const blade = new THREE.BufferGeometry()
-    blade.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3))
-    blade.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3))
-    blade.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3))
-    blade.setIndex(indices)
+    const bladeFine = bladeOf([0, 0.25, 0.5, 0.75, 1])
+    const bladeFar = bladeOf([0, 0.5, 1], [1, 0.715, 0])
 
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
     material.onBeforeCompile = (shader) => {
@@ -183,67 +189,96 @@ export function createLawn(stage: Stage, parts: { yard: YardMemory; season: Seas
     }
 
     const count = Math.round((coarse ? 30000 : 75000) * look.grassShare)
-    interface Blade { matrix: THREE.Matrix4; color: THREE.Color; mow: [number, number]; span: readonly [number, number] }
-    const blades: Blade[][] = Array.from({ length: FIELDS ** 2 }, () => [])
-    const fieldOf = (at: number) => THREE.MathUtils.clamp(Math.floor((at / ISLAND_RADIUS + 1) / 2 * FIELDS), 0, FIELDS - 1)
     const dummy = new THREE.Object3D()
     const tone = new THREE.Color()
-    const bladeAt = (x: number, z: number, wide = 1): Blade => {
-      const patch = Math.sin(x * 1.7 + 1) * Math.cos(z * 1.4) + 0.5 * Math.sin(x * 4.1 + z * 3.3)
-      dummy.position.set(x, -0.01, z)
-      dummy.rotation.set((Math.random() - 0.5) * 0.5, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.5)
-      const height = (0.15 + Math.random() * 0.1 + patch * 0.025) * look.grassHeight
-      dummy.scale.set((0.8 + Math.random() * 0.5) * wide, height, height)
-      dummy.updateMatrix()
-      return {
-        span: vacated(x, z) ? [0.05, 2] : spread.spanOf(x, z),
-        matrix: dummy.matrix.clone(),
-        color: new THREE.Color().setHSL(look.grass[0] + patch * 0.012 + Math.random() * 0.035, look.grass[1] + Math.random() * 0.1, look.grass[2] + patch * 0.018 + Math.random() * 0.06),
-        mow: mowMap ? [Math.min(mowMap.whenAt(x, z), 1e6), mowMap.wayAt(x, z)] : [0, 0],
-      }
-    }
-    const bare = (x: number, z: number) => PAVED.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1) || inSeptic(FAR, x, z) || (!LAND && inSeptic(NEAR, x, z)) || !clearOf(GROUNDS.surfaces, x, z, 0) || !clearOf(GROUNDS.garages, x, z, 0)
-    for (let i = 0; i < count;) {
-      const angle = Math.random() * Math.PI * 2
-      const radius = Math.sqrt(Math.random()) * (ISLAND_RADIUS - 0.04)
-      const [x, z] = [Math.cos(angle) * radius, ISLAND_Z + Math.sin(angle) * radius]
-      if (bare(x, z)) continue
-      blades[fieldOf(x) + FIELDS * fieldOf(z - ISLAND_Z)]!.push(bladeAt(x, z))
-      i++
-    }
-    if (LAND) {
-      const { centre: [cx, cz], radius: far } = LAND
-      const density = count / (Math.PI * ISLAND_RADIUS ** 2)
-      const tries = Math.PI * far ** 2 * density
-      const most = Math.min(LAND.area * density, count * 1.3)
-      const share = most / (LAND.area * density)
-      const extra: Blade[] = []
-      for (let i = 0; i < tries * share; i++) {
-        const angle = Math.random() * Math.PI * 2
-        const radius = Math.sqrt(Math.random()) * far
-        const [x, z] = [cx + Math.cos(angle) * radius, cz + Math.sin(angle) * radius]
-        if (LAND.inDisc(x, z, 0.04) || !LAND.within(x, z) || bare(x, z)) continue
-        const one = bladeAt(x, z, Math.min(1 / share, snowy ? 1.3 : 2.6))
-        if (mowMap) one.mow = [mowMap.length, Math.floor(z / 0.5) % 2 ? 1 : -1]
-        extra.push(one)
-      }
-      blades.push(extra)
-    }
-    for (const field of blades) {
-      if (!field.length) continue
-      const shape = new THREE.BufferGeometry().setIndex(blade.index)
-      for (const [name, attribute] of Object.entries(blade.attributes)) shape.setAttribute(name, attribute)
-      if (mowMap) shape.setAttribute("mowAt", new THREE.InstancedBufferAttribute(Float32Array.from(field.flatMap(({ mow }) => mow)), 2))
-      if (LAND) shape.setAttribute("landSpan", new THREE.InstancedBufferAttribute(Float32Array.from(field.flatMap(({ span }) => span)), 2))
-      const grass = new THREE.InstancedMesh(shape, material, field.length)
-      field.forEach(({ matrix, color }, i) => {
-        grass.setMatrixAt(i, matrix)
-        grass.setColorAt(i, color)
+    const sow = () => {
+      const fieldOf = (at: number) => THREE.MathUtils.clamp(Math.floor((at / ISLAND_RADIUS + 1) / 2 * FIELDS), 0, FIELDS - 1)
+      const sheaf = (most: number) => ({
+        all: 0, matrices: new Float32Array(most * 16), colors: new Float32Array(most * 3), mows: new Float32Array(most * 2), spans: new Float32Array(most * 2),
       })
+      type Sheaf = ReturnType<typeof sheaf>
+      const plant = (to: Sheaf, x: number, z: number, wide = 1) => {
+        const i = to.all++
+        const patch = Math.sin(x * 1.7 + 1) * Math.cos(z * 1.4) + 0.5 * Math.sin(x * 4.1 + z * 3.3)
+        dummy.position.set(x, -0.01, z)
+        dummy.rotation.set((Math.random() - 0.5) * 0.5, Math.random() * Math.PI * 2, (Math.random() - 0.5) * 0.5)
+        const height = (0.15 + Math.random() * 0.1 + patch * 0.025) * look.grassHeight
+        dummy.scale.set((0.8 + Math.random() * 0.5) * wide, height, height)
+        dummy.updateMatrix()
+        dummy.matrix.toArray(to.matrices, i * 16)
+        tone.setHSL(look.grass[0] + patch * 0.012 + Math.random() * 0.035, look.grass[1] + Math.random() * 0.1, look.grass[2] + patch * 0.018 + Math.random() * 0.06).toArray(to.colors, i * 3)
+        if (mowMap) to.mows.set([Math.min(mowMap.whenAt(x, z), 1e6), mowMap.wayAt(x, z)], i * 2)
+        to.spans.set(vacated(x, z) ? [0.05, 2] : spread.spanOf(x, z), i * 2)
+        return i
+      }
+      const bare = (x: number, z: number) => PAVED.some(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1) || inSeptic(FAR, x, z) || (!LAND && inSeptic(NEAR, x, z)) || !clearOf(GROUNDS.surfaces, x, z, 0) || !clearOf(GROUNDS.garages, x, z, 0)
+      const near = sheaf(count)
+      const home = new Uint8Array(count)
+      const sizes = new Array<number>(FIELDS ** 2).fill(0)
+      while (near.all < count) {
+        const angle = Math.random() * Math.PI * 2
+        const radius = Math.sqrt(Math.random()) * (ISLAND_RADIUS - 0.04)
+        const [x, z] = [Math.cos(angle) * radius, ISLAND_Z + Math.sin(angle) * radius]
+        if (bare(x, z)) continue
+        const field = fieldOf(x) + FIELDS * fieldOf(z - ISLAND_Z)
+        home[plant(near, x, z)] = field
+        sizes[field]!++
+      }
+      const sheaves: Sheaf[] = sizes.map(sheaf)
+      for (let i = 0; i < count; i++) {
+        const to = sheaves[home[i]!]!
+        const at = to.all++
+        to.matrices.set(near.matrices.subarray(i * 16, i * 16 + 16), at * 16)
+        to.colors.set(near.colors.subarray(i * 3, i * 3 + 3), at * 3)
+        to.mows.set(near.mows.subarray(i * 2, i * 2 + 2), at * 2)
+        to.spans.set(near.spans.subarray(i * 2, i * 2 + 2), at * 2)
+      }
+      let extra: Sheaf | null = null
+      if (LAND) {
+        const { centre: [cx, cz], radius: far } = LAND
+        const density = count / (Math.PI * ISLAND_RADIUS ** 2)
+        const tries = Math.PI * far ** 2 * density
+        const most = Math.min(LAND.area * density, count * 1.3)
+        const share = most / (LAND.area * density)
+        const rough = sheaf(Math.ceil(tries * share))
+        for (let i = 0; i < tries * share; i++) {
+          const angle = Math.random() * Math.PI * 2
+          const radius = Math.sqrt(Math.random()) * far
+          const [x, z] = [cx + Math.cos(angle) * radius, cz + Math.sin(angle) * radius]
+          if (LAND.inDisc(x, z, 0.04) || !LAND.within(x, z) || bare(x, z)) continue
+          const at = plant(rough, x, z, Math.min(1 / share, snowy ? 1.3 : 2.6))
+          if (mowMap) rough.mows.set([mowMap.length, Math.floor(z / 0.5) % 2 ? 1 : -1], at * 2)
+        }
+        extra = { all: rough.all, matrices: rough.matrices.slice(0, rough.all * 16), colors: rough.colors.slice(0, rough.all * 3), mows: rough.mows.slice(0, rough.all * 2), spans: rough.spans.slice(0, rough.all * 2) }
+        sheaves.push(extra)
+      }
+      return { sheaves, extra }
+    }
+    const { sheaves, extra } = sow()
+    for (const one of sheaves) {
+      if (!one.all) continue
+      const instanced = (data: Float32Array, size: number) => new THREE.InstancedBufferAttribute(data.subarray(0, one.all * size), size)
+      const [mows, spans] = [mowMap && instanced(one.mows, 2), LAND && instanced(one.spans, 2)]
+      const [fine, far] = [bladeFine, bladeFar].map((blade) => {
+        const shape = new THREE.BufferGeometry().setIndex(blade.index)
+        for (const [name, attribute] of Object.entries(blade.attributes)) shape.setAttribute(name, attribute)
+        if (mows) shape.setAttribute("mowAt", mows)
+        if (spans) shape.setAttribute("landSpan", spans)
+        return shape
+      }) as [THREE.BufferGeometry, THREE.BufferGeometry]
+      const grass = new THREE.InstancedMesh(far, material, 0)
+      grass.instanceMatrix = instanced(one.matrices, 16)
+      grass.instanceColor = instanced(one.colors, 3)
+      grass.count = one.all
       grass.receiveShadow = true
       world.add(grass)
-      fields.push({ grass, all: field.length })
-      if (field === blades[FIELDS ** 2]) {
+      let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity]
+      for (let i = 0; i < one.all; i++) {
+        const [x, z] = [one.matrices[i * 16 + 12]!, one.matrices[i * 16 + 14]!]
+        ;[x0, x1, z0, z1] = [Math.min(x0, x), Math.max(x1, x), Math.min(z0, z), Math.max(z1, z)]
+      }
+      fields.push({ grass, all: one.all, fine, far, close: false, x: (x0 + x1) / 2, z: (z0 + z1) / 2, reach: Math.hypot(x1 - x0, z1 - z0) / 2 })
+      if (one === extra) {
         grass.visible = false
         spread.onMove((value) => { grass.visible = value > 0 })
       }
@@ -292,8 +327,20 @@ export function createLawn(stage: Stage, parts: { yard: YardMemory; season: Seas
     }
   }
 
+  const middle = new THREE.Vector3()
   const thinGrass = (indoors: number) => {
-    for (const { grass, all } of fields) grass.count = Math.ceil(all * (indoors > 0.97 ? 0.5 : 1))
+    const { camera, renderer } = stage
+    const tall = BLADE_TALL * world.scale.x * camera.projectionMatrix.elements[5]! * renderer.domElement.height / 2
+    for (const field of fields) {
+      const { grass, all } = field
+      grass.count = Math.ceil(all * (indoors > 0.97 ? 0.5 : 1))
+      if (!grass.visible) continue
+      const away = Math.max(middle.set(field.x, 0, field.z).applyMatrix4(world.matrixWorld).distanceTo(camera.position) - field.reach * world.scale.x, 0.5)
+      const close = tall / away > (field.close ? FINE_PIXELS[0] : FINE_PIXELS[1])
+      if (close === field.close) continue
+      field.close = close
+      grass.geometry = close ? field.fine : field.far
+    }
   }
   return { thinGrass, wind, coarse, mowMap, mown, mowRoute, regrown }
 }

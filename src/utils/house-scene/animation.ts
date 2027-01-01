@@ -81,7 +81,7 @@ export function createAnimation(
   const { dropLeaves } = parts.leaves
   const { castInside, lightInterior, roomLight, trifles, showMirrors, burnHearth, door, passage, moveDoors, lightThrough, doorOpen, garageDoor, garageAt, moveGarageDoor, landHomePanels, panelSnow } = parts.home
   const { moveCut } = parts.cut
-  const { lightRooms, windowGlow, showPresence, showHeat, showTrail } = parts.rooms
+  const { lightRooms, spillLight, windowGlow, showPresence, showHeat, showTrail } = parts.rooms
   const { wallbox, wallboxLed, gone, moveCars } = parts.car
   const { heatPump, fan } = parts.heatPump
   const { defrost } = parts.defrost
@@ -179,6 +179,7 @@ export function createAnimation(
       m.emissive.lerpColors(WINDOW_WARM, WINDOW_SKY, daylight)
       m.emissiveIntensity = lamp * 2.4 * (1 - shared.indoors) + daylight * lerp(0.75, 0.5, cover)
     })
+    spillLight((1 - smoothstep(p.sun, 0.2, 0.7)) * (1 - p.fog * 0.4))
     const front = lightYard(clamp((p.lit - 0.76) / 0.2, 0, 1), p.sun, dt)
     const gale = smoothstep(wind.breeze, 3, 15)
     const blown = Math.min(wind.breeze, 12) * 0.25

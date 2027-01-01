@@ -10,7 +10,7 @@ import type { Cut } from "./cut"
 import { FIXTURES } from "./fixtures"
 import type { Home } from "./home"
 import { EQUIPMENT, MOUNTS, type Frame } from "../constants"
-import { BUTTON, CM, GROUNDS, H, BUTTONS, LAND, roomOf, POWER_ID, ROOMS, SPACES, TECH_ID, TREE_ID, floorOf, nearestRoom, planAt, under, wx, wy, wz, type Room } from "./plan"
+import { BUTTON, CM, GLAZED, GROUNDS, H, BUTTONS, LAND, OPENINGS, PATIO_TOP, roomOf, POWER_ID, ROOMS, SPACES, TECH_ID, TREE_ID, floorOf, nearestRoom, planAt, under, wx, wy, wz, yardAt, type Room } from "./plan"
 import { createChristmasTree } from "./christmas-tree"
 import { createHeat } from "./heat"
 import { createTrail } from "./trail"
@@ -21,6 +21,7 @@ import type { Windows } from "./windows"
 const WARM = new THREE.Color(0xffd2a0)
 const POWER = 0.95
 const FADE_SECONDS = 0.35
+const SPILL = { deep: 300, wider: 90, power: 0.75, tone: new THREE.Color(0xffa750) }
 const REACH = 0.17
 const [HOVERED, PICKED] = [0.22, 0.5]
 
@@ -130,6 +131,35 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
   const levels = ROOMS.map(() => 0)
   const shades = ROOMS.map(() => WARM.clone())
   const tone = new THREE.Color()
+  const spillMap = stage.texture(128, [1, 1], (g, s) => {
+    const pixels = g.createImageData(s, s)
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const [across, away] = [(x + 0.5) / s, (y + 0.5) / s]
+      const side = THREE.MathUtils.smoothstep(Math.min(across, 1 - across), 0, 0.2 + away * 0.25)
+      const shade = Math.round(255 * side * (1 - away) ** 2.2 * THREE.MathUtils.smoothstep(away, 0, 0.04))
+      pixels.data.set([shade, shade, shade, 255], (y * s + x) * 4)
+    }
+    g.putImageData(pixels, 0, 0)
+  })
+  spillMap.wrapS = spillMap.wrapT = THREE.ClampToEdgeWrapping
+  const spills = OPENINGS.flatMap(({ level, outward, kind, axis, rect: [x0, x1, z0, z1], thick, between }) => {
+    const room = ROOMS.findIndex(({ id }) => id === (between[0] ?? between[1]))
+    if (level !== "ground" || !outward || !GLAZED.includes(kind) || room < 0) return []
+    const [wide, away] = [(axis === "x" ? x1 - x0 : z1 - z0) + SPILL.wider, outward * (thick / 2 + SPILL.deep / 2)]
+    const [x, z] = axis === "x" ? [(x0 + x1) / 2, (z0 + z1) / 2 + away] : [(x0 + x1) / 2 + away, (z0 + z1) / 2]
+    const material = new THREE.MeshBasicMaterial({ map: spillMap, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })
+    const pool = mesh(new THREE.PlaneGeometry(wide * CM, SPILL.deep * CM).rotateX(-Math.PI / 2), material, spread.patchAt(wx(x), wz(z)), wx(x), yardAt(x, z) ? wy(PATIO_TOP) + 0.014 : 0.125, wz(z))
+    pool.rotation.y = axis === "x" ? (outward > 0 ? 0 : Math.PI) : outward * Math.PI / 2
+    pool.castShadow = pool.receiveShadow = pool.visible = false
+    return [{ pool, material, room, share: Math.min((axis === "x" ? x1 - x0 : z1 - z0) / 160, 1) }]
+  })
+  function spillLight(night: number) {
+    for (const { pool, material, room, share } of spills) {
+      material.opacity = (levels[room] ?? 0) * night * share * SPILL.power
+      pool.visible = material.opacity > 0.004
+      if (pool.visible) material.color.copy(shades[room]!).lerp(SPILL.tone, 0.55)
+    }
+  }
   const brightness = (one: RoomDevice | undefined) => (one?.on ? Math.max(one.level ?? 1, 0.08) : 0)
   function lightRooms(dt: number) {
     furnish()
@@ -435,5 +465,5 @@ export function createRooms(stage: Stage, parts: { home: Home; cut: Cut; windows
     placeMenu(options.labelBox)
   }
 
-  return { ...createPresence(stage), ...createHeat(stage), ...createTrail(stage), release: roomLight.dispose, lightRooms, windowGlow, hover, pointAt, pickRoom, pickDevice, placeButtons, place, moveButton }
+  return { ...createPresence(stage), ...createHeat(stage), ...createTrail(stage), release: roomLight.dispose, lightRooms, spillLight, windowGlow, hover, pointAt, pickRoom, pickDevice, placeButtons, place, moveButton }
 }

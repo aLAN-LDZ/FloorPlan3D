@@ -315,6 +315,8 @@ export interface HouseEntities {
   show_conditions?: boolean
   /** Kliknięty pokój ogląda się od środka. Bez tego kamera pokazuje go z góry. */
   rooms_3d?: boolean
+  /** Pasek scen na karcie: sceny i skrypty uruchamiane jednym dotknięciem, w tej kolejności. */
+  scenes?: Ids
   /** Wydarzenia na dziś i jutro oraz wywóz śmieci, gdy w nazwie jest frakcja. */
   calendars?: Ids
   waste_bio?: string
